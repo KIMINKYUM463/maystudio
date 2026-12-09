@@ -15,7 +15,7 @@ type PlainSettings = Omit<Settings, SecretKey>;
 type PlainKey = keyof PlainSettings;
 
 const PROVIDER_LABELS: Record<Settings["llmProvider"], string> = {
-  none: "사용 안 함 (템플릿 대본)",
+  none: "자동 (키를 넣은 AI를 써요. 키가 없으면 템플릿 대본)",
   openai: "OpenAI (GPT)",
   anthropic: "Anthropic (Claude)",
   gemini: "Google (Gemini)",
@@ -65,6 +65,12 @@ const SECRETS: Array<{
     label: "ElevenLabs API 키",
     hint: "자연스러운 한국어 음성이 필요할 때.",
     href: "https://elevenlabs.io/app/settings/api-keys",
+  },
+  {
+    key: "fishaudioKey",
+    label: "Fish Audio API 키",
+    hint: "무료 모델(s3-pro-free)로 읽어요. 목소리는 Fish Audio 사이트에서 고른 목소리의 ID를 붙여 넣어요.",
+    href: "https://fish.audio/app/api-keys",
   },
   {
     key: "replicateKey",

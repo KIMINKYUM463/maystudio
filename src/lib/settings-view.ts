@@ -30,12 +30,20 @@ const TTS_KEY: Record<Voice["provider"], SecretKey | null> = {
   none: null,
   openai: "openaiKey",
   elevenlabs: "elevenlabsKey",
+  fishaudio: "fishaudioKey",
   typecast: "typecastKey",
   gemini: "geminiKey",
 };
 
+/** The chosen AI provider, or, when left on "없음" with a key saved, the first provider that has one. */
+export function activeLlmProvider(provider: Settings["llmProvider"], hasKey: (key: SecretKey) => boolean): Settings["llmProvider"] {
+  if (provider !== "none") return provider;
+  return (["gemini", "openai", "anthropic"] as const).find((p) => hasKey(LLM_KEY[p]!)) ?? "none";
+}
+
 export function llmReady(settings: MaskedSettings | null): boolean {
-  const key = settings && LLM_KEY[settings.llmProvider];
+  if (!settings) return false;
+  const key = LLM_KEY[activeLlmProvider(settings.llmProvider, (k) => settings.configured[k])];
   return Boolean(key && settings.configured[key]);
 }
 

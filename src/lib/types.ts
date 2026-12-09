@@ -70,12 +70,19 @@ export const SUBTITLE_STYLES = ["serif", "bold", "may"] as const;
 /** Fonts the 메이 cover can use (ids of FONT_CHOICES). */
 export const COVER_FONTS = ["konkon", "yache", "paperlogy"] as const;
 export type CoverFont = (typeof COVER_FONTS)[number];
-export const TTS_PROVIDERS = ["none", "typecast", "gemini", "elevenlabs", "openai"] as const;
+export const TTS_PROVIDERS = ["none", "typecast", "gemini", "elevenlabs", "fishaudio", "openai"] as const;
 export const LLM_PROVIDERS = ["none", "openai", "anthropic", "gemini"] as const;
 export const PROJECT_STATUSES = ["draft", "scripted", "rendering", "done", "error"] as const;
 export const OPENAI_VOICES = ["nova", "shimmer", "coral", "alloy", "echo", "onyx", "sage"] as const;
 /** ElevenLabs premade multilingual voice ("Rachel"); users can paste any voice id. */
 export const ELEVENLABS_DEFAULT_VOICE = "21m00Tcm4TlvDq8ikWAM";
+/** Popular public Korean Fish Audio voices (ids from fish.audio, 2026-12-10); any other id can be pasted. */
+export const FISHAUDIO_VOICES = [
+  { id: "4e118bfbb83e401c84699c09b5f08257", name: "나긋나긋 쇼츠", tone: "20대 여성 · 밝고 친근", gender: "female" },
+  { id: "4a81bbbb5cd44f22922bf934cb93b369", name: "밝은 광고", tone: "여성 · 밝고 경쾌", gender: "female" },
+  { id: "773c8796d726413bb9273821fdc1a5f9", name: "차분한 내레이션", tone: "여성 · 부드럽고 차분", gender: "female" },
+  { id: "8cf5ee4cb0224c109852a206f185a05f", name: "신나는 남성", tone: "남성 · 밝고 힘 있음", gender: "male" },
+] as const;
 /** ElevenLabs voices in the picker; any other voice id can still be pasted. */
 export const ELEVENLABS_VOICES = [
   { id: ELEVENLABS_DEFAULT_VOICE, label: "Rachel · 기본 다국어 여성", name: "Rachel", tone: "기본 다국어 여성", gender: "female" },
@@ -186,6 +193,8 @@ export const assetSchema = z.object({
   useImage: z.boolean().optional(),
   /** User ticked this photo for the reel: when any are ticked, the script uses only those (the rest stay as spares). */
   picked: z.boolean().optional(),
+  /** Video prompt the user rewrote for this photo; empty = the built-in prompt for its type. */
+  videoPrompt: z.string().max(1500).optional(),
   /** In-flight Replicate prediction id; server-managed, never taken from PATCH. */
   animateJobId: z.string().optional(),
   /** AI photo group (water/signature/room/other); "other" (cars, signs, lobbies) stays out of the reel when possible. */
@@ -342,7 +351,7 @@ export const projectPatchSchema = z.object({
   hookAngle: hookAngleSchema.optional(),
   product: patchOf(productSchema).optional(),
   assets: z
-    .array(z.object({ id: z.string(), label: z.string().max(30).optional(), useImage: z.boolean().optional(), picked: z.boolean().optional() }))
+    .array(z.object({ id: z.string(), label: z.string().max(30).optional(), useImage: z.boolean().optional(), picked: z.boolean().optional(), videoPrompt: z.string().max(1500).optional() }))
     .max(MAX_ASSETS)
     .optional(),
   scenes: z.array(sceneSchema).max(16).optional(),
@@ -362,6 +371,8 @@ export const settingsSchema = z.object({
   geminiKey: z.string().default(""),
   geminiModel: z.string().default("gemini-2.5-flash"),
   elevenlabsKey: z.string().default(""),
+  /** Fish Audio key; the free "s3-pro-free" model is used. */
+  fishaudioKey: z.string().default(""),
   typecastKey: z.string().default(""),
   /** Replicate token: turns still photos into clips (Wan / Kling), same role as Google Flow. */
   replicateKey: z.string().default(""),
@@ -410,6 +421,7 @@ export const SECRET_SETTING_KEYS = [
   "anthropicKey",
   "geminiKey",
   "elevenlabsKey",
+  "fishaudioKey",
   "typecastKey",
   "replicateKey",
   "metaToken",

@@ -11,6 +11,7 @@ import {
   MAY_SYSTEM_PROMPT,
   scriptChars,
 } from "../script/may-prompt";
+import { activeLlmProvider } from "../settings-view";
 import type { Project, Scene, Settings } from "../types";
 
 const llmOutputSchema = z.object({
@@ -104,7 +105,7 @@ async function postJson(url: string, body: unknown, headers: Record<string, stri
 
 /** `json`: ask for a JSON object (scene rewrite); off for plain-text scripts. */
 export async function callProvider(settings: Settings, system: string, user: string, json = true): Promise<string> {
-  switch (settings.llmProvider) {
+  switch (activeLlmProvider(settings.llmProvider, (k) => Boolean(settings[k]))) {
     case "openai": {
       const data = (await postJson(
         "https://api.openai.com/v1/chat/completions",
@@ -126,7 +127,8 @@ export async function callProvider(settings: Settings, system: string, user: str
       const data = (await postJson(
         "https://api.anthropic.com/v1/messages",
         { model: settings.anthropicModel, max_tokens: 2000, system, messages: [{ role: "user", content: user }] },
-        { "x-api-key": settings.anthropicKey, "anthropic-version": "2023-06-01" },
+        // The web edition calls from the browser; Anthropic refuses browser calls without this header.
+        { "x-api-key": settings.anthropicKey, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" },
       )) as { content?: Array<{ type: string; text?: string }> };
       return data.content?.find((c) => c.type === "text")?.text ?? "";
     }
@@ -150,7 +152,7 @@ export async function callProvider(settings: Settings, system: string, user: str
 
 export function hasLlm(settings: Settings): boolean {
   const key = { none: "", openai: settings.openaiKey, anthropic: settings.anthropicKey, gemini: settings.geminiKey }[
-    settings.llmProvider
+    activeLlmProvider(settings.llmProvider, (k) => Boolean(settings[k]))
   ];
   return Boolean(key);
 }

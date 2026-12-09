@@ -1,22 +1,78 @@
 import { parseBuffer } from "music-metadata";
-import { ELEVENLABS_DEFAULT_VOICE, GEMINI_VOICES, TYPECAST_VOICES, type Project, type Settings, type Voice } from "../types";
+import { ELEVENLABS_DEFAULT_VOICE, FISHAUDIO_VOICES, GEMINI_VOICES, TYPECAST_VOICES, type Project, type Settings, type Voice } from "../types";
 import { trimSpeechSilence } from "./audio-trim";
 import { deleteProjectFile, detectAudioExt, saveAudioFile } from "./assets";
 
+/** Turns the common voice-API refusals into a plain-Korean fix; anything else keeps the raw reply. */
+export function ttsErrorMessage(status: number, body: string): string {
+  if (/unusual_activity/i.test(body))
+    return "일레븐랩스 무료 요금제가 이 요청을 막았어요(VPN·회사망 등). VPN을 끄거나 유료 요금제를 쓰세요.";
+  if (status === 402 || /paid_plan_required|payment_required/i.test(body))
+    return "이 목소리나 모델은 유료 요금제에서만 API로 쓸 수 있어요. 다른 목소리를 고르거나 요금제를 확인하세요.";
+  if (/quota_exceeded|insufficient|credit/i.test(body)) return "음성 크레딧이 모자라요. 요금제·잔액을 확인하세요.";
+  if (status === 401 || status === 403) return "음성 API 키가 맞지 않아요. 설정에서 키를 다시 넣어 주세요.";
+  return `음성 생성 실패 (${status}): ${body.slice(0, 300)}`;
+}
+
 async function fetchAudio(url: string, init: RequestInit): Promise<Buffer> {
   const res = await fetch(url, { ...init, signal: AbortSignal.timeout(60_000) });
-  if (!res.ok) {
-    throw new Error(`음성 생성 실패 (${res.status}): ${(await res.text()).slice(0, 300)}`);
-  }
+  if (!res.ok) throw new Error(ttsErrorMessage(res.status, await res.text()));
   return Buffer.from(await res.arrayBuffer());
+}
+
+const ELEVENLABS_MODEL = "eleven_multilingual_v2";
+const elevenlabsSettings = (voice: Voice) => ({ stability: 0.5, similarity_boost: 0.75, speed: voice.speed });
+const ELEVENLABS_PCM_RATE = 24_000;
+
+type Alignment = { characters: string[]; character_start_times_seconds: number[]; character_end_times_seconds: number[] };
+
+/**
+ * Cuts one 16-bit mono PCM read of `lines.join(" ")` back into one clip per line, splitting halfway
+ * through the pause between the last letter of a line and the first letter of the next.
+ */
+export function splitPcmByLines(pcm: Buffer, rate: number, alignment: Alignment, lines: string[]): Buffer[] {
+  const starts = alignment.character_start_times_seconds;
+  const ends = alignment.character_end_times_seconds;
+  const total = pcm.length / 2 / rate;
+  const cuts: number[] = [0];
+  let offset = 0;
+  for (let i = 0; i < lines.length - 1; i++) {
+    const lastChar = Math.min(offset + lines[i].length - 1, ends.length - 1);
+    const nextChar = Math.min(offset + lines[i].length + 1, starts.length - 1);
+    cuts.push(Math.min(total, ((ends[lastChar] ?? total) + (starts[nextChar] ?? total)) / 2));
+    offset += lines[i].length + 1;
+  }
+  cuts.push(total);
+  return lines.map((_, i) => pcm.subarray(Math.round(cuts[i] * rate) * 2, Math.round(cuts[i + 1] * rate) * 2));
+}
+
+/** One ElevenLabs read of the whole script, so the voice keeps one tone instead of changing per line. */
+async function synthesizeElevenLabsJoined(lines: string[], voice: Voice, key: string): Promise<Buffer[]> {
+  const id = encodeURIComponent(voice.voiceId || ELEVENLABS_DEFAULT_VOICE);
+  const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${id}/with-timestamps?output_format=pcm_${ELEVENLABS_PCM_RATE}`, {
+    method: "POST",
+    headers: { "xi-api-key": key, "Content-Type": "application/json" },
+    body: JSON.stringify({ text: lines.join(" "), model_id: ELEVENLABS_MODEL, voice_settings: elevenlabsSettings(voice) }),
+    signal: AbortSignal.timeout(120_000),
+  });
+  if (!res.ok) throw new Error(ttsErrorMessage(res.status, await res.text()));
+  const data = (await res.json()) as { audio_base64?: string; alignment?: Alignment };
+  if (!data.audio_base64 || !data.alignment) throw new Error("일레븐랩스가 음성을 돌려주지 않았어요.");
+  const pcm = Buffer.from(data.audio_base64, "base64");
+  return splitPcmByLines(pcm, ELEVENLABS_PCM_RATE, data.alignment, lines).map((part) => pcmToWav(part, ELEVENLABS_PCM_RATE));
 }
 
 export function ttsKeyFor(voice: Voice, settings: Settings): string {
   if (voice.provider === "openai") return settings.openaiKey;
   if (voice.provider === "elevenlabs") return settings.elevenlabsKey;
+  if (voice.provider === "fishaudio") return settings.fishaudioKey;
   if (voice.provider === "typecast") return settings.typecastKey;
   if (voice.provider === "gemini") return settings.geminiKey;
   return "";
+}
+
+function missingKey(): never {
+  throw new Error("음성 API 키가 설정되지 않았습니다. 설정 화면에서 입력하세요.");
 }
 
 export async function synthesize(text: string, voice: Voice, settings: Settings): Promise<Buffer> {
@@ -41,10 +97,20 @@ export async function synthesize(text: string, voice: Voice, settings: Settings)
     return fetchAudio(`https://api.elevenlabs.io/v1/text-to-speech/${id}?output_format=mp3_44100_128`, {
       method: "POST",
       headers: { "xi-api-key": key, "Content-Type": "application/json" },
+      body: JSON.stringify({ text, model_id: ELEVENLABS_MODEL, voice_settings: elevenlabsSettings(voice) }),
+    });
+  }
+  if (voice.provider === "fishaudio") {
+    return fetchAudio("https://api.fish.audio/v1/tts", {
+      method: "POST",
+      // s3-pro-free: Fish Audio's free model (fair-use limits).
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", model: "s3-pro-free" },
       body: JSON.stringify({
         text,
-        model_id: "eleven_multilingual_v2",
-        voice_settings: { stability: 0.45, similarity_boost: 0.75, speed: voice.speed },
+        reference_id: voice.voiceId || FISHAUDIO_VOICES[0].id,
+        format: "mp3",
+        latency: "normal",
+        prosody: { speed: voice.speed },
       }),
     });
   }
@@ -123,6 +189,12 @@ export async function audioDurationSec(buffer: Buffer): Promise<number> {
 
 /** Generates one narration clip per scene and returns the updated project. */
 export async function generateNarration(project: Project, settings: Settings): Promise<Project> {
+  const lines = project.scenes.map((s) => s.narration.trim()).filter(Boolean);
+  // ElevenLabs reads the whole script in one go: line by line its voice drifts between scenes.
+  const joined =
+    project.voice.provider === "elevenlabs" && lines.length > 1
+      ? await synthesizeElevenLabsJoined(lines, project.voice, ttsKeyFor(project.voice, settings) || missingKey())
+      : null;
   const scenes = [];
   for (const scene of project.scenes) {
     await deleteProjectFile(project.id, scene.audioFile);
@@ -131,7 +203,7 @@ export async function generateNarration(project: Project, settings: Settings): P
       scenes.push({ ...scene, audioFile: undefined, audioDurationSec: undefined });
       continue;
     }
-    const raw = await synthesize(text, project.voice, settings);
+    const raw = joined ? joined.shift()! : await synthesize(text, project.voice, settings);
     // TTS pads every line with silence; cut it so subtitles follow each other without dead air.
     const buffer = await trimSpeechSilence(raw, detectAudioExt(raw), await audioDurationSec(raw));
     const audioFile = await saveAudioFile(project.id, buffer, scene.id);

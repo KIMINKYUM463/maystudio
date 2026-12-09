@@ -22,6 +22,7 @@ import {
   ELEVENLABS_VOICES,
   GEMINI_VOICES,
   TYPECAST_VOICES,
+  FISHAUDIO_VOICES,
   OPENAI_VOICES,
   TEMPLATE_IDS,
   CUT_PACES,
@@ -84,6 +85,7 @@ const PROVIDER_LABELS: Record<Voice["provider"], string> = {
   typecast: "Typecast",
   gemini: "Gemini",
   elevenlabs: "ElevenLabs",
+  fishaudio: "Fish Audio",
   openai: "OpenAI",
 };
 /** Every pickable character (Typecast/Gemini/OpenAI), for the current-voice card. */
@@ -117,6 +119,13 @@ const VOICE_CHARACTERS: {
       ? "female"
       : "male") as "female" | "male",
   })),
+  ...FISHAUDIO_VOICES.map((v) => ({
+    provider: "fishaudio" as const,
+    id: v.id,
+    name: v.name,
+    tone: v.tone,
+    gender: v.gender,
+  })),
   ...ELEVENLABS_VOICES.map((v) => ({
     provider: "elevenlabs" as const,
     id: v.id,
@@ -132,7 +141,9 @@ const defaultVoiceId = (provider: Voice["provider"]) =>
       ? GEMINI_VOICES[0].id
       : provider === "openai"
         ? "nova"
-        : ELEVENLABS_DEFAULT_VOICE;
+        : provider === "fishaudio"
+          ? FISHAUDIO_VOICES[0].id
+          : ELEVENLABS_DEFAULT_VOICE;
 type Busy = "bgm" | "logo" | "voice";
 
 function Segmented<T extends string>({
@@ -745,6 +756,24 @@ export function StyleStep({
           {voice.provider !== "none" ? (
             <>
               <div className="grid gap-4 sm:grid-cols-2">
+                {voice.provider === "fishaudio" ? (
+                  <Field
+                    label="목소리 ID"
+                    hint="fish.audio 에서 마음에 드는 목소리를 열고, 주소 끝의 ID(영문·숫자 32자)를 붙여 넣으세요"
+                    htmlFor="voiceId"
+                  >
+                    <input
+                      id="voiceId"
+                      className={inputClass}
+                      maxLength={60}
+                      placeholder="예: 7f92f8afb8ec43bf81429cc1c9199cb1"
+                      value={voice.voiceId}
+                      onChange={(e) =>
+                        setVoice({ voiceId: e.target.value.trim().split("/").pop() ?? "" })
+                      }
+                    />
+                  </Field>
+                ) : null}
                 {voice.provider === "elevenlabs" ? (
                   <Field
                     label="Voice ID (선택)"

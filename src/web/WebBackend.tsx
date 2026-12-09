@@ -15,7 +15,7 @@ const RELAY_HOSTS = new Set([
   "api.openai.com",
   "generativelanguage.googleapis.com",
   "api.anthropic.com",
-  "api.elevenlabs.io",
+  // ElevenLabs is called straight from the browser: its free plan blocks requests from cloud servers like the relay.
   "api.typecast.ai",
 ]);
 const KEY_HEADERS = ["authorization", "xi-api-key", "x-goog-api-key", "x-api-key"];

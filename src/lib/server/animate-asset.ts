@@ -55,14 +55,14 @@ async function attachClip(id: string, assetId: string, jobId: string, buffer: Bu
 export async function startAssetAnimate(
   id: string,
   assetId: string,
-  options: { promptType?: string; withPeople?: boolean } = {},
+  options: { promptType?: string; withPeople?: boolean; prompt?: string } = {},
 ): Promise<AnimateResult> {
   const [project, settings] = await Promise.all([getProject(id), getSettings()]);
   const asset = project.assets.find((a) => a.id === assetId);
   if (!asset) throw new BadRequestError("사진을 찾을 수 없습니다.");
   if (asset.animateJobId) return { project, status: "processing" };
   const type = PROMPT_TYPE_IDS.has(options.promptType ?? "") ? (options.promptType as PromptTypeId) : detectPromptType(asset.label, asset.group);
-  const prompt = buildVideoPrompt(type, options.withPeople ?? labelHasPeople(asset.label));
+  const prompt = options.prompt?.trim() || buildVideoPrompt(type, options.withPeople ?? labelHasPeople(asset.label));
   const bytes = await fs.readFile(projectFilePath(id, asset.file));
   const prediction = await createI2vPrediction(settings, imageDataUri(bytes, asset.file), prompt);
   return { project: await setJob(id, assetId, prediction.id), status: "starting" };

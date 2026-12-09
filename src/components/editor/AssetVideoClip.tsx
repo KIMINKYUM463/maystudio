@@ -49,7 +49,7 @@ export async function flowJobFor(
     label: name,
     clipUrl: clipPath(projectId, asset.id),
     imageDataUrl: await imageDataUrl(projectFileUrl(projectId, asset.file)),
-    prompt: buildVideoPrompt(promptType, people),
+    prompt: asset.videoPrompt?.trim() || buildVideoPrompt(promptType, people),
     onVideo: (file) => {
       const form = new FormData();
       form.append("file", file);
@@ -96,6 +96,8 @@ export function AssetVideoClip({
   const promptType = type ?? detectPromptType(asset.label, asset.group);
   const people = withPeople ?? labelHasPeople(asset.label);
   const clipUrl = clipPath(projectId, asset.id);
+  const setPrompt = (videoPrompt: string) =>
+    editor.change("assets", (list) => list.map((a) => (a.id === asset.id ? { ...a, videoPrompt } : a)));
   const working = busy || Boolean(asset.animateJobId) || locked;
 
   useEffect(() => {
@@ -159,7 +161,7 @@ export function AssetVideoClip({
       await editor.run(() =>
         api<AnimateResult>(animatePath(projectId, asset.id), {
           method: "POST",
-          json: { promptType, withPeople: people },
+          json: { promptType, withPeople: people, prompt: asset.videoPrompt },
         }),
       );
     } catch (error) {
@@ -233,7 +235,24 @@ export function AssetVideoClip({
               </ol>
             </details>
           )}
-          <CopyButton text={buildVideoPrompt(promptType, people)} label="프롬프트 복사" />
+          <label className="flex flex-col gap-1 text-xs text-muted">
+            <span className="flex items-center justify-between">
+              영상 프롬프트 (고쳐 쓰면 Flow·AI 영상에 그대로 써요)
+              {asset.videoPrompt ? (
+                <button type="button" className="text-accent underline" onClick={() => setPrompt("")}>
+                  기본으로
+                </button>
+              ) : null}
+            </span>
+            <textarea
+              className={cx(inputClass, "min-h-24 py-1 text-xs")}
+              value={asset.videoPrompt || buildVideoPrompt(promptType, people)}
+              disabled={working}
+              maxLength={1500}
+              onChange={(e) => setPrompt(e.target.value)}
+            />
+          </label>
+          <CopyButton text={asset.videoPrompt?.trim() || buildVideoPrompt(promptType, people)} label="프롬프트 복사" />
           <input
             ref={fileInput}
             type="file"
