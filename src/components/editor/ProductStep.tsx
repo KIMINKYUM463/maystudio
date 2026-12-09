@@ -13,7 +13,7 @@ import { quoteFromNotes } from "@/lib/review-quote";
 import { CLIP_COST_USD, DEFAULT_REPLICATE_MODEL, KRW_PER_USD, SEASON_IMAGE_COST_USD } from "@/lib/replicate-models";
 import { resolveSeason, SEASON_LABELS } from "@/lib/script/season-prompts";
 import { replicateReady, visionReady } from "@/lib/settings-view";
-import { activeClip, CATEGORIES, MAX_ASSETS, SEASONS, type Category, type Product, type Project, type Season } from "@/lib/types";
+import { activeClip, CATEGORIES, MAX_ASSETS, SEASONS, type Asset, type Category, type Product, type Project, type Season } from "@/lib/types";
 import { ClipZoom, ExpandIcon } from "./BigPreview";
 import { ANIMATE_POLL_MS, animatePath, AssetVideoClip, flowJobFor, VIDEO_ACCEPT, waitForAnimate, type AnimateResult } from "./AssetVideoClip";
 import type { StepProps } from "./useProjectEditor";
@@ -360,6 +360,14 @@ export function ProductStep({ project, editor, settings }: StepProps) {
   const pickedAssets = assets.filter((a) => a.picked);
   /** Picked photos that are still stills: what the Flow / AI-video batch buttons turn into clips. */
   const pickedStills = pickedAssets.filter((a) => !a.videoFile);
+  /** Photo list split into final picks (AI clips, stills) and spare candidates; one plain list until something is picked. */
+  const photoGroups: Array<{ key: string; title: string; has: (a: Asset) => boolean }> = pickedAssets.length
+    ? [
+        { key: "clip", title: "최종 장면 · AI 영상", has: (a: Asset) => Boolean(a.picked && activeClip(a)) },
+        { key: "still", title: "최종 장면 · 사진", has: (a: Asset) => Boolean(a.picked && !activeClip(a)) },
+        { key: "rest", title: "후보 (최종에 안 씀)", has: (a: Asset) => !a.picked },
+      ].filter((g) => assets.some(g.has))
+    : [{ key: "all", title: "", has: () => true }];
   const clipCost = CLIP_COST_USD[settings?.replicateModel ?? ""] ?? CLIP_COST_USD[DEFAULT_REPLICATE_MODEL];
 
   return (
@@ -695,8 +703,16 @@ export function ProductStep({ project, editor, settings }: StepProps) {
               사진·영상을 끌어다 놓거나 눌러서 선택하세요 (JPG·PNG·WEBP 15MB, MP4·MOV·WEBM 100MB)
             </button>
           ) : (
+            <div className="flex flex-col gap-6">
+            {photoGroups.map((group) => (
+            <section key={group.key}>
+              {group.title ? (
+                <p className={cx("mb-2 text-sm font-bold", group.key === "rest" ? "text-muted" : "text-fg")}>
+                  {group.title} {assets.filter(group.has).length}
+                </p>
+              ) : null}
             <ul className={cx("grid gap-3", STUDENT ? "grid-cols-3 sm:grid-cols-4 xl:grid-cols-5" : "grid-cols-2 sm:grid-cols-3 xl:grid-cols-4")}>
-              {assets.map((asset, i) => (
+              {assets.map((asset, i) => !group.has(asset) ? null : (
                 <li key={asset.id} className="overflow-hidden rounded-xl border border-line bg-surface-2">
                   <div className="relative aspect-[4/5]">
                     {activeClip(asset) ? (
@@ -892,6 +908,9 @@ export function ProductStep({ project, editor, settings }: StepProps) {
                 </li>
               ))}
             </ul>
+            </section>
+            ))}
+            </div>
           )}
           {zoomAsset ? (
             <ClipZoom
@@ -902,41 +921,6 @@ export function ProductStep({ project, editor, settings }: StepProps) {
             />
           ) : null}
         </div>
-        {pickedAssets.length ? (
-          <div className="mt-5 rounded-xl border border-line bg-surface-2 p-4">
-            <p className="text-sm font-bold text-fg">최종 장면에 쓸 것 {pickedAssets.length}개</p>
-            <p className="mt-0.5 text-xs text-muted">대본은 여기 있는 것만으로 만들어요. 빼려면 ✕를 누르세요.</p>
-            {(
-              [
-                ["AI 영상", pickedAssets.filter((a) => activeClip(a))],
-                ["사진", pickedAssets.filter((a) => !activeClip(a))],
-              ] as const
-            ).map(([title, list]) =>
-              list.length ? (
-                <div key={title} className="mt-3">
-                  <p className="text-xs font-semibold text-muted">
-                    {title} {list.length}
-                  </p>
-                  <ul className="mt-1.5 flex flex-wrap gap-2">
-                    {list.map((a) => (
-                      <li key={a.id} className="relative size-16 overflow-hidden rounded-lg border border-line">
-                        <img src={projectFileUrl(project.id, a.file)} alt={a.label} className="size-full object-cover" />
-                        <button
-                          type="button"
-                          aria-label={`${a.label || "사진"} 빼기`}
-                          onClick={() => editor.change("assets", (l) => l.map((x) => (x.id === a.id ? { ...x, picked: false } : x)))}
-                          className="absolute top-0.5 right-0.5 flex size-5 items-center justify-center rounded-full bg-black/70 text-[11px] text-white"
-                        >
-                          ✕
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null,
-            )}
-          </div>
-        ) : null}
         <p className="mt-3 text-xs text-faint">
           순서를 바꾼 뒤에는 대본을 다시 만들어야 장면에 반영돼요. 사진만 있으면 천천히 확대·이동하는 효과가 들어가고, 영상이
           있으면 그 영상이 재생돼요.{" "}
