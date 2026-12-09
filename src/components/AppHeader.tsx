@@ -43,6 +43,26 @@ function HeaderBar({ segment }: { segment?: string | null }) {
             );
           })}
         </nav>
+        <details className="relative shrink-0">
+          <summary className="flex h-9 cursor-pointer list-none items-center rounded-lg px-2 text-xs font-semibold text-accent hover:bg-surface-2 sm:px-3 sm:text-sm">
+            Flow 도우미 받기
+          </summary>
+          <div className="absolute right-0 z-50 mt-2 w-80 rounded-xl border border-line bg-white p-4 text-sm shadow-lg">
+            <p className="font-bold text-fg">메이 Flow 도우미 (크롬 확장, 무료)</p>
+            <p className="mt-1 text-xs text-muted">사진을 Google Flow로 보내 AI 영상으로 만들고, 쿠팡 숙소 사진을 가져올 때 필요해요.</p>
+            <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-xs text-muted">
+              <li>
+                <a href="/may-flow-helper.zip" download className="font-semibold text-accent underline">
+                  여기를 눌러 내려받기
+                </a>{" "}
+                → 압축 풀기 (풀어 둔 폴더는 지우지 마세요)
+              </li>
+              <li>크롬 주소창에 chrome://extensions 입력 → 오른쪽 위 ‘개발자 모드’ 켜기</li>
+              <li>‘압축해제된 확장 프로그램 로드’ → 풀어 둔 may-flow-helper 폴더 선택</li>
+              <li>이 화면을 새로고침하면 끝</li>
+            </ol>
+          </div>
+        </details>
         <button
           type="button"
           onClick={openSettings}
