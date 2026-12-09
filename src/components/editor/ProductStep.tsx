@@ -1,10 +1,11 @@
 "use client";
 
 import { openSettings } from "@/components/settings/SettingsDialog";
-import { useRef, useState, type DragEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type DragEvent } from "react";
 import { toast } from "@/components/toast";
 import { Button, Card, Field, inputClass, SectionTitle, cx } from "@/components/ui";
 import { api, errorMessage, projectFileUrl } from "@/lib/client/api";
+import { FLOW_CLIP_EVENT, flowHelperReady, sendToFlow, subscribeFlowHelper } from "@/lib/client/flow-helper";
 import { videoPoster } from "@/lib/client/video-poster";
 import { planMediaUpload } from "@/lib/media-pair";
 import { animateTargets, type PhotoGroup } from "@/lib/photo-groups";
@@ -12,8 +13,9 @@ import { quoteFromNotes } from "@/lib/review-quote";
 import { CLIP_COST_USD, DEFAULT_REPLICATE_MODEL, KRW_PER_USD, SEASON_IMAGE_COST_USD } from "@/lib/replicate-models";
 import { resolveSeason, SEASON_LABELS } from "@/lib/script/season-prompts";
 import { replicateReady, visionReady } from "@/lib/settings-view";
-import { CATEGORIES, MAX_ASSETS, SEASONS, type Category, type Product, type Project, type Season } from "@/lib/types";
-import { ANIMATE_POLL_MS, animatePath, AssetVideoClip, VIDEO_ACCEPT, waitForAnimate, type AnimateResult } from "./AssetVideoClip";
+import { activeClip, CATEGORIES, MAX_ASSETS, SEASONS, type Category, type Product, type Project, type Season } from "@/lib/types";
+import { ClipZoom, ExpandIcon } from "./BigPreview";
+import { ANIMATE_POLL_MS, animatePath, AssetVideoClip, flowJobFor, VIDEO_ACCEPT, waitForAnimate, type AnimateResult } from "./AssetVideoClip";
 import type { StepProps } from "./useProjectEditor";
 
 type SeasonResult = { project: Project; status: "starting" | "processing" | "succeeded" | "failed"; error?: string };
@@ -90,6 +92,21 @@ export function ProductStep({ project, editor, settings }: StepProps) {
   const [facing, setFacing] = useState<string | null>(null);
   /** Photos ticked for one batch of AI clips. */
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [zoomId, setZoomId] = useState<string | null>(null);
+  const zoomAsset = zoomId ? project.assets.find((a) => a.id === zoomId) : undefined;
+  const [sendingFlow, setSendingFlow] = useState(false);
+  const flowReady = useSyncExternalStore(subscribeFlowHelper, flowHelperReady, () => false);
+
+  // Clips sent before this page was reloaded are saved by the bridge; pick them up here.
+  useEffect(() => {
+    const onClip = (event: Event) => {
+      const { label, ok } = (event as CustomEvent<{ label: string; ok: boolean }>).detail;
+      if (!ok) return void toast.error(`${label}: Flow 영상을 붙이지 못했어요.`);
+      void editor.run(() => api<{ project: Project }>(`/api/projects/${project.id}`)).then(() => toast.success(`${label}: Flow 영상을 붙였어요.`));
+    };
+    window.addEventListener(FLOW_CLIP_EVENT, onClip);
+    return () => window.removeEventListener(FLOW_CLIP_EVENT, onClip);
+  }, [editor, project.id]);
   const [classifying, setClassifying] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -260,6 +277,20 @@ export function ProductStep({ project, editor, settings }: StepProps) {
       toast.error(errorMessage(error));
     } finally {
       setFacing(null);
+    }
+  }
+
+  /** Queues the photos in the Flow extension; the user exports and generates there, and each clip lands on its card when done. */
+  async function flowAll(targets: typeof assets) {
+    setSendingFlow(true);
+    try {
+      await sendToFlow(await Promise.all(targets.map((asset) => flowJobFor(editor, project.id, asset))));
+      toast.success(`${targets.length}장을 Flow 도우미에 넣었어요. Flow에서 새 프로젝트를 만든 뒤 도우미의 ‘영상 만들기 시작’을 눌러 주세요. 이 탭은 닫지 마세요.`);
+      setPicked(new Set());
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setSendingFlow(false);
     }
   }
 
@@ -565,6 +596,18 @@ export function ProductStep({ project, editor, settings }: StepProps) {
                   {Math.round(pickedAssets.length * SEASON_IMAGE_COST_USD * KRW_PER_USD).toLocaleString("ko-KR")}원
                 </Button>
               ) : null}
+              {flowReady && pickedAssets.length > 0 ? (
+                <Button
+                  size="sm"
+                  variant="primary"
+                  onClick={() => void flowAll(pickedAssets)}
+                  loading={sendingFlow}
+                  disabled={uploading || busy}
+                  title="Google Flow에서 한 장씩 영상으로 만들어 이 카드들에 붙여요 · Flow 크레딧 사용"
+                >
+                  선택한 {pickedAssets.length}장 Google Flow로 영상 만들기
+                </Button>
+              ) : null}
               {canReplicate && pickedAssets.length > 0 ? (
                 <Button
                   size="sm"
@@ -630,7 +673,7 @@ export function ProductStep({ project, editor, settings }: StepProps) {
               {assets.map((asset, i) => (
                 <li key={asset.id} className="overflow-hidden rounded-xl border border-line bg-surface-2">
                   <div className="relative aspect-[4/5]">
-                    {asset.videoFile ? (
+                    {activeClip(asset) ? (
                       // The AI clip plays on its own (muted, looping) so the card shows what the reel will show.
                       <video
                         // React doesn't put `muted` on the element before load, so browsers block autoplay; force it.
@@ -639,7 +682,7 @@ export function ProductStep({ project, editor, settings }: StepProps) {
                           el.muted = true;
                           void el.play().catch(() => {});
                         }}
-                        src={projectFileUrl(project.id, asset.videoFile)}
+                        src={projectFileUrl(project.id, activeClip(asset)!)}
                         poster={projectFileUrl(project.id, asset.file)}
                         autoPlay
                         muted
@@ -682,7 +725,16 @@ export function ProductStep({ project, editor, settings }: StepProps) {
                         선택
                       </label>
                     ) : null}
-                    {asset.videoFile ? (
+                    <button
+                      type="button"
+                      onClick={() => setZoomId(asset.id)}
+                      aria-label={`${i + 1}번 ${asset.videoFile ? "영상" : "사진"} 크게 보기`}
+                      title="크게 보기"
+                      className="absolute right-2 bottom-2 flex size-8 items-center justify-center rounded-md bg-black/70 text-white hover:bg-black/90"
+                    >
+                      <ExpandIcon />
+                    </button>
+                    {activeClip(asset) ? (
                       <span className="absolute top-2 right-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[10px] font-bold text-white">
                         {asset.season ? `${SEASON_LABELS[asset.season]} · 영상` : "영상"}
                       </span>
@@ -713,6 +765,29 @@ export function ProductStep({ project, editor, settings }: StepProps) {
                         )
                       }
                     />
+                    {asset.videoFile ? (
+                      <div role="group" aria-label={`${i + 1}번 릴스에 넣을 것`} className="grid grid-cols-2 rounded-lg bg-surface-3 p-0.5 text-xs font-bold">
+                        {([
+                          [true, "이미지"],
+                          [false, "영상"],
+                        ] as const).map(([useImage, text]) => (
+                          <button
+                            key={text}
+                            type="button"
+                            aria-pressed={Boolean(asset.useImage) === useImage}
+                            onClick={() =>
+                              editor.change("assets", (list) => list.map((a) => (a.id === asset.id ? { ...a, useImage } : a)))
+                            }
+                            className={cx(
+                              "rounded-md py-1.5",
+                              Boolean(asset.useImage) === useImage ? "bg-surface text-fg shadow-sm" : "text-muted hover:text-fg",
+                            )}
+                          >
+                            {text}
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
                     <div className="flex items-center gap-1">
                       <Button size="sm" variant="ghost" onClick={() => moveAsset(i, -1)} disabled={i === 0} aria-label="앞으로">
                         ←
@@ -787,6 +862,14 @@ export function ProductStep({ project, editor, settings }: StepProps) {
               ))}
             </ul>
           )}
+          {zoomAsset ? (
+            <ClipZoom
+              label={zoomAsset.label || "사진"}
+              imageSrc={projectFileUrl(project.id, zoomAsset.file)}
+              videoSrc={zoomAsset.videoFile ? projectFileUrl(project.id, zoomAsset.videoFile) : undefined}
+              onClose={() => setZoomId(null)}
+            />
+          ) : null}
         </div>
         <p className="mt-3 text-xs text-faint">
           순서를 바꾼 뒤에는 대본을 다시 만들어야 장면에 반영돼요. 사진만 있으면 천천히 확대·이동하는 효과가 들어가고, 영상이

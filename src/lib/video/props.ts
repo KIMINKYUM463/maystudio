@@ -1,6 +1,6 @@
 import { THEMES } from "../../remotion/theme";
 import { quoteFromNotes } from "../review-quote";
-import type { CameraMove, Product, Project, Scene, SceneKind, Style, TemplateId } from "../types";
+import { activeClip, type CameraMove, type Product, type Project, type Scene, type SceneKind, type Style, type TemplateId } from "../types";
 
 export const FPS = 30;
 export const VIDEO_WIDTH = 1080;
@@ -73,7 +73,8 @@ export function buildVideoProps(project: Project, resolveFile: (file: string) =>
     const shots = [scene.assetId, ...scene.extraAssetIds].flatMap((assetId) => {
       const asset = assetId ? assetsById.get(assetId) : undefined;
       if (!asset) return [];
-      return [{ imageSrc: resolveFile(asset.file), videoSrc: asset.videoFile ? resolveFile(asset.videoFile) : null }];
+      const clip = activeClip(asset);
+      return [{ imageSrc: resolveFile(asset.file), videoSrc: clip ? resolveFile(clip) : null }];
     });
     return {
       id: scene.id,

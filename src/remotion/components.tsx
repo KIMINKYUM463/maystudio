@@ -1,5 +1,6 @@
 import React from "react";
-import { AbsoluteFill, Img, interpolate, OffthreadVideo, Sequence, spring, useCurrentFrame, useVideoConfig } from "remotion";
+import { Video } from "@remotion/media";
+import { AbsoluteFill, Img, interpolate, Sequence, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import type { TimedChunk } from "../lib/script/subtitles";
 import type { CameraMove, Style } from "../lib/types";
 import type { VideoProduct, VideoShot } from "../lib/video/props";
@@ -86,7 +87,7 @@ const Shot: React.FC<MediaProps & { shot: VideoShot }> = ({ shot, ...media }) =>
     <AbsoluteFill>
       <CameraImage src={shot.imageSrc} {...media} intensity={shot.videoSrc ? 0 : media.intensity} />
       {shot.videoSrc ? (
-        <OffthreadVideo
+        <Video
           src={shot.videoSrc}
           trimBefore={Math.round(CLIP_LEAD_TRIM_SEC * fps)}
           muted
@@ -94,9 +95,36 @@ const Shot: React.FC<MediaProps & { shot: VideoShot }> = ({ shot, ...media }) =>
         />
       ) : null}
       <AbsoluteFill style={{ background: GRADE.vignette }} />
+      {shot.videoSrc ? <AiClipLabel /> : null}
     </AbsoluteFill>
   );
 };
+
+/**
+ * "AI 영상" on every AI clip cut. It sits exactly over Flow's spark mark (bottom-right, ~(900, 1748) on 1080×1920),
+ * so the frame looks clean while the AI disclosure stays.
+ */
+const AiClipLabel: React.FC = () => (
+  <div
+    style={{
+      position: "absolute",
+      left: 900,
+      top: 1748,
+      transform: "translate(-50%, -50%)",
+      padding: "18px 30px",
+      borderRadius: 999,
+      background: "rgba(0,0,0,0.6)",
+      backdropFilter: "blur(10px)",
+      fontFamily: FONT.sans,
+      fontWeight: 600,
+      fontSize: 34,
+      color: "rgba(255,255,255,0.9)",
+      whiteSpace: "nowrap",
+    }}
+  >
+    AI 영상
+  </div>
+);
 
 /** Splits a scene evenly across its shots (kit: cut every 1~1.5s under one narration line). */
 export const SceneMedia: React.FC<MediaProps & { shots: VideoShot[] }> = ({ shots, camera, durationInFrames, ...rest }) => {

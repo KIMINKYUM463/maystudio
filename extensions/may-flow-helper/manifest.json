@@ -1,0 +1,73 @@
+{
+  "manifest_version": 3,
+  "name": "메이 Flow 도우미",
+  "version": "0.4.0",
+  "description": "메이 스튜디오에서 고른 사진을 Google Flow에서 영상으로 만들어 보내고, 쿠팡 숙소 사진도 가져와 줍니다.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "메이 Flow 도우미",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "permissions": [
+    "sidePanel",
+    "scripting",
+    "debugger",
+    "storage",
+    "tabs",
+    "unlimitedStorage"
+  ],
+  "host_permissions": [
+    "https://flow.google.com/*",
+    "https://*.googleusercontent.com/*",
+    "https://*.google.com/*",
+    "https://labs.google/*",
+    "https://*.googleapis.com/*",
+    "https://*.gstatic.com/*",
+    "https://storage.googleapis.com/*",
+    "http://localhost:3000/*",
+    "http://localhost:3001/*",
+    "https://mayaistudio.com/*",
+    "https://www.mayaistudio.com/*",
+    "https://maystudio-web.vercel.app/*",
+    "https://*.coupang.com/*",
+    "https://*.coupangcdn.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://flow.google.com/*"
+      ],
+      "js": [
+        "content-flow.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "http://localhost:3000/*",
+        "http://localhost:3001/*",
+        "https://mayaistudio.com/*",
+        "https://www.mayaistudio.com/*",
+        "https://maystudio-web.vercel.app/*"
+      ],
+      "js": [
+        "content-app.js"
+      ],
+      "run_at": "document_start"
+    }
+  ]
+}

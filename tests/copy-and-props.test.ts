@@ -83,6 +83,9 @@ describe("video props", () => {
       { imageSrc: "assets/a2.jpg", videoSrc: "assets/a2-clip.mp4" },
       { imageSrc: "assets/a3.jpg", videoSrc: null },
     ]);
+    // 사용자가 '이미지'를 고르면 영상은 남겨 두고 사진을 쓴다
+    const still = { ...withClip, assets: withClip.assets.map((a) => (a.id === "a2" ? { ...a, useImage: true } : a)) };
+    expect(buildVideoProps(still, (f) => f).scenes[0].shots[0]).toEqual({ imageSrc: "assets/a2.jpg", videoSrc: null });
   });
 
   it("stretches a scene to fit its narration only when a voice is enabled", () => {

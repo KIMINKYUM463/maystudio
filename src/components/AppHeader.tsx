@@ -7,9 +7,11 @@ import { BrandMark } from "./BrandMark";
 import { GearIcon, openSettings } from "./settings/SettingsDialog";
 import { cx } from "./ui";
 
+// 수강생판(각자 PC에서 실행)은 팔로워가 들어올 수 없으니 링크 페이지를 숨긴다. 값은 빌드 때 .env.production 에서 들어온다
+const STUDENT = process.env.NEXT_PUBLIC_MAYSTUDIO_STUDENT === "1";
 const NAV = [
   { href: "/", label: "내 숏폼", segments: [null, "projects"] },
-  { href: "/links", label: "링크 페이지", segments: ["links"] },
+  ...(STUDENT ? [] : [{ href: "/links", label: "링크 페이지", segments: ["links"] }]),
 ] as const;
 
 /** `segment` undefined = not known yet (prerendered shell), so no item is highlighted. */

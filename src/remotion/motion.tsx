@@ -1,5 +1,6 @@
 import React from "react";
-import { AbsoluteFill, Audio, interpolate, Sequence, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
+import { Audio } from "@remotion/media";
+import { AbsoluteFill, interpolate, Sequence, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import type { BgmTrack, Style } from "../lib/types";
 import { transitionFramesFor, type VideoProduct, type VideoScene } from "../lib/video/props";
 import { FONT } from "./theme";

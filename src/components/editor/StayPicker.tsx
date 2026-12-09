@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "@/components/toast";
 import { cx } from "@/components/ui";
 import { StayRanking } from "@/components/StayRanking";
@@ -20,6 +20,11 @@ const TICK_MS = 2200;
 
 type Tab = "ai" | "ranking" | "map" | "hot";
 
+// 수강생판: AI 추천(강사 PC 의 catalog)·오늘 터진 릴스(강사 메타 수집)는 비어 있어서 숨김.
+const STUDENT = process.env.NEXT_PUBLIC_MAYSTUDIO_STUDENT === "1";
+// 웹사이트판: 랭킹 숙소를 고르면 확장 프로그램으로 쿠팡을 검색해 사진까지 바로 가져온다.
+const WEB = process.env.NEXT_PUBLIC_MAYSTUDIO_WEB === "1";
+
 function sleep(ms: number) {
   return new Promise((r) => setTimeout(r, ms));
 }
@@ -36,15 +41,24 @@ function radarLines(stays: CatalogEntry[]): string[] {
  * 숙소 고르기 step: trending stays as a premium lookbook with a live "AI trend radar" on top.
  * Picking one plays the AI fill sequence while the catalog copy runs server-side, then moves on.
  */
-export function StayPicker({ projectId, editor, onDone }: { projectId: string; editor: ProjectEditor; onDone?: () => void }) {
+export function StayPicker({
+  projectId,
+  editor,
+  onDone,
+}: {
+  projectId: string;
+  editor: ProjectEditor;
+  onDone?: () => void;
+}) {
   const [stays, setStays] = useState<CatalogEntry[] | null>(null);
   const [picked, setPicked] = useState<CatalogEntry | null>(null);
   const [step, setStep] = useState(0);
   const [shown, setShown] = useState(0);
   const [tick, setTick] = useState(0);
-  const [tab, setTab] = useState<Tab>("ai");
+  const [tab, setTab] = useState<Tab>(STUDENT ? "ranking" : "ai");
 
   useEffect(() => {
+    if (STUDENT) return;
     api<{ stays: CatalogEntry[] }>("/api/catalog")
       .then(({ stays }) => setStays(stays))
       .catch(() => setStays([]));
@@ -69,7 +83,10 @@ export function StayPicker({ projectId, editor, onDone }: { projectId: string; e
     setStep(0);
     setShown(0);
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const copy = api<{ project: Project }>(`/api/projects/${projectId}/catalog`, { method: "POST", json: { ideaId: stay.ideaId } });
+    const copy = api<{ project: Project }>(`/api/projects/${projectId}/catalog`, {
+      method: "POST",
+      json: { ideaId: stay.ideaId },
+    });
     try {
       for (let i = 0; i < FILL_STEPS.length; i++) {
         setStep(i);
@@ -84,20 +101,49 @@ export function StayPicker({ projectId, editor, onDone }: { projectId: string; e
     }
   }
 
-  /** Ranking stays have no saved photos: facts go in now, photos come from the listing link next step. */
-  function chooseMapStay(stay: MapStay) {
+  const fetching = useRef(false);
+
+  /** Ranking stays have no saved photos: facts go in now; the website finds the stay on Coupang and imports its photos. */
+  async function chooseMapStay(stay: MapStay) {
+    if (fetching.current) return;
     editor.change("product", (p) => ({ ...p, ...productFromMapStay(stay) }));
     editor.change("title", (t) => (t === "새 여행 숏폼" ? stay.name : t));
-    toast.success(`${stay.name} 정보를 채웠어요. 다음 단계에서 숙소 링크로 사진을 가져오세요.`);
-    onDone?.();
+    if (!WEB) {
+      toast.success(`${stay.name} 정보를 채웠어요. 다음 단계에서 숙소 링크로 사진을 가져오세요.`);
+      onDone?.();
+      return;
+    }
+    fetching.current = true;
+    toast.info(`쿠팡에서 ‘${stay.name}’ 사진을 찾는 중이에요. 30초쯤 걸려요…`);
+    try {
+      const { findCoupangStay } = await import("@/lib/client/ext-fetch");
+      const url = await findCoupangStay(stay.name);
+      const { imported } = await editor.run(() =>
+        api<{ project: Project; imported: { images: number; reviewImages?: number } }>(`/api/projects/${projectId}/import`, {
+          method: "POST",
+          json: { url, withImages: true, withReviewPhotos: true },
+        }),
+      );
+      toast.success(
+        `${stay.name} 사진 ${imported.images}장을 쿠팡에서 가져왔어요.${imported.reviewImages ? ` (후기 사진 ${imported.reviewImages}장 포함)` : ""} 다른 숙소가 들어왔으면 링크를 바꿔 다시 가져오세요.`,
+      );
+    } catch (error) {
+      toast.error(`${errorMessage(error)}
+이 단계에서 쿠팡 숙소 링크를 넣어 사진을 가져와 주세요.`);
+    } finally {
+      fetching.current = false;
+      onDone?.();
+    }
   }
 
-  const tabs: { id: Tab; label: string; count?: string }[] = [
-    { id: "ai", label: "AI 추천", count: stays?.length ? `${stays.length}곳` : undefined },
-    { id: "ranking", label: "반응 랭킹", count: `${MAP_STAYS.length}곳` },
-    { id: "map", label: "숙소 지도" },
-    { id: "hot", label: "🔥 오늘 터진 릴스" },
-  ];
+  const tabs = (
+    [
+      { id: "ai", label: "AI 추천", count: stays?.length ? `${stays.length}곳` : undefined },
+      { id: "ranking", label: "반응 랭킹", count: `${MAP_STAYS.length}곳` },
+      { id: "map", label: "숙소 지도" },
+      { id: "hot", label: "🔥 오늘 터진 릴스" },
+    ] as { id: Tab; label: string; count?: string }[]
+  ).filter((t) => !STUDENT || (t.id !== "ai" && t.id !== "hot"));
 
   const lines = stays ? radarLines(stays) : [];
   const line = lines.length ? lines[tick % lines.length] : "";
@@ -105,7 +151,10 @@ export function StayPicker({ projectId, editor, onDone }: { projectId: string; e
 
   return (
     <section className="relative overflow-hidden rounded-[28px] border border-line bg-surface p-6 shadow-[var(--shadow-card)] sm:p-8">
-      <div aria-hidden className="pointer-events-none absolute -top-32 -right-24 size-80 rounded-full bg-accent/10 blur-3xl" />
+      <div
+        aria-hidden
+        className="pointer-events-none absolute -top-32 -right-24 size-80 rounded-full bg-accent/10 blur-3xl"
+      />
 
       <div className="relative flex flex-wrap items-end justify-between gap-5">
         <div>
@@ -113,24 +162,28 @@ export function StayPicker({ projectId, editor, onDone }: { projectId: string; e
             <span aria-hidden className="size-1.5 rounded-full bg-accent" />
             AI 숙소 고르기
           </p>
-          <h2 className="mt-2 font-display text-3xl font-extrabold tracking-[-0.025em] sm:text-[34px]">요즘 잘 뜨는 숙소</h2>
+          <h2 className="mt-2 font-display text-3xl font-extrabold tracking-[-0.025em] sm:text-[34px]">
+            요즘 잘 뜨는 숙소
+          </h2>
           <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">
             다른 채널에서 반응이 검증된 숙소만 모았어요. 고르면 AI가 사진·숙소 정보를 알아서 채워요.
           </p>
         </div>
-        {/* Live radar: a ticker of what the AI is reading right now. */}
-        <div className="flex min-w-[280px] max-w-md flex-1 items-center gap-3 rounded-2xl border border-accent/20 bg-accent/[0.05] px-4 py-3">
-          <span className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-accent/10">
-            <span className="radar-sweep absolute inset-0 rounded-full" />
-            <span className="relative size-2 rounded-full bg-accent" />
-          </span>
-          <div className="min-w-0">
-            <p className="text-[11px] font-bold tracking-wide text-accent">AI 트렌드 레이더 · 실시간 수집 중</p>
-            <p key={tick} className="ai-ticker truncate text-[13px] font-semibold text-fg">
-              {line || "인스타·유튜브·틱톡 반응을 모으는 중…"}
-            </p>
+        {/* Live radar: a ticker of what the AI is reading right now (catalog-driven, so not in 수강생판). */}
+        {STUDENT ? null : (
+          <div className="flex min-w-[280px] max-w-md flex-1 items-center gap-3 rounded-2xl border border-accent/20 bg-accent/[0.05] px-4 py-3">
+            <span className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-accent/10">
+              <span className="radar-sweep absolute inset-0 rounded-full" />
+              <span className="relative size-2 rounded-full bg-accent" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-[11px] font-bold tracking-wide text-accent">AI 트렌드 레이더 · 실시간 수집 중</p>
+              <p key={tick} className="ai-ticker truncate text-[13px] font-semibold text-fg">
+                {line || "인스타·유튜브·틱톡 반응을 모으는 중…"}
+              </p>
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       <div className="relative mt-6 flex gap-1 border-b border-line" role="tablist" aria-label="숙소 찾는 방법">
@@ -147,7 +200,9 @@ export function StayPicker({ projectId, editor, onDone }: { projectId: string; e
             )}
           >
             {t.label}
-            {t.count ? <span className="tabular rounded-full bg-surface-2 px-1.5 py-0.5 text-[11px] text-muted">{t.count}</span> : null}
+            {t.count ? (
+              <span className="tabular rounded-full bg-surface-2 px-1.5 py-0.5 text-[11px] text-muted">{t.count}</span>
+            ) : null}
           </button>
         ))}
       </div>
@@ -164,7 +219,11 @@ export function StayPicker({ projectId, editor, onDone }: { projectId: string; e
           {tab === "map" ? (
             <p className="border-t border-line bg-surface-2 px-4 py-2.5 text-xs text-muted">
               지도에서 마음에 드는 숙소를 찾으면{" "}
-              <button type="button" onClick={() => setTab("ranking")} className="font-bold text-accent underline-offset-2 hover:underline">
+              <button
+                type="button"
+                onClick={() => setTab("ranking")}
+                className="font-bold text-accent underline-offset-2 hover:underline"
+              >
                 반응 랭킹
               </button>
               에서 이름으로 검색해 바로 만들 수 있어요.
@@ -183,7 +242,9 @@ export function StayPicker({ projectId, editor, onDone }: { projectId: string; e
             ))}
           </div>
         ) : stays.length === 0 ? (
-          <p className="rounded-2xl bg-surface-2 p-6 text-center text-sm text-muted">아직 준비된 숙소가 없어요. 상품·사진 단계에서 링크로 가져와 주세요.</p>
+          <p className="rounded-2xl bg-surface-2 p-6 text-center text-sm text-muted">
+            아직 준비된 숙소가 없어요. 상품·사진 단계에서 링크로 가져와 주세요.
+          </p>
         ) : (
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {stays.map((stay, i) => (
@@ -198,10 +259,18 @@ export function StayPicker({ projectId, editor, onDone }: { projectId: string; e
                 )}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element -- catalog media served by our own API */}
-                <img src={fileUrl(stay.cover)} alt="" className="absolute inset-0 size-full object-cover transition duration-700 group-hover:scale-[1.06]" />
+                <img
+                  src={fileUrl(stay.cover)}
+                  alt=""
+                  className="absolute inset-0 size-full object-cover transition duration-700 group-hover:scale-[1.06]"
+                />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/5 to-transparent" />
                 <div className="absolute top-3 left-3 flex gap-1.5">
-                  {i < 3 ? <span className="rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-extrabold text-accent">TOP {i + 1}</span> : null}
+                  {i < 3 ? (
+                    <span className="rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-extrabold text-accent">
+                      TOP {i + 1}
+                    </span>
+                  ) : null}
                   {scanning === stay.ideaId ? (
                     <span className="flex items-center gap-1 rounded-full bg-accent px-2 py-0.5 text-[11px] font-bold text-white">
                       <span className="size-1.5 animate-pulse rounded-full bg-white" />
@@ -227,9 +296,16 @@ export function StayPicker({ projectId, editor, onDone }: { projectId: string; e
       </div>
 
       {picked ? (
-        <div className="absolute inset-0 z-20 flex items-center justify-center bg-surface/80 p-6 backdrop-blur-md" role="status" aria-live="polite">
+        <div
+          className="absolute inset-0 z-20 flex items-center justify-center bg-surface/80 p-6 backdrop-blur-md"
+          role="status"
+          aria-live="polite"
+        >
           <div className="w-full max-w-md overflow-hidden rounded-3xl border border-line bg-surface shadow-[0_30px_70px_-28px_rgb(15_23_42/0.5)]">
-            <div className="relative h-28 bg-cover bg-center" style={{ backgroundImage: `url(${fileUrl(picked.cover)})` }}>
+            <div
+              className="relative h-28 bg-cover bg-center"
+              style={{ backgroundImage: `url(${fileUrl(picked.cover)})` }}
+            >
               <div className="absolute inset-0 bg-gradient-to-t from-black/70 to-transparent" />
               <span aria-hidden className="scan-beam absolute inset-y-0 w-24" />
               <p className="absolute bottom-3 left-4 font-display text-xl font-extrabold text-white">{picked.name}</p>
@@ -243,7 +319,10 @@ export function StayPicker({ projectId, editor, onDone }: { projectId: string; e
                 AI가 숙소 정보를 채우는 중
               </p>
               <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-3">
-                <div className="h-full rounded-full bg-accent transition-[width] duration-700 ease-out" style={{ width: `${((step + 1) / FILL_STEPS.length) * 100}%` }} />
+                <div
+                  className="h-full rounded-full bg-accent transition-[width] duration-700 ease-out"
+                  style={{ width: `${((step + 1) / FILL_STEPS.length) * 100}%` }}
+                />
               </div>
               <ol className="mt-4 flex flex-col gap-2.5">
                 {FILL_STEPS.map((label, i) => {
@@ -259,7 +338,17 @@ export function StayPicker({ projectId, editor, onDone }: { projectId: string; e
                           )}
                         >
                           {done ? (
-                            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                            <svg
+                              width="11"
+                              height="11"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="3.5"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              aria-hidden
+                            >
                               <path d="m5 12 5 5 9-10" />
                             </svg>
                           ) : active ? (
@@ -268,14 +357,21 @@ export function StayPicker({ projectId, editor, onDone }: { projectId: string; e
                         </span>
                         <span className={cx("font-semibold", done || active ? "text-fg" : "text-faint")}>
                           {label}
-                          {i === 1 && (done || active) ? <span className="tabular ml-1.5 text-xs text-accent">{picked.photoCount}장</span> : null}
+                          {i === 1 && (done || active) ? (
+                            <span className="tabular ml-1.5 text-xs text-accent">{picked.photoCount}장</span>
+                          ) : null}
                         </span>
                       </div>
                       {i === 1 && (done || active) ? (
                         <div className="mt-2 ml-7 flex gap-1.5">
                           {picked.previews.slice(0, done ? picked.previews.length : shown).map((src) => (
                             // eslint-disable-next-line @next/next/no-img-element -- catalog media served by our own API
-                            <img key={src} src={fileUrl(src)} alt="" className="ai-pop size-9 rounded-md object-cover" />
+                            <img
+                              key={src}
+                              src={fileUrl(src)}
+                              alt=""
+                              className="ai-pop size-9 rounded-md object-cover"
+                            />
                           ))}
                         </div>
                       ) : null}

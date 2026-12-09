@@ -59,12 +59,17 @@ export async function GET(request: Request, { params }: Ctx) {
     if (start >= size || start > end) {
       return new Response(null, { status: 416, headers: { "Content-Range": `bytes */${size}` } });
     }
-    const stream = Readable.toWeb(createReadStream(file, { start, end })) as ReadableStream;
+    const stream = toWeb(createReadStream(file, { start, end }));
     return new Response(stream, {
       status: 206,
       headers: { ...headers, "Content-Range": `bytes ${start}-${end}/${size}`, "Content-Length": String(end - start + 1) },
     });
   }
-  const stream = Readable.toWeb(createReadStream(file)) as ReadableStream;
+  const stream = toWeb(createReadStream(file));
   return new Response(stream, { headers: { ...headers, "Content-Length": String(size) } });
+}
+
+/** The website edition's fs returns a web stream already (and the browser stream polyfill has no toWeb). */
+function toWeb(stream: unknown): ReadableStream {
+  return stream instanceof ReadableStream ? stream : (Readable.toWeb(stream as Readable) as ReadableStream);
 }

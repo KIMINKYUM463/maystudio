@@ -182,6 +182,8 @@ export const assetSchema = z.object({
   height: z.number().int().positive().optional(),
   /** AI image-to-video clip made from this photo; server-managed like audio files. */
   videoFile: z.string().optional(),
+  /** User chose the still photo over `videoFile` for the reel (the clip is kept). */
+  useImage: z.boolean().optional(),
   /** In-flight Replicate prediction id; server-managed, never taken from PATCH. */
   animateJobId: z.string().optional(),
   /** AI photo group (water/signature/room/other); "other" (cars, signs, lobbies) stays out of the reel when possible. */
@@ -299,6 +301,9 @@ export const renderStateSchema = z.object({
   finishedAt: z.string().optional(),
 });
 
+/** The clip that goes into the reel: none when the user picked the still photo. */
+export const activeClip = (asset: { videoFile?: string; useImage?: boolean }) => (asset.useImage ? undefined : asset.videoFile);
+
 export const projectSchema = z.object({
   id: z.string(),
   title: z.string().max(80),
@@ -335,7 +340,7 @@ export const projectPatchSchema = z.object({
   hookAngle: hookAngleSchema.optional(),
   product: patchOf(productSchema).optional(),
   assets: z
-    .array(z.object({ id: z.string(), label: z.string().max(30).optional() }))
+    .array(z.object({ id: z.string(), label: z.string().max(30).optional(), useImage: z.boolean().optional() }))
     .max(MAX_ASSETS)
     .optional(),
   scenes: z.array(sceneSchema).max(16).optional(),

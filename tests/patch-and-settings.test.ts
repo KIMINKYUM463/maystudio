@@ -24,6 +24,14 @@ describe("project patch", () => {
     expect(next.assets[0]).toMatchObject({ label: "침실", file: "assets/a3.jpg", width: 1200 });
   });
 
+  it("switches an asset between its photo and its clip without touching the clip file", () => {
+    const withClip = { ...project, assets: project.assets.map((a, i) => (i === 0 ? { ...a, videoFile: "assets/c.mp4" } : a)) };
+    const id = withClip.assets[0].id;
+    const next = applyProjectPatch(withClip, projectPatchSchema.parse({ assets: [{ id, useImage: true }] }));
+    expect(next.assets[0]).toMatchObject({ useImage: true, videoFile: "assets/c.mp4" });
+    expect(applyProjectPatch(next, { assets: [{ id, label: "x" }] }).assets[0].useImage).toBe(true);
+  });
+
   it("never trusts client audio paths and drops audio when narration changes", () => {
     const voiced = {
       ...project,

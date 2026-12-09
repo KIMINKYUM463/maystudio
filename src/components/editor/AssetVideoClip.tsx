@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { CopyButton } from "@/components/CopyButton";
 import { toast } from "@/components/toast";
 import { Badge, Button, inputClass, cx } from "@/components/ui";
-import { api, errorMessage } from "@/lib/client/api";
+import { api, errorMessage, projectFileUrl } from "@/lib/client/api";
+import { flowHelperReady, imageDataUrl, sendToFlow, subscribeFlowHelper, type FlowJob } from "@/lib/client/flow-helper";
 import { buildVideoPrompt, detectPromptType, labelHasPeople, PROMPT_TYPES, type PromptTypeId } from "@/lib/script/video-prompts";
 import type { Asset, Project } from "@/lib/types";
 import type { StepProps } from "./useProjectEditor";
@@ -26,6 +27,41 @@ export async function waitForAnimate(editor: StepProps["editor"], projectId: str
     if (result.status === "failed") throw new Error(result.error || "AI 영상 만들기가 실패했어요.");
     await new Promise((resolve) => setTimeout(resolve, ANIMATE_POLL_MS));
   }
+}
+
+export function clipPath(projectId: string, assetId: string): string {
+  return `/api/projects/${projectId}/assets/${encodeURIComponent(assetId)}/clip`;
+}
+
+/** One photo as a Flow job; the finished clip is attached to this photo's card. */
+export async function flowJobFor(
+  editor: StepProps["editor"],
+  projectId: string,
+  asset: Asset,
+  promptType: PromptTypeId = detectPromptType(asset.label, asset.group),
+  people: boolean = labelHasPeople(asset.label),
+  onSettled?: () => void,
+): Promise<FlowJob> {
+  const name = asset.label || "사진";
+  return {
+    label: name,
+    clipUrl: clipPath(projectId, asset.id),
+    imageDataUrl: await imageDataUrl(projectFileUrl(projectId, asset.file)),
+    prompt: buildVideoPrompt(promptType, people),
+    onVideo: (file) => {
+      const form = new FormData();
+      form.append("file", file);
+      void editor
+        .run(() => api<{ project: Project }>(clipPath(projectId, asset.id), { method: "POST", body: form }))
+        .then(() => toast.success(`${name}: Flow 영상을 붙였어요.`))
+        .catch((error) => toast.error(`${name}: ${errorMessage(error)}`))
+        .finally(onSettled);
+    },
+    onError: (message) => {
+      toast.error(`${name}: ${message}`);
+      onSettled?.();
+    },
+  };
 }
 
 /**
@@ -50,12 +86,14 @@ export function AssetVideoClip({
   const [type, setType] = useState<PromptTypeId | null>(null);
   const [withPeople, setWithPeople] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
+  const [flow, setFlow] = useState<"idle" | "sending" | "waiting">("idle");
+  const flowReady = useSyncExternalStore(subscribeFlowHelper, flowHelperReady, () => false);
   const fileInput = useRef<HTMLInputElement>(null);
   const polling = useRef(false);
 
   const promptType = type ?? detectPromptType(asset.label, asset.group);
   const people = withPeople ?? labelHasPeople(asset.label);
-  const clipUrl = `/api/projects/${projectId}/assets/${encodeURIComponent(asset.id)}/clip`;
+  const clipUrl = clipPath(projectId, asset.id);
   const working = busy || Boolean(asset.animateJobId) || locked;
 
   useEffect(() => {
@@ -98,6 +136,18 @@ export function AssetVideoClip({
     const form = new FormData();
     form.append("file", file);
     void send({ method: "POST", body: form }, "AI 영상 클립을 넣었어요. 이 사진 자리에서 영상이 재생돼요.");
+  }
+
+  async function startFlow() {
+    setFlow("sending");
+    try {
+      await sendToFlow([await flowJobFor(editor, projectId, asset, promptType, people, () => setFlow("idle"))]);
+      setFlow("waiting");
+      toast.success("Flow 도우미에 넣었어요. Flow 프로젝트에서 도우미의 ‘영상 만들기 시작’을 누르면 이 사진에 저절로 붙어요.");
+    } catch (error) {
+      setFlow("idle");
+      toast.error(errorMessage(error));
+    }
   }
 
   async function startReplicate() {
@@ -157,6 +207,27 @@ export function AssetVideoClip({
             <p className="text-[11px] text-faint">
               설정에 AI 영상 키를 넣으면 여기서 바로 영상을 만들어요. 다른 곳에서 만든 영상(mp4)을 올려도 돼요.
             </p>
+          )}
+          {flowReady ? (
+            <Button size="sm" onClick={() => void startFlow()} loading={flow === "sending"} disabled={working}>
+              {flow === "waiting" ? "Flow 도우미에 넣음 · 다시 넣기" : "Google Flow로 보내기"}
+            </Button>
+          ) : (
+            <details className="rounded-md border border-line bg-surface px-2 py-1.5 text-[11px] text-muted">
+              <summary className="cursor-pointer font-semibold text-fg">Google Flow로 바로 보내려면 (확장 설치)</summary>
+              <ol className="mt-1.5 list-decimal space-y-1 pl-4">
+                <li>
+                  <a href="/may-flow-helper.zip" download className="text-accent underline">
+                    메이 Flow 도우미 내려받기
+                  </a>{" "}
+                  → 압축을 풀어요 (폴더는 지우지 말고 그대로 두세요)
+                </li>
+                <li>크롬 주소창에 chrome://extensions 입력</li>
+                <li>오른쪽 위 ‘개발자 모드’ 켜기</li>
+                <li>‘압축해제된 확장 프로그램 로드’ → 풀어 둔 may-flow-helper 폴더 선택</li>
+                <li>이 화면을 새로고침하면 ‘Google Flow로 보내기’ 버튼이 나와요</li>
+              </ol>
+            </details>
           )}
           <CopyButton text={buildVideoPrompt(promptType, people)} label="프롬프트 복사" />
           <input

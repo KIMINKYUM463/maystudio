@@ -26,7 +26,8 @@ export function isValidId(id: string): boolean {
 }
 
 export function newId(): string {
-  return randomBytes(6).toString("base64url");
+  // base64 → base64url by hand: the browser Buffer polyfill (website edition) has no "base64url".
+  return randomBytes(6).toString("base64").replace(/\+/g, "-").replace(/\//g, "_");
 }
 
 /** Resolves a path relative to DATA_DIR and rejects anything escaping it. */

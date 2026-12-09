@@ -12,6 +12,7 @@ import { romanceSuggestions } from "@/lib/script/romance";
 import { speechSeconds } from "@/lib/script/subtitles";
 import { llmReady } from "@/lib/settings-view";
 import {
+  activeClip,
   CAMERA_MOVES,
   HOOK_ANGLES,
   MAX_SCENE_SHOTS,
@@ -414,7 +415,7 @@ function AssetPicker({
         ) : (
           <span className="absolute inset-0 flex items-center justify-center text-xs text-faint">사진 없음</span>
         )}
-        {current?.videoFile ? (
+        {current && activeClip(current) ? (
           <span className="absolute top-1 left-1 rounded bg-black/70 px-1 text-[10px] text-white">🎬</span>
         ) : null}
         {extras.length ? (

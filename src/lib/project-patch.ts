@@ -1,13 +1,13 @@
 import type { Project, ProjectPatch, Scene } from "./types";
 
-/** Reorders/relabels existing assets; unknown ids are ignored and omitted assets are kept at the end. */
+/** Reorders/relabels existing assets (and flips image/video choice); unknown ids are ignored and omitted assets are kept at the end. */
 function mergeAssets(current: Project["assets"], patch: NonNullable<ProjectPatch["assets"]>): Project["assets"] {
   const byId = new Map(current.map((a) => [a.id, a]));
   const ordered = patch.flatMap((p) => {
     const asset = byId.get(p.id);
     if (!asset) return [];
     byId.delete(p.id);
-    return [{ ...asset, label: p.label ?? asset.label }];
+    return [{ ...asset, label: p.label ?? asset.label, useImage: p.useImage ?? asset.useImage }];
   });
   return [...ordered, ...byId.values()];
 }

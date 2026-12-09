@@ -10,7 +10,7 @@ import { Button, Spinner, cx } from "@/components/ui";
 import { api, errorMessage, projectFileUrl } from "@/lib/client/api";
 import { animateTargets, isGenericLabel } from "@/lib/photo-groups";
 import { llmReady, replicateReady, ttsReady, visionReady, type MaskedSettings } from "@/lib/settings-view";
-import { CAMERA_MOVES, type Project } from "@/lib/types";
+import { activeClip, CAMERA_MOVES, type Project } from "@/lib/types";
 import { shotSecFor } from "@/lib/script/review";
 import { buildVideoProps, formatDuration, videoDurationInFrames } from "@/lib/video/props";
 import { ProductStep } from "./ProductStep";
@@ -233,7 +233,7 @@ export function Editor({ id }: { id: string }) {
       subCaption: "",
       narration: "",
       camera: CAMERA_MOVES[i % CAMERA_MOVES.length],
-      durationSec: asset.videoFile ? Math.max(sec, 3) : sec,
+      durationSec: activeClip(asset) ? Math.max(sec, 3) : sec,
     }));
     return buildVideoProps({ ...deferred, scenes }, (file) => projectFileUrl(id, file));
   }, [deferred, videoProps, id]);
