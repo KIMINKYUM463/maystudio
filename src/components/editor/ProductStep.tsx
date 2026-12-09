@@ -360,15 +360,222 @@ export function ProductStep({ project, editor, settings }: StepProps) {
   const pickedAssets = assets.filter((a) => a.picked);
   /** Picked photos that are still stills: what the Flow / AI-video batch buttons turn into clips. */
   const pickedStills = pickedAssets.filter((a) => !a.videoFile);
-  /** Photo list split into final picks (AI clips, stills) and spare candidates; one plain list until something is picked. */
-  const photoGroups: Array<{ key: string; title: string; has: (a: Asset) => boolean }> = pickedAssets.length
+  /** Candidates on top; ticked photos move down into the dark "최종 장면" panel, split into AI clips and stills. */
+  const photoGroups: PhotoGroupView[] = pickedAssets.length
     ? [
-        { key: "clip", title: "최종 장면 · AI 영상", has: (a: Asset) => Boolean(a.picked && activeClip(a)) },
-        { key: "still", title: "최종 장면 · 사진", has: (a: Asset) => Boolean(a.picked && !activeClip(a)) },
-        { key: "rest", title: "후보 (최종에 안 씀)", has: (a: Asset) => !a.picked },
+        { key: "rest", title: "후보 사진", final: false, has: (a: Asset) => !a.picked },
+        { key: "clip", title: "AI 영상", final: true, has: (a: Asset) => Boolean(a.picked && activeClip(a)) },
+        { key: "still", title: "사진 (Flow로 영상 만들 수 있어요)", final: true, has: (a: Asset) => Boolean(a.picked && !activeClip(a)) },
       ].filter((g) => assets.some(g.has))
-    : [{ key: "all", title: "", has: () => true }];
+    : [{ key: "all", title: "", final: false, has: () => true }];
   const clipCost = CLIP_COST_USD[settings?.replicateModel ?? ""] ?? CLIP_COST_USD[DEFAULT_REPLICATE_MODEL];
+
+  const renderGroup = (group: PhotoGroupView) => (
+            <section key={group.key}>
+              {group.title ? (
+                <p className={cx("mb-2 text-sm font-bold", group.final ? "text-white/80" : "text-muted")}>
+                  {group.title} {assets.filter(group.has).length}
+                </p>
+              ) : null}
+            <ul className={cx("grid gap-3", STUDENT ? "grid-cols-3 sm:grid-cols-4 xl:grid-cols-5" : "grid-cols-2 sm:grid-cols-3 xl:grid-cols-4")}>
+              {assets.map((asset, i) => !group.has(asset) ? null : (
+                <li key={asset.id} className="overflow-hidden rounded-xl border border-line bg-surface-2">
+                  <div className="relative aspect-[4/5]">
+                    {activeClip(asset) ? (
+                      // The AI clip plays on its own (muted, looping) so the card shows what the reel will show.
+                      <video
+                        // React doesn't put `muted` on the element before load, so browsers block autoplay; force it.
+                        ref={(el) => {
+                          if (!el) return;
+                          el.muted = true;
+                          void el.play().catch(() => {});
+                        }}
+                        src={projectFileUrl(project.id, activeClip(asset)!)}
+                        poster={projectFileUrl(project.id, asset.file)}
+                        autoPlay
+                        muted
+                        loop
+                        playsInline
+                        aria-label={`${asset.label} AI 영상`}
+                        className="size-full object-cover"
+                      />
+                    ) : (
+                      // eslint-disable-next-line @next/next/no-img-element -- user media served by our own API
+                      <img src={projectFileUrl(project.id, asset.file)} alt={asset.label} className="size-full object-cover" />
+                    )}
+                    {asset.videoFile ? null : asset.animateJobId || asset.seasonJobId ? (
+                      <span className="absolute inset-0 flex items-center justify-center bg-black/40 text-xs font-bold text-white">
+                        {asset.seasonJobId ? "계절 이미지 만드는 중…" : "만드는 중…"}
+                      </span>
+                    ) : null}
+                    <span className="absolute top-2 left-2 rounded-md bg-black/70 px-1.5 py-0.5 text-xs font-bold text-white">
+                      {i === 0 ? "1 · 훅" : i + 1}
+                    </span>
+                    {(
+                      <label
+                        className="absolute bottom-2 left-2 flex cursor-pointer items-center gap-1.5 rounded-md bg-black/70 px-2 py-1 text-[11px] font-bold text-white"
+                        title="체크하면 최종 장면에 써요. 대본은 체크한 것만으로 만들어요"
+                      >
+                        <input
+                          type="checkbox"
+                          className="size-4 accent-[var(--color-accent)]"
+                          checked={Boolean(asset.picked)}
+                          disabled={busy || Boolean(asset.animateJobId || asset.seasonJobId)}
+                          onChange={(e) => {
+                            const picked = e.target.checked;
+                            editor.change("assets", (list) => list.map((a) => (a.id === asset.id ? { ...a, picked } : a)));
+                          }}
+                        />
+                        선택
+                      </label>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setZoomId(asset.id)}
+                      aria-label={`${i + 1}번 ${asset.videoFile ? "영상" : "사진"} 크게 보기`}
+                      title="크게 보기"
+                      className="absolute right-2 bottom-2 flex size-8 items-center justify-center rounded-md bg-black/70 text-white hover:bg-black/90"
+                    >
+                      <ExpandIcon />
+                    </button>
+                    {activeClip(asset) ? (
+                      <span className="absolute top-2 right-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                        {asset.season ? `${SEASON_LABELS[asset.season]} · 영상` : "영상"}
+                      </span>
+                    ) : asset.season ? (
+                      <span className="absolute top-2 right-2 rounded-md bg-accent px-1.5 py-0.5 text-[10px] font-bold text-white">
+                        {SEASON_LABELS[asset.season]} 이미지
+                      </span>
+                    ) : asset.fromReview ? (
+                      <span className="absolute top-2 right-2 rounded-md bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                        후기{asset.originalFile ? " · 모자이크" : ""}
+                      </span>
+                    ) : asset.originalFile ? (
+                      <span className="absolute top-2 right-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                        모자이크
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="flex flex-col gap-2 p-2">
+                    <input
+                      aria-label={`${i + 1}번 사진 라벨`}
+                      className={cx(inputClass, "py-1.5 text-xs")}
+                      placeholder="라벨 (오션뷰, 객실…)"
+                      maxLength={30}
+                      value={asset.label}
+                      onChange={(e) =>
+                        editor.change("assets", (list) =>
+                          list.map((a) => (a.id === asset.id ? { ...a, label: e.target.value } : a)),
+                        )
+                      }
+                    />
+                    {STUDENT ? (
+                      <Button size="sm" variant="ghost" className="text-danger" onClick={() => removeAsset(asset.id)}>
+                        삭제
+                      </Button>
+                    ) : null}
+                    <MoreTools>
+                    {asset.videoFile ? (
+                      <div role="group" aria-label={`${i + 1}번 릴스에 넣을 것`} className="grid grid-cols-2 rounded-lg bg-surface-3 p-0.5 text-xs font-bold">
+                        {([
+                          [true, "이미지"],
+                          [false, "영상"],
+                        ] as const).map(([useImage, text]) => (
+                          <button
+                            key={text}
+                            type="button"
+                            aria-pressed={Boolean(asset.useImage) === useImage}
+                            onClick={() =>
+                              editor.change("assets", (list) => list.map((a) => (a.id === asset.id ? { ...a, useImage } : a)))
+                            }
+                            className={cx(
+                              "rounded-md py-1.5",
+                              Boolean(asset.useImage) === useImage ? "bg-surface text-fg shadow-sm" : "text-muted hover:text-fg",
+                            )}
+                          >
+                            {text}
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+                    <div className="flex items-center gap-1">
+                      <Button size="sm" variant="ghost" onClick={() => moveAsset(i, -1)} disabled={i === 0} aria-label="앞으로">
+                        ←
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => moveAsset(i, 1)}
+                        disabled={i === assets.length - 1}
+                        aria-label="뒤로"
+                      >
+                        →
+                      </Button>
+                      {STUDENT ? null : (
+                        <Button size="sm" variant="ghost" className="ml-auto text-danger" onClick={() => removeAsset(asset.id)}>
+                          삭제
+                        </Button>
+                      )}
+                    </div>
+                    {asset.credit ? (
+                      <a
+                        href={asset.credit.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="truncate text-[11px] text-muted underline-offset-2 hover:text-fg hover:underline"
+                        title={`${asset.credit.title} — ${asset.credit.author} (${asset.credit.license}). 캡션에 출처가 자동으로 들어가요.`}
+                      >
+                        무료 풍경 · {asset.credit.license} · {asset.credit.author}
+                      </a>
+                    ) : null}
+                    {asset.originalFile ? (
+                      <button
+                        type="button"
+                        onClick={() => void blurFaces(asset.id)}
+                        disabled={facing !== null}
+                        className="self-end text-xs text-muted underline-offset-2 hover:text-fg hover:underline disabled:opacity-50"
+                      >
+                        {facing === asset.id ? "되돌리는 중…" : "모자이크 취소"}
+                      </button>
+                    ) : null}
+                    {canReplicate && !asset.videoFile && !asset.animateJobId ? (
+                      <div className="flex items-center gap-2">
+                        <Button
+                          size="sm"
+                          className="flex-1"
+                          onClick={() => void seasonImages([asset], asset.id)}
+                          loading={seasoning === asset.id || Boolean(asset.seasonJobId)}
+                          disabled={busy || Boolean(asset.seasonJobId)}
+                          title={`사진을 ${SEASON_LABELS[season]} 느낌의 9:16 이미지로 바꿔요 (약 ${Math.round(SEASON_IMAGE_COST_USD * KRW_PER_USD)}원). 원본은 보관돼요.`}
+                        >
+                          {asset.season ? `${SEASON_LABELS[season]} 이미지 다시` : `${SEASON_LABELS[season]} 이미지로`}
+                        </Button>
+                        {asset.preSeasonFile ? (
+                          <button
+                            type="button"
+                            onClick={() => void undoSeason(asset.id)}
+                            disabled={busy}
+                            className="shrink-0 text-xs text-muted underline-offset-2 hover:text-fg hover:underline disabled:opacity-50"
+                          >
+                            원래 사진
+                          </button>
+                        ) : null}
+                      </div>
+                    ) : null}
+                    <AssetVideoClip
+                      projectId={project.id}
+                      asset={asset}
+                      editor={editor}
+                      canReplicate={canAnimate}
+                      locked={busy}
+                    />
+                    </MoreTools>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            </section>
+  );
 
   return (
     <div className="flex flex-col gap-5">
@@ -704,212 +911,16 @@ export function ProductStep({ project, editor, settings }: StepProps) {
             </button>
           ) : (
             <div className="flex flex-col gap-6">
-            {photoGroups.map((group) => (
-            <section key={group.key}>
-              {group.title ? (
-                <p className={cx("mb-2 text-sm font-bold", group.key === "rest" ? "text-muted" : "text-fg")}>
-                  {group.title} {assets.filter(group.has).length}
-                </p>
+              {photoGroups.filter((g) => !g.final).map(renderGroup)}
+              {photoGroups.some((g) => g.final) ? (
+                <div className="rounded-2xl bg-neutral-900 p-4 text-white shadow-lg">
+                  <p className="text-base font-black">🎬 최종 장면 {pickedAssets.length}개</p>
+                  <p className="mt-0.5 mb-4 text-xs text-white/60">
+                    대본은 여기 있는 것만으로 만들어요. ‘선택’을 풀면 위 후보로 돌아가요.
+                  </p>
+                  <div className="flex flex-col gap-5">{photoGroups.filter((g) => g.final).map(renderGroup)}</div>
+                </div>
               ) : null}
-            <ul className={cx("grid gap-3", STUDENT ? "grid-cols-3 sm:grid-cols-4 xl:grid-cols-5" : "grid-cols-2 sm:grid-cols-3 xl:grid-cols-4")}>
-              {assets.map((asset, i) => !group.has(asset) ? null : (
-                <li key={asset.id} className="overflow-hidden rounded-xl border border-line bg-surface-2">
-                  <div className="relative aspect-[4/5]">
-                    {activeClip(asset) ? (
-                      // The AI clip plays on its own (muted, looping) so the card shows what the reel will show.
-                      <video
-                        // React doesn't put `muted` on the element before load, so browsers block autoplay; force it.
-                        ref={(el) => {
-                          if (!el) return;
-                          el.muted = true;
-                          void el.play().catch(() => {});
-                        }}
-                        src={projectFileUrl(project.id, activeClip(asset)!)}
-                        poster={projectFileUrl(project.id, asset.file)}
-                        autoPlay
-                        muted
-                        loop
-                        playsInline
-                        aria-label={`${asset.label} AI 영상`}
-                        className="size-full object-cover"
-                      />
-                    ) : (
-                      // eslint-disable-next-line @next/next/no-img-element -- user media served by our own API
-                      <img src={projectFileUrl(project.id, asset.file)} alt={asset.label} className="size-full object-cover" />
-                    )}
-                    {asset.videoFile ? null : asset.animateJobId || asset.seasonJobId ? (
-                      <span className="absolute inset-0 flex items-center justify-center bg-black/40 text-xs font-bold text-white">
-                        {asset.seasonJobId ? "계절 이미지 만드는 중…" : "만드는 중…"}
-                      </span>
-                    ) : null}
-                    <span className="absolute top-2 left-2 rounded-md bg-black/70 px-1.5 py-0.5 text-xs font-bold text-white">
-                      {i === 0 ? "1 · 훅" : i + 1}
-                    </span>
-                    {(
-                      <label
-                        className="absolute bottom-2 left-2 flex cursor-pointer items-center gap-1.5 rounded-md bg-black/70 px-2 py-1 text-[11px] font-bold text-white"
-                        title="체크하면 최종 장면에 써요. 대본은 체크한 것만으로 만들어요"
-                      >
-                        <input
-                          type="checkbox"
-                          className="size-4 accent-[var(--color-accent)]"
-                          checked={Boolean(asset.picked)}
-                          disabled={busy || Boolean(asset.animateJobId || asset.seasonJobId)}
-                          onChange={(e) => {
-                            const picked = e.target.checked;
-                            editor.change("assets", (list) => list.map((a) => (a.id === asset.id ? { ...a, picked } : a)));
-                          }}
-                        />
-                        선택
-                      </label>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => setZoomId(asset.id)}
-                      aria-label={`${i + 1}번 ${asset.videoFile ? "영상" : "사진"} 크게 보기`}
-                      title="크게 보기"
-                      className="absolute right-2 bottom-2 flex size-8 items-center justify-center rounded-md bg-black/70 text-white hover:bg-black/90"
-                    >
-                      <ExpandIcon />
-                    </button>
-                    {activeClip(asset) ? (
-                      <span className="absolute top-2 right-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                        {asset.season ? `${SEASON_LABELS[asset.season]} · 영상` : "영상"}
-                      </span>
-                    ) : asset.season ? (
-                      <span className="absolute top-2 right-2 rounded-md bg-accent px-1.5 py-0.5 text-[10px] font-bold text-white">
-                        {SEASON_LABELS[asset.season]} 이미지
-                      </span>
-                    ) : asset.fromReview ? (
-                      <span className="absolute top-2 right-2 rounded-md bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                        후기{asset.originalFile ? " · 모자이크" : ""}
-                      </span>
-                    ) : asset.originalFile ? (
-                      <span className="absolute top-2 right-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                        모자이크
-                      </span>
-                    ) : null}
-                  </div>
-                  <div className="flex flex-col gap-2 p-2">
-                    <input
-                      aria-label={`${i + 1}번 사진 라벨`}
-                      className={cx(inputClass, "py-1.5 text-xs")}
-                      placeholder="라벨 (오션뷰, 객실…)"
-                      maxLength={30}
-                      value={asset.label}
-                      onChange={(e) =>
-                        editor.change("assets", (list) =>
-                          list.map((a) => (a.id === asset.id ? { ...a, label: e.target.value } : a)),
-                        )
-                      }
-                    />
-                    {STUDENT ? (
-                      <Button size="sm" variant="ghost" className="text-danger" onClick={() => removeAsset(asset.id)}>
-                        삭제
-                      </Button>
-                    ) : null}
-                    <MoreTools>
-                    {asset.videoFile ? (
-                      <div role="group" aria-label={`${i + 1}번 릴스에 넣을 것`} className="grid grid-cols-2 rounded-lg bg-surface-3 p-0.5 text-xs font-bold">
-                        {([
-                          [true, "이미지"],
-                          [false, "영상"],
-                        ] as const).map(([useImage, text]) => (
-                          <button
-                            key={text}
-                            type="button"
-                            aria-pressed={Boolean(asset.useImage) === useImage}
-                            onClick={() =>
-                              editor.change("assets", (list) => list.map((a) => (a.id === asset.id ? { ...a, useImage } : a)))
-                            }
-                            className={cx(
-                              "rounded-md py-1.5",
-                              Boolean(asset.useImage) === useImage ? "bg-surface text-fg shadow-sm" : "text-muted hover:text-fg",
-                            )}
-                          >
-                            {text}
-                          </button>
-                        ))}
-                      </div>
-                    ) : null}
-                    <div className="flex items-center gap-1">
-                      <Button size="sm" variant="ghost" onClick={() => moveAsset(i, -1)} disabled={i === 0} aria-label="앞으로">
-                        ←
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => moveAsset(i, 1)}
-                        disabled={i === assets.length - 1}
-                        aria-label="뒤로"
-                      >
-                        →
-                      </Button>
-                      {STUDENT ? null : (
-                        <Button size="sm" variant="ghost" className="ml-auto text-danger" onClick={() => removeAsset(asset.id)}>
-                          삭제
-                        </Button>
-                      )}
-                    </div>
-                    {asset.credit ? (
-                      <a
-                        href={asset.credit.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="truncate text-[11px] text-muted underline-offset-2 hover:text-fg hover:underline"
-                        title={`${asset.credit.title} — ${asset.credit.author} (${asset.credit.license}). 캡션에 출처가 자동으로 들어가요.`}
-                      >
-                        무료 풍경 · {asset.credit.license} · {asset.credit.author}
-                      </a>
-                    ) : null}
-                    {asset.originalFile ? (
-                      <button
-                        type="button"
-                        onClick={() => void blurFaces(asset.id)}
-                        disabled={facing !== null}
-                        className="self-end text-xs text-muted underline-offset-2 hover:text-fg hover:underline disabled:opacity-50"
-                      >
-                        {facing === asset.id ? "되돌리는 중…" : "모자이크 취소"}
-                      </button>
-                    ) : null}
-                    {canReplicate && !asset.videoFile && !asset.animateJobId ? (
-                      <div className="flex items-center gap-2">
-                        <Button
-                          size="sm"
-                          className="flex-1"
-                          onClick={() => void seasonImages([asset], asset.id)}
-                          loading={seasoning === asset.id || Boolean(asset.seasonJobId)}
-                          disabled={busy || Boolean(asset.seasonJobId)}
-                          title={`사진을 ${SEASON_LABELS[season]} 느낌의 9:16 이미지로 바꿔요 (약 ${Math.round(SEASON_IMAGE_COST_USD * KRW_PER_USD)}원). 원본은 보관돼요.`}
-                        >
-                          {asset.season ? `${SEASON_LABELS[season]} 이미지 다시` : `${SEASON_LABELS[season]} 이미지로`}
-                        </Button>
-                        {asset.preSeasonFile ? (
-                          <button
-                            type="button"
-                            onClick={() => void undoSeason(asset.id)}
-                            disabled={busy}
-                            className="shrink-0 text-xs text-muted underline-offset-2 hover:text-fg hover:underline disabled:opacity-50"
-                          >
-                            원래 사진
-                          </button>
-                        ) : null}
-                      </div>
-                    ) : null}
-                    <AssetVideoClip
-                      projectId={project.id}
-                      asset={asset}
-                      editor={editor}
-                      canReplicate={canAnimate}
-                      locked={busy}
-                    />
-                    </MoreTools>
-                  </div>
-                </li>
-              ))}
-            </ul>
-            </section>
-            ))}
             </div>
           )}
           {zoomAsset ? (
@@ -943,6 +954,8 @@ export function ProductStep({ project, editor, settings }: StepProps) {
 }
 
 /** Student website: per-photo tools (order, photo/clip switch, season, AI clip) fold under one "더보기" so a card stays simple. */
+type PhotoGroupView = { key: string; title: string; final: boolean; has: (a: Asset) => boolean };
+
 function MoreTools({ children }: { children: ReactNode }) {
   if (!STUDENT) return <>{children}</>;
   return (
