@@ -290,6 +290,7 @@ export function ProductStep({ project, editor, settings }: StepProps) {
     try {
       await sendToFlow(await Promise.all(targets.map((asset) => flowJobFor(editor, project.id, asset))));
       toast.success(`${targets.length}장을 Flow 도우미에 넣었어요. Flow에서 새 프로젝트를 만든 뒤 도우미의 ‘영상 만들기 시작’을 눌러 주세요. 이 탭은 닫지 마세요.`);
+      setChecked(new Set());
     } catch (error) {
       toast.error(errorMessage(error));
     } finally {
@@ -358,8 +359,11 @@ export function ProductStep({ project, editor, settings }: StepProps) {
   const season = resolveSeason(project.style.season);
   const busy = batching || seasoning !== null;
   const pickedAssets = assets.filter((a) => a.picked);
+  /** "선택" ticks: which photos the batch buttons (Flow, season image) work on. Separate from the final picks; not saved. */
+  const [checked, setChecked] = useState<Set<string>>(new Set());
+  const checkedAssets = assets.filter((a) => checked.has(a.id));
   /** Picked photos that are still stills: what the Flow / AI-video batch buttons turn into clips. */
-  const pickedStills = pickedAssets.filter((a) => !a.videoFile);
+  const checkedStills = checkedAssets.filter((a) => !a.videoFile);
   /** Candidates on top; ticked photos move down into the dark "최종 장면" panel, split into AI clips and stills. */
   const photoGroups: PhotoGroupView[] = pickedAssets.length
     ? [
@@ -414,16 +418,21 @@ export function ProductStep({ project, editor, settings }: StepProps) {
                     {(
                       <label
                         className="absolute bottom-2 left-2 flex cursor-pointer items-center gap-1.5 rounded-md bg-black/70 px-2 py-1 text-[11px] font-bold text-white"
-                        title="체크하면 최종 장면에 써요. 대본은 체크한 것만으로 만들어요"
+                        title="체크한 사진을 한 번에 Flow 영상이나 계절 이미지로 만들어요"
                       >
                         <input
                           type="checkbox"
                           className="size-4 accent-[var(--color-accent)]"
-                          checked={Boolean(asset.picked)}
+                          checked={checked.has(asset.id)}
                           disabled={busy || Boolean(asset.animateJobId || asset.seasonJobId)}
                           onChange={(e) => {
-                            const picked = e.target.checked;
-                            editor.change("assets", (list) => list.map((a) => (a.id === asset.id ? { ...a, picked } : a)));
+                            const on = e.target.checked;
+                            setChecked((prev) => {
+                              const next = new Set(prev);
+                              if (on) next.add(asset.id);
+                              else next.delete(asset.id);
+                              return next;
+                            });
                           }}
                         />
                         선택
@@ -457,6 +466,14 @@ export function ProductStep({ project, editor, settings }: StepProps) {
                     ) : null}
                   </div>
                   <div className="flex flex-col gap-2 p-2">
+                    <Button
+                      size="sm"
+                      variant={asset.picked ? "ghost" : "primary"}
+                      onClick={() => editor.change("assets", (list) => list.map((a) => (a.id === asset.id ? { ...a, picked: !asset.picked } : a)))}
+                      title={asset.picked ? "후보로 돌려보내요" : "최종 장면 칸으로 보내요. 대본은 최종 장면만으로 만들어요"}
+                    >
+                      {asset.picked ? "↑ 최종에서 빼기" : "↓ 최종에 넣기"}
+                    </Button>
                     <input
                       aria-label={`${i + 1}번 사진 라벨`}
                       className={cx(inputClass, "py-1.5 text-xs")}
@@ -731,8 +748,8 @@ export function ProductStep({ project, editor, settings }: StepProps) {
           title={`사진·영상 ${assets.length}/${MAX_ASSETS}`}
           description={
             pickedAssets.length
-              ? `선택한 ${pickedAssets.length}장으로만 대본을 만들어요. 나머지는 예비 사진으로 남아요.`
-              : "쓸 사진에 ‘선택’을 체크하면 그 사진으로만 대본을 만들어요. 아무것도 안 고르면 전부 후보로 써요."
+              ? `최종 장면 ${pickedAssets.length}개로만 대본을 만들어요. 나머지는 후보로 남아요.`
+              : "쓸 사진은 ‘↓ 최종에 넣기’로 아래 최종 장면 칸에 보내세요. 대본은 그것만으로 만들어요. 아무것도 안 넣으면 전부 후보로 써요."
           }
           action={
             <div className="flex flex-wrap justify-end gap-1">
@@ -809,43 +826,43 @@ export function ProductStep({ project, editor, settings }: StepProps) {
                   </select>
                 </label>
               ) : null}
-              {canReplicate && pickedAssets.length > 0 ? (
+              {canReplicate && checkedAssets.length > 0 ? (
                 <Button
                   size="sm"
-                  onClick={() => void seasonImages(pickedAssets, "batch")}
+                  onClick={() => void seasonImages(checkedAssets, "batch")}
                   loading={seasoning === "batch"}
                   disabled={uploading || busy}
                   title={`사진을 ${SEASON_LABELS[season]} 느낌의 9:16 이미지로 먼저 바꿔요. 한 장에 약 ${Math.round(SEASON_IMAGE_COST_USD * KRW_PER_USD)}원 · Replicate 요금`}
                 >
-                  ① 선택한 {pickedAssets.length}장 {SEASON_LABELS[season]} 이미지로 · 약{" "}
-                  {Math.round(pickedAssets.length * SEASON_IMAGE_COST_USD * KRW_PER_USD).toLocaleString("ko-KR")}원
+                  ① 선택한 {checkedAssets.length}장 {SEASON_LABELS[season]} 이미지로 · 약{" "}
+                  {Math.round(checkedAssets.length * SEASON_IMAGE_COST_USD * KRW_PER_USD).toLocaleString("ko-KR")}원
                 </Button>
               ) : null}
-              {flowReady && pickedStills.length > 0 ? (
+              {flowReady && checkedStills.length > 0 ? (
                 <Button
                   size="sm"
                   variant="primary"
-                  onClick={() => void flowAll(pickedStills)}
+                  onClick={() => void flowAll(checkedStills)}
                   loading={sendingFlow}
                   disabled={uploading || busy}
                   title="Google Flow에서 한 장씩 영상으로 만들어 이 카드들에 붙여요 · Flow 크레딧 사용"
                 >
-                  선택한 사진 {pickedStills.length}장 Google Flow로 영상 만들기
+                  선택한 사진 {checkedStills.length}장 Google Flow로 영상 만들기
                 </Button>
               ) : null}
-              {canAnimate && pickedStills.length > 0 ? (
+              {canAnimate && checkedStills.length > 0 ? (
                 <Button
                   size="sm"
                   variant="primary"
-                  onClick={() => void animateAll(pickedStills)}
+                  onClick={() => void animateAll(checkedStills)}
                   loading={batching}
                   disabled={uploading}
                   title={`한 장에 약 $${clipCost} (약 ${Math.round(clipCost * KRW_PER_USD)}원) · Replicate 요금`}
                 >
-                  ② 선택한 사진 {pickedStills.length}장 AI 영상으로 · 약 {Math.round(pickedStills.length * clipCost * KRW_PER_USD).toLocaleString("ko-KR")}원
+                  ② 선택한 사진 {checkedStills.length}장 AI 영상으로 · 약 {Math.round(checkedStills.length * clipCost * KRW_PER_USD).toLocaleString("ko-KR")}원
                 </Button>
               ) : null}
-              {canAnimate && pickedAssets.length === 0 && animateTargets(assets).length > 0 ? (
+              {canAnimate && checkedAssets.length === 0 && animateTargets(assets).length > 0 ? (
                 <Button size="sm" onClick={() => void animateAll()} loading={batching} disabled={uploading}>
                   {assets.some((a) => a.group)
                     ? `물놀이·시그니처 ${animateTargets(assets).length}장 AI 영상으로`
@@ -916,7 +933,7 @@ export function ProductStep({ project, editor, settings }: StepProps) {
                 <div className="rounded-2xl bg-neutral-900 p-4 text-white shadow-lg">
                   <p className="text-base font-black">🎬 최종 장면 {pickedAssets.length}개</p>
                   <p className="mt-0.5 mb-4 text-xs text-white/60">
-                    대본은 여기 있는 것만으로 만들어요. ‘선택’을 풀면 위 후보로 돌아가요.
+                    대본은 여기 있는 것만으로 만들어요. ‘↑ 최종에서 빼기’를 누르면 위 후보로 돌아가요.
                   </p>
                   <div className="flex flex-col gap-5">{photoGroups.filter((g) => g.final).map(renderGroup)}</div>
                 </div>
@@ -936,7 +953,7 @@ export function ProductStep({ project, editor, settings }: StepProps) {
           순서를 바꾼 뒤에는 대본을 다시 만들어야 장면에 반영돼요. 사진만 있으면 천천히 확대·이동하는 효과가 들어가고, 영상이
           있으면 그 영상이 재생돼요.{" "}
           {STUDENT ? (
-            "사진을 움직이는 영상으로 바꾸려면 ‘선택’한 뒤 위의 ‘Google Flow로 영상 만들기’를 누르세요."
+            "사진을 움직이는 영상으로 바꾸려면 사진의 ‘선택’을 체크한 뒤 위의 ‘Google Flow로 영상 만들기’를 누르세요."
           ) : canReplicate ? (
             "각 사진의 ‘AI 영상으로 만들기’나 위 ‘물놀이·시그니처 AI 영상으로’를 누르면 돼요. 한 장 만들 때마다 AI 영상 요금이 조금씩 나가요."
           ) : (
