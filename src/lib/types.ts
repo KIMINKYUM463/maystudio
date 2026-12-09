@@ -184,6 +184,8 @@ export const assetSchema = z.object({
   videoFile: z.string().optional(),
   /** User chose the still photo over `videoFile` for the reel (the clip is kept). */
   useImage: z.boolean().optional(),
+  /** User ticked this photo for the reel: when any are ticked, the script uses only those (the rest stay as spares). */
+  picked: z.boolean().optional(),
   /** In-flight Replicate prediction id; server-managed, never taken from PATCH. */
   animateJobId: z.string().optional(),
   /** AI photo group (water/signature/room/other); "other" (cars, signs, lobbies) stays out of the reel when possible. */
@@ -340,7 +342,7 @@ export const projectPatchSchema = z.object({
   hookAngle: hookAngleSchema.optional(),
   product: patchOf(productSchema).optional(),
   assets: z
-    .array(z.object({ id: z.string(), label: z.string().max(30).optional(), useImage: z.boolean().optional() }))
+    .array(z.object({ id: z.string(), label: z.string().max(30).optional(), useImage: z.boolean().optional(), picked: z.boolean().optional() }))
     .max(MAX_ASSETS)
     .optional(),
   scenes: z.array(sceneSchema).max(16).optional(),

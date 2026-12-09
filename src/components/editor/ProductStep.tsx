@@ -1,7 +1,7 @@
 "use client";
 
 import { openSettings } from "@/components/settings/SettingsDialog";
-import { useEffect, useRef, useState, useSyncExternalStore, type DragEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type DragEvent, type ReactNode } from "react";
 import { toast } from "@/components/toast";
 import { Button, Card, Field, inputClass, SectionTitle, cx } from "@/components/ui";
 import { api, errorMessage, projectFileUrl } from "@/lib/client/api";
@@ -19,6 +19,9 @@ import { ANIMATE_POLL_MS, animatePath, AssetVideoClip, flowJobFor, VIDEO_ACCEPT,
 import type { StepProps } from "./useProjectEditor";
 
 type SeasonResult = { project: Project; status: "starting" | "processing" | "succeeded" | "failed"; error?: string };
+
+/** Student website: hide AI sort, face mosaic (not in the browser yet) and the one-click auto clip option. */
+const STUDENT = process.env.NEXT_PUBLIC_MAYSTUDIO_STUDENT === "1";
 
 const seasonPath = (projectId: string, assetId: string) => `/api/projects/${projectId}/assets/${assetId}/season`;
 
@@ -91,7 +94,6 @@ export function ProductStep({ project, editor, settings }: StepProps) {
   /** "all" while mosaicking, or the asset id being restored. */
   const [facing, setFacing] = useState<string | null>(null);
   /** Photos ticked for one batch of AI clips. */
-  const [picked, setPicked] = useState<Set<string>>(new Set());
   const [zoomId, setZoomId] = useState<string | null>(null);
   const zoomAsset = zoomId ? project.assets.find((a) => a.id === zoomId) : undefined;
   const [sendingFlow, setSendingFlow] = useState(false);
@@ -112,6 +114,8 @@ export function ProductStep({ project, editor, settings }: StepProps) {
   const fileInput = useRef<HTMLInputElement>(null);
   const { product, assets } = project;
   const canReplicate = replicateReady(settings);
+  /** Students make clips with Flow only; Replicate (paid per clip) stays for the owner. */
+  const canAnimate = canReplicate && !STUDENT;
 
   const setProduct = (patch: Partial<Product>) => editor.change("product", (p) => ({ ...p, ...patch }));
 
@@ -286,7 +290,6 @@ export function ProductStep({ project, editor, settings }: StepProps) {
     try {
       await sendToFlow(await Promise.all(targets.map((asset) => flowJobFor(editor, project.id, asset))));
       toast.success(`${targets.length}장을 Flow 도우미에 넣었어요. Flow에서 새 프로젝트를 만든 뒤 도우미의 ‘영상 만들기 시작’을 눌러 주세요. 이 탭은 닫지 마세요.`);
-      setPicked(new Set());
     } catch (error) {
       toast.error(errorMessage(error));
     } finally {
@@ -310,7 +313,6 @@ export function ProductStep({ project, editor, settings }: StepProps) {
         }
       }
       if (ok > 0) toast.success(`AI 영상 ${ok}개를 붙였어요.`);
-      if (chosen) setPicked(new Set());
     } finally {
       setBatching(false);
     }
@@ -355,7 +357,9 @@ export function ProductStep({ project, editor, settings }: StepProps) {
 
   const season = resolveSeason(project.style.season);
   const busy = batching || seasoning !== null;
-  const pickedAssets = assets.filter((a) => picked.has(a.id));
+  const pickedAssets = assets.filter((a) => a.picked);
+  /** Picked photos that are still stills: what the Flow / AI-video batch buttons turn into clips. */
+  const pickedStills = pickedAssets.filter((a) => !a.videoFile);
   const clipCost = CLIP_COST_USD[settings?.replicateModel ?? ""] ?? CLIP_COST_USD[DEFAULT_REPLICATE_MODEL];
 
   return (
@@ -510,10 +514,14 @@ export function ProductStep({ project, editor, settings }: StepProps) {
       <Card>
         <SectionTitle
           title={`사진·영상 ${assets.length}/${MAX_ASSETS}`}
-          description="사진은 그대로 써도 되고, AI로 움직이는 영상으로 바꿔도 돼요. 자막·로고·(광고) 표시는 어느 쪽이든 자동으로 위에 얹혀요."
+          description={
+            pickedAssets.length
+              ? `선택한 ${pickedAssets.length}장으로만 대본을 만들어요. 나머지는 예비 사진으로 남아요.`
+              : "쓸 사진에 ‘선택’을 체크하면 그 사진으로만 대본을 만들어요. 아무것도 안 고르면 전부 후보로 써요."
+          }
           action={
             <div className="flex flex-wrap justify-end gap-1">
-              {assets.length > 1 ? (
+              {assets.length > 1 && !STUDENT ? (
                 <Button
                   size="sm"
                   onClick={() => void classify()}
@@ -524,7 +532,7 @@ export function ProductStep({ project, editor, settings }: StepProps) {
                   AI로 사진 분류·정렬
                 </Button>
               ) : null}
-              {assets.length > 0 ? (
+              {assets.length > 0 && !STUDENT ? (
                 <Button
                   size="sm"
                   onClick={() => void blurFaces()}
@@ -535,6 +543,7 @@ export function ProductStep({ project, editor, settings }: StepProps) {
                   인물 모자이크
                 </Button>
               ) : null}
+              {STUDENT ? null : (
               <label
                 className={cx(
                   "flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold",
@@ -551,6 +560,7 @@ export function ProductStep({ project, editor, settings }: StepProps) {
                 />
                 자동 생성 때 사진을 AI 영상으로
               </label>
+              )}
               <label
                 className="flex items-center gap-2 rounded-full border border-line px-3 py-1.5 text-xs font-semibold text-fg"
                 title="대본을 만들 때, 대사에 어울리는 무료 풍경 사진(CC0·CC BY·CC BY-SA) 1~2장을 장면 중간에 넣고 캡션에 출처를 붙여요."
@@ -596,31 +606,31 @@ export function ProductStep({ project, editor, settings }: StepProps) {
                   {Math.round(pickedAssets.length * SEASON_IMAGE_COST_USD * KRW_PER_USD).toLocaleString("ko-KR")}원
                 </Button>
               ) : null}
-              {flowReady && pickedAssets.length > 0 ? (
+              {flowReady && pickedStills.length > 0 ? (
                 <Button
                   size="sm"
                   variant="primary"
-                  onClick={() => void flowAll(pickedAssets)}
+                  onClick={() => void flowAll(pickedStills)}
                   loading={sendingFlow}
                   disabled={uploading || busy}
                   title="Google Flow에서 한 장씩 영상으로 만들어 이 카드들에 붙여요 · Flow 크레딧 사용"
                 >
-                  선택한 {pickedAssets.length}장 Google Flow로 영상 만들기
+                  선택한 사진 {pickedStills.length}장 Google Flow로 영상 만들기
                 </Button>
               ) : null}
-              {canReplicate && pickedAssets.length > 0 ? (
+              {canAnimate && pickedStills.length > 0 ? (
                 <Button
                   size="sm"
                   variant="primary"
-                  onClick={() => void animateAll(pickedAssets)}
+                  onClick={() => void animateAll(pickedStills)}
                   loading={batching}
                   disabled={uploading}
                   title={`한 장에 약 $${clipCost} (약 ${Math.round(clipCost * KRW_PER_USD)}원) · Replicate 요금`}
                 >
-                  ② 선택한 {pickedAssets.length}장 AI 영상으로 · 약 {Math.round(pickedAssets.length * clipCost * KRW_PER_USD).toLocaleString("ko-KR")}원
+                  ② 선택한 사진 {pickedStills.length}장 AI 영상으로 · 약 {Math.round(pickedStills.length * clipCost * KRW_PER_USD).toLocaleString("ko-KR")}원
                 </Button>
               ) : null}
-              {canReplicate && pickedAssets.length === 0 && animateTargets(assets).length > 0 ? (
+              {canAnimate && pickedAssets.length === 0 && animateTargets(assets).length > 0 ? (
                 <Button size="sm" onClick={() => void animateAll()} loading={batching} disabled={uploading}>
                   {assets.some((a) => a.group)
                     ? `물놀이·시그니처 ${animateTargets(assets).length}장 AI 영상으로`
@@ -639,6 +649,22 @@ export function ProductStep({ project, editor, settings }: StepProps) {
             </div>
           }
         />
+        {flowReady ? null : (
+          <div className="mb-4 rounded-xl border border-accent/30 bg-accent/5 px-4 py-3 text-sm">
+            <p className="font-bold text-fg">사진을 AI 영상으로 만들려면 ‘메이 Flow 도우미’를 한 번 설치하세요 (무료)</p>
+            <ol className="mt-2 list-decimal space-y-1 pl-5 text-muted">
+              <li>
+                <a href="/may-flow-helper.zip" download className="font-semibold text-accent underline">
+                  메이 Flow 도우미 내려받기
+                </a>{" "}
+                → 압축을 풀어요 (풀어 둔 폴더는 지우지 마세요)
+              </li>
+              <li>크롬 주소창에 chrome://extensions 입력 → 오른쪽 위 ‘개발자 모드’ 켜기</li>
+              <li>‘압축해제된 확장 프로그램 로드’ → 풀어 둔 may-flow-helper 폴더 선택</li>
+              <li>이 화면을 새로고침하면 ‘Google Flow로 영상 만들기’ 버튼이 나와요</li>
+            </ol>
+          </div>
+        )}
         <input
           ref={fileInput}
           type="file"
@@ -669,7 +695,7 @@ export function ProductStep({ project, editor, settings }: StepProps) {
               사진·영상을 끌어다 놓거나 눌러서 선택하세요 (JPG·PNG·WEBP 15MB, MP4·MOV·WEBM 100MB)
             </button>
           ) : (
-            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+            <ul className={cx("grid gap-3", STUDENT ? "grid-cols-3 sm:grid-cols-4 xl:grid-cols-5" : "grid-cols-2 sm:grid-cols-3 xl:grid-cols-4")}>
               {assets.map((asset, i) => (
                 <li key={asset.id} className="overflow-hidden rounded-xl border border-line bg-surface-2">
                   <div className="relative aspect-[4/5]">
@@ -703,28 +729,24 @@ export function ProductStep({ project, editor, settings }: StepProps) {
                     <span className="absolute top-2 left-2 rounded-md bg-black/70 px-1.5 py-0.5 text-xs font-bold text-white">
                       {i === 0 ? "1 · 훅" : i + 1}
                     </span>
-                    {canReplicate ? (
+                    {(
                       <label
                         className="absolute bottom-2 left-2 flex cursor-pointer items-center gap-1.5 rounded-md bg-black/70 px-2 py-1 text-[11px] font-bold text-white"
-                        title="체크한 사진을 한 번에 계절 이미지나 AI 영상으로 만들어요"
+                        title="체크하면 최종 장면에 써요. 대본은 체크한 것만으로 만들어요"
                       >
                         <input
                           type="checkbox"
                           className="size-4 accent-[var(--color-accent)]"
-                          checked={picked.has(asset.id)}
+                          checked={Boolean(asset.picked)}
                           disabled={busy || Boolean(asset.animateJobId || asset.seasonJobId)}
-                          onChange={(e) =>
-                            setPicked((prev) => {
-                              const next = new Set(prev);
-                              if (e.target.checked) next.add(asset.id);
-                              else next.delete(asset.id);
-                              return next;
-                            })
-                          }
+                          onChange={(e) => {
+                            const picked = e.target.checked;
+                            editor.change("assets", (list) => list.map((a) => (a.id === asset.id ? { ...a, picked } : a)));
+                          }}
                         />
                         선택
                       </label>
-                    ) : null}
+                    )}
                     <button
                       type="button"
                       onClick={() => setZoomId(asset.id)}
@@ -765,6 +787,12 @@ export function ProductStep({ project, editor, settings }: StepProps) {
                         )
                       }
                     />
+                    {STUDENT ? (
+                      <Button size="sm" variant="ghost" className="text-danger" onClick={() => removeAsset(asset.id)}>
+                        삭제
+                      </Button>
+                    ) : null}
+                    <MoreTools>
                     {asset.videoFile ? (
                       <div role="group" aria-label={`${i + 1}번 릴스에 넣을 것`} className="grid grid-cols-2 rounded-lg bg-surface-3 p-0.5 text-xs font-bold">
                         {([
@@ -801,9 +829,11 @@ export function ProductStep({ project, editor, settings }: StepProps) {
                       >
                         →
                       </Button>
-                      <Button size="sm" variant="ghost" className="ml-auto text-danger" onClick={() => removeAsset(asset.id)}>
-                        삭제
-                      </Button>
+                      {STUDENT ? null : (
+                        <Button size="sm" variant="ghost" className="ml-auto text-danger" onClick={() => removeAsset(asset.id)}>
+                          삭제
+                        </Button>
+                      )}
                     </div>
                     {asset.credit ? (
                       <a
@@ -854,9 +884,10 @@ export function ProductStep({ project, editor, settings }: StepProps) {
                       projectId={project.id}
                       asset={asset}
                       editor={editor}
-                      canReplicate={canReplicate}
+                      canReplicate={canAnimate}
                       locked={busy}
                     />
+                    </MoreTools>
                   </div>
                 </li>
               ))}
@@ -871,10 +902,47 @@ export function ProductStep({ project, editor, settings }: StepProps) {
             />
           ) : null}
         </div>
+        {pickedAssets.length ? (
+          <div className="mt-5 rounded-xl border border-line bg-surface-2 p-4">
+            <p className="text-sm font-bold text-fg">최종 장면에 쓸 것 {pickedAssets.length}개</p>
+            <p className="mt-0.5 text-xs text-muted">대본은 여기 있는 것만으로 만들어요. 빼려면 ✕를 누르세요.</p>
+            {(
+              [
+                ["AI 영상", pickedAssets.filter((a) => activeClip(a))],
+                ["사진", pickedAssets.filter((a) => !activeClip(a))],
+              ] as const
+            ).map(([title, list]) =>
+              list.length ? (
+                <div key={title} className="mt-3">
+                  <p className="text-xs font-semibold text-muted">
+                    {title} {list.length}
+                  </p>
+                  <ul className="mt-1.5 flex flex-wrap gap-2">
+                    {list.map((a) => (
+                      <li key={a.id} className="relative size-16 overflow-hidden rounded-lg border border-line">
+                        <img src={projectFileUrl(project.id, a.file)} alt={a.label} className="size-full object-cover" />
+                        <button
+                          type="button"
+                          aria-label={`${a.label || "사진"} 빼기`}
+                          onClick={() => editor.change("assets", (l) => l.map((x) => (x.id === a.id ? { ...x, picked: false } : x)))}
+                          className="absolute top-0.5 right-0.5 flex size-5 items-center justify-center rounded-full bg-black/70 text-[11px] text-white"
+                        >
+                          ✕
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null,
+            )}
+          </div>
+        ) : null}
         <p className="mt-3 text-xs text-faint">
           순서를 바꾼 뒤에는 대본을 다시 만들어야 장면에 반영돼요. 사진만 있으면 천천히 확대·이동하는 효과가 들어가고, 영상이
           있으면 그 영상이 재생돼요.{" "}
-          {canReplicate ? (
+          {STUDENT ? (
+            "사진을 움직이는 영상으로 바꾸려면 ‘선택’한 뒤 위의 ‘Google Flow로 영상 만들기’를 누르세요."
+          ) : canReplicate ? (
             "각 사진의 ‘AI 영상으로 만들기’나 위 ‘물놀이·시그니처 AI 영상으로’를 누르면 돼요. 한 장 만들 때마다 AI 영상 요금이 조금씩 나가요."
           ) : (
             <>
@@ -887,5 +955,16 @@ export function ProductStep({ project, editor, settings }: StepProps) {
         </p>
       </Card>
     </div>
+  );
+}
+
+/** Student website: per-photo tools (order, photo/clip switch, season, AI clip) fold under one "더보기" so a card stays simple. */
+function MoreTools({ children }: { children: ReactNode }) {
+  if (!STUDENT) return <>{children}</>;
+  return (
+    <details className="text-xs">
+      <summary className="cursor-pointer text-muted select-none hover:text-fg">더보기</summary>
+      <div className="mt-2 flex flex-col gap-2">{children}</div>
+    </details>
   );
 }

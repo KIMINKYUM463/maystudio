@@ -13,6 +13,9 @@ import { PhotoMarquee } from "./PhotoMarquee";
 import { IdeaPicker } from "./IdeaPicker";
 import { ProjectCard, type ProjectSummary } from "./ProjectCard";
 
+/** Student website: just the start button, a sample reel and my projects (no pipeline card, no photo strip). */
+const STUDENT = process.env.NEXT_PUBLIC_MAYSTUDIO_STUDENT === "1";
+
 const STEPS = [
   { title: "숙소 고르기", body: "아래 20곳 중 하나를 고르거나, 쿠팡 트래블 링크를 붙여넣으면 사진 20장·편의시설·평점을 가져와요." },
   { title: "5단계 대본 자동 생성", body: "후킹 → 소구점 → 로망 → 여운 → 댓글 키워드. 숙소 이름은 숨기고 DM으로만 알려줘요." },
@@ -116,14 +119,14 @@ export function Dashboard() {
         </div>
         {/* Card sits beside the phone (never over it) on wide screens and under it on narrow ones. */}
         <div className="flex flex-col items-center gap-6 xl:flex-row xl:items-end">
-          <AiPipelineCard className="hero-enter-delay order-2 xl:order-1 xl:mb-10" />
+          {STUDENT ? null : <AiPipelineCard className="hero-enter-delay order-2 xl:order-1 xl:mb-10" />}
           <div className="order-1 w-[280px] max-w-full shrink-0 xl:order-2">
             <HeroReel videoSrc={heroVideo} />
           </div>
         </div>
       </section>
 
-      {projects ? <PhotoMarquee refreshKey={projects.length} /> : null}
+      {projects && !STUDENT ? <PhotoMarquee refreshKey={projects.length} /> : null}
 
       {/* "My projects" is its own panel so it reads apart from the marketing hero above. */}
       <section

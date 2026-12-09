@@ -26,6 +26,8 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
   const linkNumber = current.copy.linkNumber ?? (current.style.template === "review" ? await nextLinkNumber() : undefined);
   const project = {
     ...current,
+    // Ticked photos only (the rest are spares); nothing ticked = all photos, as before.
+    assets: current.assets.some((a) => a.picked) ? current.assets.filter((a) => a.picked) : current.assets,
     hookAngle: body.hookAngle ?? current.hookAngle,
     copy: { ...current.copy, commentKeyword: keyword, linkNumber },
   };
@@ -58,7 +60,7 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
   }
 
   // Free scenery that fits the lines, swapped fresh on every regeneration (never blocks the script).
-  let assets = project.assets;
+  let assets = current.assets;
   ({ assets, scenes } = await removeOldScenery(id, assets, scenes));
   if (project.style.autoScenery) {
     try {

@@ -12,6 +12,8 @@ import type { StepProps } from "./useProjectEditor";
 
 export const VIDEO_ACCEPT = "video/mp4,video/quicktime,video/webm";
 export const ANIMATE_POLL_MS = 2500;
+/** Student website: no Replicate hint, and the Flow install guide sits once at the top of the photo list instead. */
+const STUDENT = process.env.NEXT_PUBLIC_MAYSTUDIO_STUDENT === "1";
 
 export type AnimateResult = { project: Project; status: "starting" | "processing" | "succeeded" | "failed"; error?: string };
 
@@ -204,15 +206,17 @@ export function AssetVideoClip({
               {asset.videoFile ? "AI 영상 다시 만들기" : "AI 영상으로 만들기"}
             </Button>
           ) : (
-            <p className="text-[11px] text-faint">
-              설정에 AI 영상 키를 넣으면 여기서 바로 영상을 만들어요. 다른 곳에서 만든 영상(mp4)을 올려도 돼요.
-            </p>
+            STUDENT ? null : (
+              <p className="text-[11px] text-faint">
+                설정에 AI 영상 키를 넣으면 여기서 바로 영상을 만들어요. 다른 곳에서 만든 영상(mp4)을 올려도 돼요.
+              </p>
+            )
           )}
           {flowReady ? (
             <Button size="sm" onClick={() => void startFlow()} loading={flow === "sending"} disabled={working}>
               {flow === "waiting" ? "Flow 도우미에 넣음 · 다시 넣기" : "Google Flow로 보내기"}
             </Button>
-          ) : (
+          ) : STUDENT ? null : (
             <details className="rounded-md border border-line bg-surface px-2 py-1.5 text-[11px] text-muted">
               <summary className="cursor-pointer font-semibold text-fg">Google Flow로 바로 보내려면 (확장 설치)</summary>
               <ol className="mt-1.5 list-decimal space-y-1 pl-4">

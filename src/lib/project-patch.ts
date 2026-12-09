@@ -7,7 +7,7 @@ function mergeAssets(current: Project["assets"], patch: NonNullable<ProjectPatch
     const asset = byId.get(p.id);
     if (!asset) return [];
     byId.delete(p.id);
-    return [{ ...asset, label: p.label ?? asset.label, useImage: p.useImage ?? asset.useImage }];
+    return [{ ...asset, label: p.label ?? asset.label, useImage: p.useImage ?? asset.useImage, picked: p.picked ?? asset.picked }];
   });
   return [...ordered, ...byId.values()];
 }

@@ -41,6 +41,8 @@ type StepId = (typeof STEPS)[number]["id"];
 
 const ACTIVE_RENDER = new Set<Project["render"]["status"]>(["queued", "bundling", "rendering"]);
 const POLL_MS = 1500;
+/** Student website: no one-click auto (students go step by step). */
+const STUDENT = process.env.NEXT_PUBLIC_MAYSTUDIO_STUDENT === "1";
 
 const SAVE_LABELS: Record<SaveState, string> = { idle: "", saving: "저장 중…", saved: "저장됨", error: "저장 실패" };
 
@@ -295,10 +297,12 @@ export function Editor({ id }: { id: string }) {
         <Button size="lg" onClick={() => openEditor()} disabled={project.scenes.length === 0}>
           영상 편집
         </Button>
-        <Button size="lg" variant="primary" onClick={autoCreate} loading={autoRunning} disabled={renderActive || starting}>
-          {autoRunning ? null : <BoltIcon />}
-          원클릭 자동 생성
-        </Button>
+        {STUDENT ? null : (
+          <Button size="lg" variant="primary" onClick={autoCreate} loading={autoRunning} disabled={renderActive || starting}>
+            {autoRunning ? null : <BoltIcon />}
+            원클릭 자동 생성
+          </Button>
+        )}
       </div>
 
       <nav ref={stepsRef} aria-label="만드는 단계" className="mt-6 scroll-mt-20 rounded-2xl border border-line bg-surface px-2 pt-4 pb-3 shadow-[var(--shadow-card)]">

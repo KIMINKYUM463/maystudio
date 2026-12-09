@@ -1,6 +1,6 @@
 import React from "react";
 import { Video } from "@remotion/media";
-import { AbsoluteFill, Img, interpolate, Sequence, spring, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, Img, interpolate, Sequence, spring, useCurrentFrame, useRemotionEnvironment, useVideoConfig } from "remotion";
 import type { TimedChunk } from "../lib/script/subtitles";
 import type { CameraMove, Style } from "../lib/types";
 import type { VideoProduct, VideoShot } from "../lib/video/props";
@@ -81,6 +81,14 @@ type MediaProps = { camera: CameraMove; intensity: number; accent: string; durat
 /** AI clips open on a still frame for ~0.5s, which reads as a stutter at every cut: start past it. */
 export const CLIP_LEAD_TRIM_SEC = 0.5;
 
+/**
+ * Preview player: mount the next cut ~1s early so its clip/photo is loaded before it shows (else it stalls at every cut).
+ * Rendering waits for each frame anyway, and premounting there only doubles the decoding work.
+ */
+export function usePremountFrames(): number {
+  return useRemotionEnvironment().isPlayer ? 30 : 0;
+}
+
 const Shot: React.FC<MediaProps & { shot: VideoShot }> = ({ shot, ...media }) => {
   const { fps } = useVideoConfig();
   return (
@@ -90,6 +98,8 @@ const Shot: React.FC<MediaProps & { shot: VideoShot }> = ({ shot, ...media }) =>
         <Video
           src={shot.videoSrc}
           trimBefore={Math.round(CLIP_LEAD_TRIM_SEC * fps)}
+          // A cut longer than the clip (~3.5s after the trim) replays it instead of freezing on the last frame.
+          loop
           muted
           style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", filter: GRADE.clip }}
         />
@@ -128,6 +138,7 @@ const AiClipLabel: React.FC = () => (
 
 /** Splits a scene evenly across its shots (kit: cut every 1~1.5s under one narration line). */
 export const SceneMedia: React.FC<MediaProps & { shots: VideoShot[] }> = ({ shots, camera, durationInFrames, ...rest }) => {
+  const premountFor = usePremountFrames();
   if (shots.length === 0) return <CameraImage src={null} camera={camera} durationInFrames={durationInFrames} {...rest} />;
   const per = Math.max(1, Math.floor(durationInFrames / shots.length));
   const start = Math.max(0, CUT_CAMERAS.indexOf(camera));
@@ -137,7 +148,7 @@ export const SceneMedia: React.FC<MediaProps & { shots: VideoShot[] }> = ({ shot
         const from = i * per;
         const length = i === shots.length - 1 ? durationInFrames - from : per;
         return (
-          <Sequence key={i} from={from} durationInFrames={length}>
+          <Sequence key={i} from={from} durationInFrames={length} premountFor={premountFor}>
             <Shot
               shot={shot}
               camera={i === 0 ? camera : CUT_CAMERAS[(start + i) % CUT_CAMERAS.length]}
