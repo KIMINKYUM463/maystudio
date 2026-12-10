@@ -13,7 +13,7 @@
     }
   }
 
-  const JOB_TIMEOUT_MS = 12 * 60 * 1000
+  const JOB_TIMEOUT_MS = 8 * 60 * 1000 // 이미지·영상 모두 보통 1~4분
   const POLL_MS = 3000
   const MIN_VIDEO_BYTES = 50 * 1024
   const MIN_IMAGE_BYTES = 20 * 1024
@@ -513,9 +513,6 @@
     }
   }
 
-  // 한 장을 이만큼 기다려도 결과가 없으면 넘어간다 (이미지·영상 모두 보통 1~4분)
-  const JOB_TIMEOUT_MS = 6 * 60 * 1000
-
   async function runJob(job, index) {
     // 한 장씩: 이 사진만 올리고 → 바로 그 사진으로 요청 → 영상이 나오면 메이로 → 다음 사진
     if (job.status === "queued") {
@@ -589,13 +586,6 @@
       }
       if (!(await state()).batch?.generating) return // 초기화·멈추기
       if (clickApproval()) job.approvedAt = Date.now()
-      // 보낸 지 오래됐는데 결과가 없으면(Flow가 「완료」라고만 하고 안 만든 경우 등) 이 사진은 실패로 두고 다음으로.
-      // 처음부터 다시 만들 수 있게 올린 기록을 지운다 → 끝난 뒤 「시작」을 다시 누르면 이 사진만 새로 만든다 (메이 12/10)
-      if (job.sentAt && Date.now() - job.sentAt > JOB_TIMEOUT_MS) {
-        log(`${index + 1}번: ${Math.round(JOB_TIMEOUT_MS / 60000)}분 동안 결과가 안 나와서 넘어가요. 다 끝난 뒤 '시작'을 다시 누르면 이 사진만 새로 만들어요.`)
-        await update(job, { status: "failed", error: "Flow에서 결과가 안 나왔어요.", sentAt: 0, fileName: "", refName: "", retries: 0 })
-        return
-      }
       // Flow 생성 실패(「문제가 발생했습니다. 다시 시도해 주세요」+「계속」) → 두 번까지 「계속」을 눌러 다시 시도,
       // 그래도 안 되면 이 사진만 실패로 넘기고 다음 사진으로 (메이 12/10)
       if (/문제가 발생했습니다|Something went wrong|오류가 발생했습니다/.test(lastChatReply())) {
@@ -680,15 +670,17 @@
       }
       if (Date.now() - (job.sentAt || Date.now()) > JOB_TIMEOUT_MS) {
         diagnose("timeout")
-        const noResult = resultThumbs().length <= (job.thumbBaseline ?? 0)
-        await update(
-          job,
-          noResult
-            ? { status: "uploaded", error: "Flow에 결과가 안 생겼어요. 사진이 Flow에 있는지 확인한 뒤 다시 눌러 주세요." }
-            : { error: "12분 안에 영상을 찾지 못했어요." }
-        )
+        const noResult = resultThumbs().length <= (job.thumbBaseline ?? 0) && !(job.kind === "image" && newImage(job.baseline || []))
+        if (noResult) {
+          // Flow가 결과를 안 만들었다(실패·응답 없음) → 이 사진은 실패로 두고 다음 사진으로. 올린 기록을 지워서
+          // 다 끝난 뒤 「시작」을 다시 누르면 이 사진만 처음부터 새로 만든다 (메이 12/10: 수강생이 매번 손대지 않게)
+          log(`${index + 1}번: 결과가 안 나와서 넘어가요. 다 끝난 뒤 '시작'을 다시 누르면 이 사진만 새로 만들어요.`)
+          await update(job, { status: "failed", error: "Flow에서 결과가 안 나왔어요.", sentAt: 0, fileName: "", refName: "", retries: 0 })
+          return
+        }
+        await update(job, { error: "결과는 있는데 가져오지 못했어요." })
         await send({ type: "generation-finished" })
-        log("영상을 찾지 못해 멈췄어요(크레딧을 더 쓰지 않게). '진단 복사'를 보내 주세요. 다시 누르면 이 사진의 영상을 다시 찾아요.")
+        log("결과를 가져오지 못해 멈췄어요(크레딧을 더 쓰지 않게). '진단 복사'를 보내 주세요. 다시 누르면 가져오기만 다시 해요.")
         return "stop"
       }
       await sleep(POLL_MS)
