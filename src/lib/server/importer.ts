@@ -8,6 +8,12 @@ const BROWSER_HEADERS = {
   "Accept-Language": "ko-KR,ko;q=0.9,en;q=0.6",
 };
 
+/** The page HTML the 메이 Flow 도우미 read in the user's browser (rooms and prices rendered). */
+export function parseHelperPage(rawUrl: string, html: string): ImportResult {
+  const url = assertPublicHttpUrl(rawUrl);
+  return parseProductHtml(html.slice(0, 3_000_000), url.toString());
+}
+
 export async function fetchProductPage(rawUrl: string): Promise<ImportResult> {
   const url = assertPublicHttpUrl(rawUrl);
   const res = await fetch(url, { headers: BROWSER_HEADERS, redirect: "follow", signal: AbortSignal.timeout(15_000) });

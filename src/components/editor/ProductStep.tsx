@@ -1,6 +1,7 @@
 "use client";
 
 import { openSettings } from "@/components/settings/SettingsDialog";
+import { fetchPageWithHelper } from "@/lib/client/flow-helper";
 import { useRef, useState, type DragEvent } from "react";
 import { toast } from "@/components/toast";
 import { Button, Card, Field, inputClass, SectionTitle, cx } from "@/components/ui";
@@ -102,11 +103,14 @@ export function ProductStep({ project, editor, settings }: StepProps) {
     if (!url.trim()) return;
     setImporting(true);
     try {
+      // 쿠팡 숙소는 도우미가 내 브라우저에서 열어 객실·가격까지 읽어 온다(없으면 서버가 직접 가져옴 → 가격 빈칸)
+      const helperPage = /coupang\.com\/tp\/products\//.test(url) ? await fetchPageWithHelper(url.trim()) : null;
+      if (/coupang\.com\/tp\/products\//.test(url) && !helperPage) toast.info("메이 Flow 도우미가 없어서 객실·가격 없이 가져와요.");
       const { imported } = await editor.run(() =>
         api<{
           project: Project;
           imported: { fields: string[]; images: number; foundImages: number; otherName: string | null; blurred?: number; reviewImages?: number };
-        }>(`/api/projects/${project.id}/import`, { method: "POST", json: { url: url.trim(), withImages, withReviewPhotos } }),
+        }>(`/api/projects/${project.id}/import`, { method: "POST", json: { url: url.trim(), withImages, withReviewPhotos, ...(helperPage ? { html: helperPage.html, htmlUrl: helperPage.url } : {}) } }),
       );
       const filled = imported.fields.filter((f) => f !== "sourceUrl" && f !== "platform").length;
       toast.success(

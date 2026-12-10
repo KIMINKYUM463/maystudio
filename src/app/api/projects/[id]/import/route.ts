@@ -1,6 +1,6 @@
 import { BadRequestError, readJsonBody, route } from "@/lib/server/http";
 import { blurNewFaces } from "@/lib/server/face-blur";
-import { downloadImages, fetchProductPage } from "@/lib/server/importer";
+import { downloadImages, fetchProductPage, parseHelperPage } from "@/lib/server/importer";
 import { getProject, getSettings, updateProject } from "@/lib/server/store";
 import { visionReady } from "@/lib/server/photo-classify";
 import { pickBestPhotos } from "@/lib/server/photo-pick";
@@ -13,6 +13,9 @@ const bodySchema = z.object({
   withImages: z.boolean().default(true),
   /** Also the best review's guest photos (Coupang). */
   withReviewPhotos: z.boolean().default(true),
+  /** The listing as the 메이 Flow 도우미 saw it in the user's browser (Coupang rooms/prices only show there). */
+  html: z.string().max(3_000_000).optional(),
+  htmlUrl: z.string().optional(),
 });
 
 /** Listings name the same stay differently ("니지모리 스튜디오" vs "동두천 니지모리스튜디오 료칸"). */
@@ -24,11 +27,11 @@ function sameStayName(a: string, b: string): boolean {
 
 export const POST = route(async (request: Request, { params }: Ctx) => {
   const { id } = await params;
-  const { url, withImages, withReviewPhotos } = bodySchema.parse(await readJsonBody(request));
+  const { url, withImages, withReviewPhotos, html, htmlUrl } = bodySchema.parse(await readJsonBody(request));
   const project = await getProject(id);
   let result;
   try {
-    result = await fetchProductPage(url);
+    result = html ? parseHelperPage(htmlUrl || url, html) : await fetchProductPage(url);
   } catch (error) {
     throw new BadRequestError(error instanceof Error ? error.message : "페이지를 가져오지 못했습니다.");
   }
