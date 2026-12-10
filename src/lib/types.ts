@@ -236,7 +236,7 @@ export const styleSchema = z.object({
     .string()
     .regex(/^#[0-9a-fA-F]{6}$/)
     .default("#00F0FF"),
-  bgmTrack: z.enum(BGM_TRACKS).default("calm"),
+  bgmTrack: z.enum(BGM_TRACKS).default("none"),
   /** Whoosh on scene changes, an impact on the hook, a ding on the closing line. */
   sfx: z.boolean().default(false),
   sfxVolume: z.number().min(0).max(1).default(0.5),
