@@ -11,6 +11,10 @@ const BROWSER_HEADERS = {
 /** The page HTML the 메이 Flow 도우미 read in the user's browser (rooms and prices rendered). */
 export function parseHelperPage(rawUrl: string, html: string): ImportResult {
   const url = assertPublicHttpUrl(rawUrl);
+  if (process.env.NODE_ENV !== "production") {
+    // dev only: keep the last page the helper brought, to debug site changes
+    void import("node:fs/promises").then((fs) => fs.writeFile("data/last-helper-page.html", html).catch(() => {}));
+  }
   return parseProductHtml(html.slice(0, 3_000_000), url.toString());
 }
 

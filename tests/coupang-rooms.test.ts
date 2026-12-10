@@ -91,6 +91,6 @@ describe("여기어때 page", () => {
     expect(r.product.priceText).toBe("1박 164,000원~ · 6인이면 1인 27,333원");
     expect(r.product.features).toEqual(["조식", "사우나"]);
     expect(r.images).toHaveLength(2);
-    expect(r.roomOptions?.map((o) => o.name)).toEqual(["패밀리(취사/스탠다드/더블)", "스위트(취사/스탠다드/온돌)"]);
+    expect(r.roomOptions?.map((o) => o.name)).toEqual(["패밀리", "스위트"]);
   });
 });

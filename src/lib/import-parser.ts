@@ -100,10 +100,12 @@ export function parseProductHtml(html: string, pageUrl: string): ImportResult {
   const next = $("#__NEXT_DATA__").text();
   if (next && /yeogi\.com|goodchoice\.kr/.test(pageUrl)) {
     try {
-      const info = JSON.parse(next)?.props?.pageProps?.accommodationInfo;
-      if (info?.meta?.name) return parseYeogi(info, pageUrl);
-    } catch {
-      // fall through to the generic parser
+      const pageProps = JSON.parse(next)?.props?.pageProps ?? {};
+      const info = pageProps.accommodationInfo ?? Object.values(pageProps).find((v) => (v as YeogiInfo | null)?.meta?.name);
+      if (info?.meta?.name) return parseYeogi(info as YeogiInfo, pageUrl);
+      console.error("[yeogi] no accommodationInfo in page data", Object.keys(pageProps).slice(0, 12));
+    } catch (error) {
+      console.error("[yeogi] parse failed", error);
     }
   }
   const coupang = $("#travel-detail-product-data").text();
@@ -484,22 +486,28 @@ export function parseYeogi(info: YeogiInfo, pageUrl: string): ImportResult {
     const url = imgUrl(i);
     return url ? [{ url, label: str(i.title).replace(/대표 사진/, "").slice(0, 30) }] : [];
   });
-  // Room types: "[SONO Water-ful 2인] 패밀리(…)" is the same room with a package → one option per base name and first photo.
-  const seen = new Set<string>();
-  const roomOptions: RoomOption[] = (info.rooms ?? []).flatMap((r) => {
-    const name = str(r.name).replace(/^\[[^\]]*\]\s*/, "").trim();
-    const pics = (r.newImages?.length ? r.newImages : r.images ?? []).flatMap((i) => {
+  // Room types: "[SONO Water-ful 2인] 패밀리(취사/스탠다드/더블)" and "패밀리(클린/파크뷰/트윈)" are one room type ("패밀리")
+  // split by package, kitchen, view and beds → one option per type with every variant's photos (여기어때 gives 1~4 each).
+  const groups = new Map<string, { name: string; price: number; people: string; images: ImportedImage[] }>();
+  for (const r of info.rooms ?? []) {
+    const full = str(r.name).replace(/^\[[^\]]*\]\s*/, "").trim();
+    const type = full.replace(/\s*\(.*$/, "").trim() || full;
+    if (!type) continue;
+    const g = groups.get(type) ?? { name: type, price: 0, people: "", images: [] };
+    for (const i of r.newImages?.length ? r.newImages : r.images ?? []) {
       const url = imgUrl(i);
-      return url ? [{ url, label: `${ROOM_LABEL_PREFIX}${name.slice(0, 24)}` }] : [];
-    });
-    if (!name || !pics.length || seen.has(name) || seen.has(pics[0].url)) return [];
-    seen.add(name);
-    seen.add(pics[0].url);
-    const add = r.stay?.additional ?? r.additional;
+      if (url && !g.images.some((x) => x.url === url)) g.images.push({ url, label: `${ROOM_LABEL_PREFIX}${type.slice(0, 24)}` });
+    }
     const price = Number(r.stay?.price?.salePrice ?? r.stay?.price?.discountPrice ?? 0);
-    const people = add?.maxPersonalCount ? `기준 ${add.basePersonalCount ?? "-"}인 / 최대 ${add.maxPersonalCount}인` : "";
-    return [{ name, price, detail: [name, people].filter(Boolean).join(" · "), images: pics.slice(0, 10) }];
-  }).slice(0, 8);
+    if (price > 0 && (!g.price || price < g.price)) g.price = price;
+    const add = r.stay?.additional ?? r.additional;
+    if (!g.people && add?.maxPersonalCount) g.people = `기준 ${add.basePersonalCount ?? "-"}인 / 최대 ${add.maxPersonalCount}인`;
+    groups.set(type, g);
+  }
+  const roomOptions: RoomOption[] = [...groups.values()]
+    .filter((g) => g.images.length)
+    .map((g) => ({ name: g.name, price: g.price, detail: [g.name, g.people].filter(Boolean).join(" · "), images: g.images.slice(0, 10) }))
+    .slice(0, 8);
   const cheapest = (info.rooms ?? [])
     .map((r) => ({ price: Number(r.stay?.price?.salePrice ?? 0), max: Number((r.stay?.additional ?? r.additional)?.maxPersonalCount ?? 0) }))
     .filter((r) => r.price > 0)
