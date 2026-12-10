@@ -586,6 +586,23 @@
       }
       if (!(await state()).batch?.generating) return // 초기화·멈추기
       if (clickApproval()) job.approvedAt = Date.now()
+      // Flow 생성 실패(「문제가 발생했습니다. 다시 시도해 주세요」+「계속」) → 두 번까지 「계속」을 눌러 다시 시도,
+      // 그래도 안 되면 이 사진만 실패로 넘기고 다음 사진으로 (메이 12/10)
+      if (/문제가 발생했습니다|Something went wrong|오류가 발생했습니다/.test(lastChatReply())) {
+        const retry = findButtons(/^(계속|다시 시도|Retry|Try again|Continue)$/i).pop()
+        if (retry && (job.retries || 0) < 2) {
+          job.retries = (job.retries || 0) + 1
+          log(`${index + 1}번: Flow 생성 실패 → '계속'을 눌러 다시 시도해요 (${job.retries}/2)`)
+          await trustedClick(retry)
+          await sleep(8000)
+          continue
+        }
+        if ((job.retries || 0) >= 2) {
+          log(`${index + 1}번: Flow에서 두 번 다시 해도 실패했어요. 이 사진은 넘기고 다음으로 가요.`)
+          await update(job, { status: "failed", error: "Flow에서 생성이 계속 실패했어요." })
+          return
+        }
+      }
       // 크레딧이 모자라면 Flow 는 질문처럼 답하고 영상을 안 만든다 → 기다리지 말고 멈추고 알린다 (메이 12/10: 개인 계정 2크레딧에서 멈춰 있었음)
       if (/need \d+ credits|only have \d+ credits|not enough credits|get more credits|크레딧이 (부족|모자)/i.test(lastChatReply())) {
         const msg = "Flow 크레딧이 모자라요. 크레딧이 있는 계정(울트라)으로 바꾸고 새 프로젝트에서 '영상 만들기 시작'을 다시 눌러 주세요."
