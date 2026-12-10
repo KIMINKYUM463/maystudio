@@ -79,7 +79,13 @@ export function StayPicker({ projectId, editor, onDone }: { projectId: string; e
   }
 
   /** Ranking stays have no saved photos: facts go in now, photos come from the listing link next step. */
-  function chooseMapStay(stay: MapStay) {
+  async function chooseMapStay(picked: MapStay) {
+    // The list on screen can be an old copy without links: ask the server once more before saying there is none (메이 12/11).
+    let stay = picked;
+    if (!stay.coupangUrl) {
+      const fresh = await api<{ stays: MapStay[] }>("/api/stay-map").catch(() => null);
+      stay = fresh?.stays.find((s) => s.name === picked.name) ?? picked;
+    }
     editor.change("product", (p) => ({ ...p, ...productFromMapStay(stay) }));
     editor.change("title", (t) => (t === "새 여행 숏폼" ? stay.name : t));
     // With a 쿠팡 link the next step starts importing photos·rooms by itself (메이 12/11 「알아서 쿠팡링크를 집어넣고」).
