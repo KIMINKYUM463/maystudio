@@ -86,7 +86,7 @@ export function CopyStep({ project, editor }: StepProps) {
           title="릴스 캡션"
           description={
             isReview
-              ? `구성: 💙 훅 → 요약 → ✔ 3줄 → 📌 아무 댓글 · ⚠️ 팔로우 · ❤️ 프로필링크 ${copy.linkNumber ?? "N"}번 → 마무리 → 대가성 문구 → 해시태그 7개`
+              ? `구성: 💙 훅 → 요약 → ✔ 3줄 → 마무리 → 📌 아무 댓글 · ⚠️ 팔로우 · ❤️ 프로필링크 ${copy.linkNumber ?? "N"}번 → 대가성 문구 → 해시태그 7개`
               : "첫 줄은 대가성 문구, 마지막 줄은 댓글 키워드 안내예요. 숙소 이름은 DM에서만 알려줘야 '여기 어디예요?' 댓글이 달려요."
           }
           action={

@@ -5,7 +5,7 @@ import { callProvider, extractJson, hasLlm } from "./llm";
 
 /**
  * 릴스 캡션, 우리 방식 (메이 12/10, 여행계정테스트 caption_final 형식):
- * 💙 훅 / 두 문장 요약 / ✔ 3줄 / 📌·⚠️·❤️ 고정 3줄 / 마무리 두 줄 / ※ 유료 안내 / 대가성 문구 / 해시태그.
+ * 💙 훅 / 두 문장 요약 / ✔ 3줄 / 마무리 두 줄 / 📌·⚠️·❤️ 고정 3줄 / ※ 유료 안내 / 대가성 문구 / 해시태그.
  */
 const SYSTEM = `너는 숙소 릴스 인스타 캡션 작가다. 아래 JSON 하나만 출력한다.
 {"hook":"…","summary":"…","checks":["…","…","…"],"closing":["…","…"],"paid":"…","hashtags":["…"]}
@@ -55,9 +55,10 @@ export async function writeCaption(project: Project, scenes: Scene[], settings: 
     "",
     ...a.checks.slice(0, 3).map((c) => `✔ ${c.replace(/^✔\s*/, "")}`),
     "",
-    ...commentLines(project.copy.linkNumber),
-    "",
+    // 메이 12/10: 마무리 두 줄 다음에 📌·⚠️·❤️
     ...a.closing.slice(0, 2),
+    "",
+    ...commentLines(project.copy.linkNumber),
     ...(a.paid ? ["", a.paid] : []),
     "",
     disclosureFor(p.platform),
