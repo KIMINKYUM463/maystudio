@@ -2,6 +2,7 @@ import { promises as fs } from "node:fs";
 import { buildVideoPrompt, detectPromptType, finalVideoPrompt, labelHasPeople, type PromptTypeId } from "../script/video-prompts";
 import type { Project } from "../types";
 import { deleteProjectFile, saveVideoClip } from "./assets";
+import { smoothClip } from "./video-smooth";
 import { BadRequestError } from "./http";
 import {
   createI2vPrediction,
@@ -30,7 +31,7 @@ async function setJob(id: string, assetId: string, animateJobId: string | undefi
  * their copy, so the photo never points at a file another poller deleted.
  */
 async function attachClip(id: string, assetId: string, jobId: string, buffer: Buffer): Promise<Project> {
-  const videoFile = await saveVideoClip(id, assetId, buffer);
+  const videoFile = await saveVideoClip(id, assetId, await smoothClip(buffer));
   let previous: string | undefined;
   let attached = false;
   try {
