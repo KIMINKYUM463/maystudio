@@ -272,6 +272,8 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
       added.videos && `영상 ${added.videos}개`,
     ].filter(Boolean);
     if (parts.length > 0) toast.success(`추가 완료: ${parts.join(", ")}`);
+    // 직접 올린 사진은 이름이 파일 이름이라 스파·조식·객실을 모른다 → AI가 보고 이름을 붙인다 (메이 12/10).
+    if ((added.images || added.videos) && visionReady(settings)) void classify();
   }
 
   async function removeAsset(assetId: string) {
