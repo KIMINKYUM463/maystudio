@@ -19,9 +19,12 @@ export async function getMapStays(): Promise<MapStay[]> {
     const data = (await res.json()) as { stays?: MapStay[] };
     if (!Array.isArray(data.stays) || data.stays.length === 0) throw new Error("empty map");
     // The ranking has no links; the map rows carry each stay's 쿠팡 상품 번호 (c). 반응 랭킹에서 고르면 바로 가져오게 (메이 12/11).
-    const hotels = ((await getMapHotels().catch(() => null)) ?? []) as { n?: string; c?: string }[];
+    const hotels = ((await getMapHotels().catch((e) => (console.error("[stay-map] map rows unavailable", e), null))) ?? []) as { n?: string; c?: string }[];
     const cp = new Map(hotels.filter((h) => h.n && h.c).map((h) => [h.n!, h.c!]));
     const stays = data.stays.map((s) => (cp.get(s.name) ? { ...s, coupangUrl: `https://trip.coupang.com/tp/products/${cp.get(s.name)}` } : s));
+    // Without the map rows the links are missing: don't keep that list for 30 minutes (메이 12/11 갤럭시엑스 「쿠팡 링크가
+    // 없다」) — reuse the last list that had links, and try again on the next request.
+    if (cp.size === 0) return cache?.stays.some((s) => s.coupangUrl) ? cache.stays : stays;
     cache = { at: Date.now(), stays };
     return stays;
   } catch (error) {
