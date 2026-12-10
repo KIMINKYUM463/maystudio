@@ -90,6 +90,7 @@ export function StayPicker({ projectId, editor, onDone }: { projectId: string; e
   const tabs: { id: Tab; label: string; count?: string }[] = [
     { id: "ranking", label: "반응 랭킹", count: `${MAP_STAYS.length}곳` },
     { id: "map", label: "숙소 지도" },
+    { id: "hot", label: "🔥 오늘 터진 릴스" },
   ];
 
   const scanning = stays?.length ? stays[Math.floor(tick / 2) % stays.length].ideaId : null;
