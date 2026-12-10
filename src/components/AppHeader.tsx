@@ -9,7 +9,6 @@ import { cx } from "./ui";
 
 const NAV = [
   { href: "/", label: "내 숏폼", segments: [null, "projects"] },
-  { href: "/links", label: "링크 페이지", segments: ["links"] },
 ] as const;
 
 /** `segment` undefined = not known yet (prerendered shell), so no item is highlighted. */
@@ -40,6 +39,14 @@ function HeaderBar({ segment }: { segment?: string | null }) {
               </Link>
             );
           })}
+          {/* Same as the live site: the helper zip (Flow 영상·이미지 + 쿠팡 객실·가격) */}
+          <a
+            href="/may-flow-helper.zip"
+            download
+            className="shrink-0 rounded-lg px-2 py-1.5 font-semibold text-accent transition hover:bg-accent/10 sm:px-3"
+          >
+            Flow 도우미 받기
+          </a>
         </nav>
         <button
           type="button"

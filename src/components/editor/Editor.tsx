@@ -295,10 +295,6 @@ export function Editor({ id }: { id: string }) {
         <Button size="lg" onClick={() => openEditor()} disabled={project.scenes.length === 0}>
           영상 편집
         </Button>
-        <Button size="lg" variant="primary" onClick={autoCreate} loading={autoRunning} disabled={renderActive || starting}>
-          {autoRunning ? null : <BoltIcon />}
-          원클릭 자동 생성
-        </Button>
       </div>
 
       <nav ref={stepsRef} aria-label="만드는 단계" className="mt-6 scroll-mt-20 rounded-2xl border border-line bg-surface px-2 pt-4 pb-3 shadow-[var(--shadow-card)]">
