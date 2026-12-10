@@ -31,7 +31,9 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
       assets: p.assets.map((a) => {
         if (a.id !== assetId) return a;
         if (a.preSeasonFile) replaced = a.file; // an earlier AI image of this photo is dropped
-        return { ...a, file, width, height, season: resolveSeason(p.style.season), preSeasonFile: a.preSeasonFile ?? a.file };
+        // 검수에서 「다시」로 표시한 사진이면 회차를 올리고 표시를 「좋음」으로 돌린다 (카드에 「다시 만듦 v2」)
+        const remade = a.review === "image" ? { review: "ok" as const, revision: (a.revision ?? 1) + 1 } : {};
+        return { ...a, file, width, height, season: resolveSeason(p.style.season), preSeasonFile: a.preSeasonFile ?? a.file, ...remade };
       }),
     }));
     return Response.json({ project: updated }, { status: 201 });

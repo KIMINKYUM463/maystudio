@@ -41,7 +41,14 @@ async function attachClip(id: string, assetId: string, jobId: string, buffer: Bu
       if (asset.animateJobId !== jobId) return p;
       attached = true;
       previous = asset.videoFile;
-      return { ...p, assets: p.assets.map((a) => (a.id === assetId ? { ...a, videoFile, animateJobId: undefined } : a)) };
+      return {
+        ...p,
+        assets: p.assets.map((a) =>
+          a.id === assetId
+            ? { ...a, videoFile, animateJobId: undefined, ...(a.review === "video" || a.review === "image" ? { review: "ok" as const, revision: (a.revision ?? 1) + 1 } : {}) }
+            : a,
+        ),
+      };
     });
     if (!attached) await deleteProjectFile(id, videoFile);
     return project;
@@ -56,7 +63,7 @@ async function attachClip(id: string, assetId: string, jobId: string, buffer: Bu
 export async function startAssetAnimate(
   id: string,
   assetId: string,
-  options: { promptType?: string; withPeople?: boolean } = {},
+  options: { promptType?: string; withPeople?: boolean; fix?: string } = {},
 ): Promise<AnimateResult> {
   const [project, settings] = await Promise.all([getProject(id), getSettings()]);
   const asset = project.assets.find((a) => a.id === assetId);
@@ -66,7 +73,8 @@ export async function startAssetAnimate(
   // A photo set to 「우리 가족」 has people in it now, so the clip must not be told "no people" (메이 12/10).
   const people = options.withPeople ?? (asset.people === "family" || labelHasPeople(asset.label));
   // The AI's per-photo line wins unless the user picked a template type by hand.
-  const prompt = asset.videoPrompt && !options.promptType ? finalVideoPrompt(asset.videoPrompt, people) : buildVideoPrompt(type, people);
+  const base = asset.videoPrompt && !options.promptType ? finalVideoPrompt(asset.videoPrompt, people) : buildVideoPrompt(type, people);
+  const prompt = options.fix?.trim() ? `${base} Fix from review: ${options.fix.trim()}` : base;
   const bytes = await fs.readFile(projectFilePath(id, asset.file));
   const prediction = await createI2vPrediction(settings, imageDataUri(bytes, asset.file), prompt);
   return { project: await setJob(id, assetId, prediction.id), status: "starting" };

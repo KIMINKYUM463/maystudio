@@ -197,6 +197,13 @@ export const assetSchema = z.object({
   videoPrompt: z.string().max(600).optional(),
   /** Who is in the AI image of this photo: none (place only), pov (mother's phone, first person), family (our family in it). */
   people: z.enum(["none", "pov", "family"]).optional(),
+  /** 검수 (메이 12/10, 우리 검수 페이지 방식): ok 좋음 · image 이미지부터 다시 · video 영상만 다시 · drop 빼기. */
+  review: z.enum(["ok", "image", "video", "drop"]).optional(),
+  /** Quick-fix chips picked on the card (ids from REVIEW_FIXES) and a Korean note, turned into English when remade. */
+  reviewFixes: z.array(z.string().max(30)).max(12).optional(),
+  reviewNote: z.string().max(300).optional(),
+  /** How many times this photo was remade through 검수 (card shows 「다시 만듦 v2」). */
+  revision: z.number().int().min(0).optional(),
   /** In-flight Replicate prediction id; server-managed, never taken from PATCH. */
   animateJobId: z.string().optional(),
   /** AI photo group (water/signature/room/other); "other" (cars, signs, lobbies) stays out of the reel when possible. */
@@ -363,7 +370,7 @@ export const projectPatchSchema = z.object({
   hookAngle: hookAngleSchema.optional(),
   product: patchOf(productSchema).optional(),
   assets: z
-    .array(z.object({ id: z.string(), label: z.string().max(30).optional(), videoPrompt: z.string().max(600).optional(), final: z.boolean().optional(), people: z.enum(["none", "pov", "family"]).optional() }))
+    .array(z.object({ id: z.string(), label: z.string().max(30).optional(), videoPrompt: z.string().max(600).optional(), final: z.boolean().optional(), people: z.enum(["none", "pov", "family"]).optional(), review: z.enum(["ok", "image", "video", "drop"]).optional(), reviewFixes: z.array(z.string().max(30)).max(12).optional(), reviewNote: z.string().max(300).optional() }))
     .max(MAX_ASSETS)
     .optional(),
   scenes: z.array(sceneSchema).max(16).optional(),

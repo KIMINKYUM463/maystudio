@@ -7,7 +7,7 @@ function mergeAssets(current: Project["assets"], patch: NonNullable<ProjectPatch
     const asset = byId.get(p.id);
     if (!asset) return [];
     byId.delete(p.id);
-    return [{ ...asset, label: p.label ?? asset.label, videoPrompt: p.videoPrompt ?? asset.videoPrompt, final: p.final ?? asset.final, people: p.people ?? asset.people }];
+    return [{ ...asset, label: p.label ?? asset.label, videoPrompt: p.videoPrompt ?? asset.videoPrompt, final: p.final ?? asset.final, people: p.people ?? asset.people, review: p.review ?? asset.review, reviewFixes: p.reviewFixes ?? asset.reviewFixes, reviewNote: p.reviewNote ?? asset.reviewNote }];
   });
   return [...ordered, ...byId.values()];
 }

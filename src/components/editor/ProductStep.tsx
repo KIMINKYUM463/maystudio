@@ -1,6 +1,7 @@
 "use client";
 
 import { MediaZoom, type ZoomItem } from "./MediaZoom";
+import { REVIEW_FIXES } from "@/lib/script/review-fixes";
 import { openSettings } from "@/components/settings/SettingsDialog";
 import { fetchPageWithHelper, onFlowResults, photoDataUrl, sendFlowBatch, type FlowJob } from "@/lib/client/flow-helper";
 import { useEffect, useRef, useState, type DragEvent } from "react";
@@ -164,7 +165,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
     [project.id, editor],
   );
 
-  async function sendToFlow(targets: typeof assets, kind: "image" | "video") {
+  async function sendToFlow(targets: typeof assets, kind: "image" | "video", fixes: Record<string, string> = {}) {
     if (targets.length === 0) return;
     setFlowSending(kind);
     try {
@@ -188,13 +189,14 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
             : asset.videoPrompt
               ? finalVideoPrompt(asset.videoPrompt, people)
               : buildVideoPrompt(detectPromptType(asset.label, asset.group), people);
+        const fix = fixes[asset.id]?.trim();
         jobs.push({
           jobId: `${kind}:${asset.id}:${Date.now().toString(36)}`,
           label: asset.label || "사진",
           // Image jobs start from the untouched photo, not an earlier AI image of it: each AI pass softens the picture
           // (메이 12/10 「가족 사진은 화질이 왜이래?」). Video jobs animate the current picture.
           imageDataUrl: await photoDataUrl(projectFileUrl(project.id, kind === "image" ? (asset.preSeasonFile ?? asset.file) : asset.file)),
-          prompt,
+          prompt: fix ? `${prompt} Fix from review: ${fix}` : prompt,
           kind,
           ...(kind === "image" ? { imageModel: "Nano Banana Pro" } : {}),
           ...(kind === "image" && peopleMode === "family" && familyRef ? { refImageDataUrl: familyRef } : {}),
@@ -209,6 +211,41 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
       setFlowSending(null);
     }
   }
+
+  /** 검수: 「표시한 것만 다시 만들기」 — 이미지 다시는 Flow 이미지로, 영상만 다시는 Flow 또는 Replicate 영상으로. */
+  const [redoing, setRedoing] = useState<"flow" | "replicate" | null>(null);
+  async function redoReviewed(engine: "flow" | "replicate") {
+    setRedoing(engine);
+    try {
+      const { jobs } = await editor.run(() =>
+        api<{ project: Project; jobs: Array<{ assetId: string; target: "image" | "video"; fix: string }> }>(`/api/projects/${project.id}/review`, { method: "POST" }),
+      );
+      const byId = new Map(assets.map((a) => [a.id, a]));
+      const fixes = Object.fromEntries(jobs.map((j) => [j.assetId, j.fix]));
+      const images = jobs.filter((j) => j.target === "image").map((j) => byId.get(j.assetId)).filter(Boolean) as typeof assets;
+      const videos = jobs.filter((j) => j.target === "video").map((j) => byId.get(j.assetId)).filter(Boolean) as typeof assets;
+      if (images.length === 0 && videos.length === 0) {
+        toast.success("다시 만들 사진이 없어요. 빼기로 표시한 사진은 장면에서 뺐어요.");
+        return;
+      }
+      if (images.length) await sendToFlow(images, "image", fixes);
+      if (videos.length && engine === "flow") await sendToFlow(videos, "video", fixes);
+      if (videos.length && engine === "replicate") {
+        for (const a of videos) {
+          await editor.run(() => api<AnimateResult>(animatePath(project.id, a.id), { method: "POST", json: { fix: fixes[a.id] } }));
+          await waitForAnimate(editor, project.id, a.id);
+        }
+        toast.success(`영상 ${videos.length}개를 다시 만들었어요.`);
+      }
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setRedoing(null);
+    }
+  }
+  const reviewMarked = assets.filter((a) => a.review === "image" || a.review === "video" || a.review === "drop");
+  const setReview = (assetId: string, patch: Partial<Pick<(typeof assets)[number], "review" | "reviewFixes" | "reviewNote">>) =>
+    editor.change("assets", (list) => list.map((a) => (a.id === assetId ? { ...a, ...patch } : a)));
 
   const postAssets = (form: FormData) =>
     editor.run(() => api<{ project: Project }>(`/api/projects/${project.id}/assets`, { method: "POST", body: form }));
@@ -576,6 +613,18 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                 />
                 대본에 맞는 무료 풍경 컷 넣기
               </label>
+              {reviewMarked.length > 0 ? (
+                <>
+                  <Button size="sm" variant="primary" loading={redoing === "flow"} disabled={busy || Boolean(redoing)} onClick={() => void redoReviewed("flow")}>
+                    검수 표시 {reviewMarked.length}장 다시 만들기 (Flow)
+                  </Button>
+                  {canReplicate && reviewMarked.some((a) => a.review === "video") ? (
+                    <Button size="sm" loading={redoing === "replicate"} disabled={busy || Boolean(redoing)} onClick={() => void redoReviewed("replicate")}>
+                      영상만 Replicate로 다시
+                    </Button>
+                  ) : null}
+                </>
+              ) : null}
               {assets.length > 0 ? (
                 <button
                   type="button"
@@ -865,6 +914,66 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                         {facing === asset.id ? "되돌리는 중…" : "모자이크 취소"}
                       </button>
                     ) : null}
+                    {/* 검수 (우리 검수 페이지 방식): 좋음 / 이미지 다시 / 영상만 다시 / 빼기 + 고칠 점 버튼 + 한국어 메모 */}
+                    <div className={cx("rounded-lg border p-2", asset.review && asset.review !== "ok" ? "border-warning/60 bg-warning/5" : "border-line")}>
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[11px] font-bold text-muted">검수</span>
+                        {asset.revision ? <span className="rounded bg-accent px-1.5 py-0.5 text-[10px] font-bold text-white">다시 만듦 v{asset.revision}</span> : null}
+                      </div>
+                      <div className="mt-1 grid grid-cols-4 gap-1" role="radiogroup" aria-label={`${asset.label} 검수`}>
+                        {([
+                          ["ok", "좋음"],
+                          ["image", "이미지 다시"],
+                          ["video", "영상만 다시"],
+                          ["drop", "빼기"],
+                        ] as const).map(([value, text]) => (
+                          <button
+                            key={value}
+                            type="button"
+                            role="radio"
+                            aria-checked={(asset.review ?? "ok") === value}
+                            onClick={() => setReview(asset.id, { review: value })}
+                            className={cx(
+                              "rounded-md border px-1 py-1 text-[11px] font-semibold",
+                              (asset.review ?? "ok") === value ? "border-accent bg-accent text-white" : "border-line bg-surface hover:border-faint",
+                            )}
+                          >
+                            {text}
+                          </button>
+                        ))}
+                      </div>
+                      {asset.review === "image" || asset.review === "video" ? (
+                        <>
+                          <div className="mt-1.5 flex flex-wrap gap-1">
+                            {REVIEW_FIXES.filter((f) => f.for === "both" || f.for === asset.review).map((f) => {
+                              const on = asset.reviewFixes?.includes(f.id) ?? false;
+                              return (
+                                <button
+                                  key={f.id}
+                                  type="button"
+                                  aria-pressed={on}
+                                  onClick={() =>
+                                    setReview(asset.id, {
+                                      reviewFixes: on ? (asset.reviewFixes ?? []).filter((x) => x !== f.id) : [...(asset.reviewFixes ?? []), f.id],
+                                    })
+                                  }
+                                  className={cx("rounded-full border px-2 py-0.5 text-[11px]", on ? "border-accent bg-accent/10 font-semibold text-accent" : "border-line text-muted")}
+                                >
+                                  {f.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                          <input
+                            className={cx(inputClass, "mt-1.5 py-1 text-xs")}
+                            maxLength={300}
+                            placeholder="고칠 점을 한국어로 (예: 오른쪽 파라솔이 사라졌어, 원래대로)"
+                            value={asset.reviewNote ?? ""}
+                            onChange={(e) => setReview(asset.id, { reviewNote: e.target.value })}
+                          />
+                        </>
+                      ) : null}
+                    </div>
                     <label className="flex items-center gap-2 text-xs font-semibold text-muted" title="AI 이미지에 누가 나오는지: 장소만 · 엄마가 폰으로 찍은 1인칭 · 우리 가족(설정의 가족 사진)">
                       사람
                       <select

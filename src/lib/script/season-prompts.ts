@@ -75,6 +75,8 @@ export function buildSeasonPrompt(season: ConcreteSeason, sceneLine = "", opts: 
     "Keep the same time of day and the same lighting as the photo (a night photo stays night with the same lamps on); only the seasonal details change.",
     // A first test turned a ski slope into rice paddies; the stay's surroundings must never be invented.
     "Keep the surrounding landscape the same too: same mountains, slopes, sea, lawns and terrain. Do not add fields, crops, water or plants that are not in the photo; only recolor what is there.",
+    // 메이 12/10 「실내에서는 눈이나 비가 내리지 않게」
+    "Indoors (rooms, lobbies, restaurants, indoor pools) nothing falls inside: no snow, rain or flakes in the air indoors; snow and weather only appear outside the windows.",
     ...peopleLines({ season, ...opts }),
     `Natural, sharp detail like a real photo. No text, no logos, no watermarks, no borders${opts.people === "family" ? "" : ", no visible faces"}.`,
     line ? `The reel line over this shot (mood only, do not write it): "${line}".` : "",
