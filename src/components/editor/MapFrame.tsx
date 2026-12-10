@@ -37,7 +37,7 @@ export function MapFrame({ view }: { view: "map" | "hot" }) {
       key={view}
       ref={frame}
       title={view === "hot" ? "오늘 터진 릴스" : "메이의 숙소여행지도"}
-      src={`/travel-map.html?embed=1&view=${view}`}
+      src={`/api/travel-map?embed=1&view=${view}`}
       scrolling="no"
       style={{ height }}
       className="block w-full overflow-hidden border-0 bg-[#f6f7f9]"

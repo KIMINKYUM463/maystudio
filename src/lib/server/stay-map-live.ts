@@ -29,3 +29,23 @@ export async function getMapStays(): Promise<MapStay[]> {
 export async function findMapStayLive(name: string): Promise<MapStay | undefined> {
   return (await getMapStays()).find((s) => s.name === name);
 }
+
+let mapCache: { at: number; hotels: unknown[] } | null = null;
+
+/** Today's raw map rows (the account-free student version) for the 숙소 지도 tab; null without the key or when the map is down. */
+export async function getMapHotels(): Promise<unknown[] | null> {
+  const key = process.env.MAYMAP_STUDIO_KEY;
+  if (!key) return null;
+  if (mapCache && Date.now() - mapCache.at < TTL_MS) return mapCache.hotels;
+  try {
+    const res = await fetch(`${MAP_URL}/api/studio-map?format=map`, { headers: { "x-studio-key": key }, signal: AbortSignal.timeout(10_000) });
+    if (!res.ok) throw new Error(`map ${res.status}`);
+    const data = (await res.json()) as { hotels?: unknown[] };
+    if (!Array.isArray(data.hotels) || data.hotels.length === 0) throw new Error("empty map");
+    mapCache = { at: Date.now(), hotels: data.hotels };
+    return data.hotels;
+  } catch (error) {
+    console.error("[travel-map] live map unavailable, using the bundled page", error);
+    return mapCache?.hotels ?? null;
+  }
+}
