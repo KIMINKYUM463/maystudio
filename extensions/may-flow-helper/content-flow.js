@@ -307,7 +307,9 @@
     [...document.querySelectorAll("img")].filter((img) => {
       const src = img.currentSrc || img.src || ""
       // Flow가 만든 결과(구글 저장소·blob). 작은 아이콘·프로필 사진은 뺀다
-      return src && /googleusercontent|storage\.googleapis|^blob:|^data:image/.test(src) && (img.naturalWidth || 0) >= 400 && (img.naturalHeight || 0) >= 400
+      // 대화창 안 결과는 작은 미리보기(가로 300px 안팎)로 뜬다 → 200px 이상이면 결과로 본다 (메이 12/10: 만들어졌는데 못 가져옴)
+      const big = Math.max(img.naturalWidth || 0, img.getBoundingClientRect().width || 0) >= 200 && Math.max(img.naturalHeight || 0, img.getBoundingClientRect().height || 0) >= 200
+      return src && /googleusercontent|ggpht|storage\.googleapis|labs\.google|^blob:|^data:image/.test(src) && big
     })
   const currentImageKeys = () => resultImages().map(imgKey)
   function newImage(baseline) {
@@ -327,7 +329,9 @@
 
   async function deliver(video, job) {
     const isImage = job.kind === "image"
-    const src = isImage ? video.currentSrc || video.src || "" : videoSrc(video)
+    let src = isImage ? video.currentSrc || video.src || "" : videoSrc(video)
+    // 미리보기 크기로 줄인 구글 이미지 주소(=w300-h533 등)는 원본 크기(=s0)로 받는다
+    if (isImage && /googleusercontent|ggpht/.test(src) && /=[swh]\d+[^/=]*$/.test(src)) src = src.replace(/=[swh]\d+[^/=]*$/, "=s0")
     const MIN_BYTES = isImage ? MIN_IMAGE_BYTES : MIN_VIDEO_BYTES
     let bytes = null
     let mime = isImage ? "image/png" : "video/mp4"
