@@ -274,7 +274,7 @@ export const styleSchema = z.object({
   /** Kit rule: keep the stay name out of the video and caption so viewers ask "여기 어디예요?". */
   showName: z.boolean().default(false),
   /** 대본 유형(틀): 메이 대본 노트의 E·A·B·C·D·G·K·S, "auto" = 레퍼런스·숙소에 맞게 (2026-12-10). */
-  scriptFrame: z.enum(["auto", "E", "A", "B", "C", "D", "G", "K", "S"]).default("auto"),
+  scriptFrame: z.enum(["auto", "E", "A", "B", "C", "D", "O", "G", "K", "S"]).default("auto"),
   /** 📍 지역 표시 (cover pill, location tag, cards). Off by default: 메이 2026-12-10 "장소 나오는거 없애줘". */
   showPlace: z.boolean().default(false),
   bgmFile: z.string().optional(),

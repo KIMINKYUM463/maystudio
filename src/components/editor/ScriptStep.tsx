@@ -5,19 +5,16 @@ import { useState } from "react";
 import { toast } from "@/components/toast";
 import { Badge, Button, Card, Field, inputClass, SectionTitle, cx } from "@/components/ui";
 import { api, errorMessage, projectFileUrl } from "@/lib/client/api";
-import { HOOK_ANGLE_LABELS } from "@/lib/script/hooks";
-import { HookStyleDialog } from "./HookStyleDialog";
-import { SCRIPT_FRAME_INFO, SCRIPT_FRAMES } from "@/lib/script/script-frames";
+import { ScriptFrameDialog } from "./ScriptFrameDialog";
+import { FEATURED_FRAMES, SCRIPT_FRAME_INFO, SCRIPT_FRAMES } from "@/lib/script/script-frames";
 import { SCENE_DURATIONS } from "@/lib/script/generator";
 import { romanceSuggestions } from "@/lib/script/romance";
 import { speechSeconds } from "@/lib/script/subtitles";
 import { llmReady } from "@/lib/settings-view";
 import {
   CAMERA_MOVES,
-  HOOK_ANGLES,
   MAX_SCENE_SHOTS,
   type CameraMove,
-  type HookAngle,
   type Project,
   type Scene,
   type SceneKind,
@@ -47,7 +44,6 @@ const REVIEW_KIND_LABELS: Record<SceneKind, string> = {
 const KEYWORD_SUGGESTIONS = ["쉼", "여기", "정보", "온천", "한옥", "겨울", "숙소"];
 
 /** Styles shown on the card grid (benchmark top performers); the rest live in the 더보기 popup. */
-const FEATURED_ANGLES: HookAngle[] = ["price", "twist", "overseas", "curiosity", "sensory"];
 
 /**
  * "text" = 훅·대본 step (hook style, generate, captions and narration).
@@ -128,12 +124,8 @@ export function ScriptStep({ project, editor, settings, part = "text" }: StepPro
     });
   }
 
-  // Featured styles first; the one in use always stays visible even if it lives only in the popup.
-  const visibleAngles = FEATURED_ANGLES.includes(project.hookAngle)
-    ? FEATURED_ANGLES
-    : [...FEATURED_ANGLES.slice(0, FEATURED_ANGLES.length - 1), project.hookAngle];
-
   const photoMode = part === "photos";
+  const currentFrame = project.style.scriptFrame ?? "auto";
   return (
     <div className="flex flex-col gap-5">
       {photoMode ? null : (
@@ -149,9 +141,9 @@ export function ScriptStep({ project, editor, settings, part = "text" }: StepPro
           }
         />
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {SCRIPT_FRAMES.map((f) => {
+          {(FEATURED_FRAMES.includes(currentFrame) ? FEATURED_FRAMES : [...FEATURED_FRAMES.slice(0, -1), currentFrame]).map((f) => {
             const info = SCRIPT_FRAME_INFO[f];
-            const active = (project.style.scriptFrame ?? "auto") === f;
+            const active = currentFrame === f;
             return (
               <button
                 key={f}
@@ -168,7 +160,22 @@ export function ScriptStep({ project, editor, settings, part = "text" }: StepPro
               </button>
             );
           })}
+          <button
+            type="button"
+            onClick={() => setStylesOpen(true)}
+            className="flex flex-col items-start justify-center rounded-xl border border-dashed border-accent/50 bg-accent/[0.04] p-3 text-left transition hover:bg-accent/10"
+          >
+            <p className="text-sm font-bold text-accent">더보기 · 전체 {SCRIPT_FRAMES.length}가지</p>
+            <p className="mt-1 text-xs text-muted">유형별 예시 대본과 구조 분석을 볼 수 있어요</p>
+          </button>
         </div>
+        <ScriptFrameDialog
+          key={stylesOpen ? "open" : "closed"}
+          open={stylesOpen}
+          current={currentFrame}
+          onClose={() => setStylesOpen(false)}
+          onPick={(f) => editor.change("style", (st) => ({ ...st, scriptFrame: f }))}
+        />
 
         <div className="mt-5 grid gap-4 sm:grid-cols-[200px_1fr] sm:items-end">
           {isReview ? (
