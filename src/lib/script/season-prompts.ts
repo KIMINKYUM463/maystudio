@@ -51,7 +51,7 @@ export function peopleLines(opts: PeopleOptions = {}): string[] {
   const indoor = "If this is indoors, everyone is barefoot or in socks or slippers, never shoes.";
   if (opts.people === "pov")
     return [
-      "Make it an ordinary smartphone photo the mother took herself: first-person POV at eye level, handheld, slightly imperfect casual framing.",
+      "Make it look like an ordinary smartphone photo the mother took herself: first-person POV at eye level, slightly imperfect casual framing. The phone itself is never in the picture: no phone, no camera, no screen, no hand holding a device.",
       `NO people. NO hands or arms, unless she is clearly holding or using something the scene is about (a cup, spoon, door handle, fishing rod); then exactly one normal-size hand${sleeves ? ` in her sleeve: ${sleeves}` : ""}.`,
       indoor,
     ];
