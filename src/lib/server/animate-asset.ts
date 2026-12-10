@@ -1,5 +1,5 @@
 import { promises as fs } from "node:fs";
-import { buildVideoPrompt, detectPromptType, labelHasPeople, type PromptTypeId } from "../script/video-prompts";
+import { buildVideoPrompt, detectPromptType, finalVideoPrompt, labelHasPeople, type PromptTypeId } from "../script/video-prompts";
 import type { Project } from "../types";
 import { deleteProjectFile, saveVideoClip } from "./assets";
 import { BadRequestError } from "./http";
@@ -62,7 +62,9 @@ export async function startAssetAnimate(
   if (!asset) throw new BadRequestError("사진을 찾을 수 없습니다.");
   if (asset.animateJobId) return { project, status: "processing" };
   const type = PROMPT_TYPE_IDS.has(options.promptType ?? "") ? (options.promptType as PromptTypeId) : detectPromptType(asset.label, asset.group);
-  const prompt = buildVideoPrompt(type, options.withPeople ?? labelHasPeople(asset.label));
+  const people = options.withPeople ?? labelHasPeople(asset.label);
+  // The AI's per-photo line wins unless the user picked a template type by hand.
+  const prompt = asset.videoPrompt && !options.promptType ? finalVideoPrompt(asset.videoPrompt, people) : buildVideoPrompt(type, people);
   const bytes = await fs.readFile(projectFilePath(id, asset.file));
   const prediction = await createI2vPrediction(settings, imageDataUri(bytes, asset.file), prompt);
   return { project: await setJob(id, assetId, prediction.id), status: "starting" };

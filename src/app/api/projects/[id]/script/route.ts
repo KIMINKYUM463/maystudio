@@ -6,6 +6,7 @@ import { blurNewFaces } from "@/lib/server/face-blur";
 import { hasLlm, rewriteWithLlm } from "@/lib/server/llm";
 import { addScenery, removeOldScenery } from "@/lib/server/scenery";
 import { matchShotsByVision } from "@/lib/server/shot-match";
+import { writePhotoPrompts } from "@/lib/server/photo-prompts";
 import { getProject, getSettings, nextLinkNumber, saveProject } from "@/lib/server/store";
 import { clearNarration } from "@/lib/server/tts";
 import { hookAngleSchema } from "@/lib/types";
@@ -59,6 +60,12 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
 
   // Free scenery that fits the lines, swapped fresh on every regeneration (never blocks the script).
   let assets = project.assets;
+  // One video prompt per photo, written from the photo and its line (never blocks the script).
+  try {
+    assets = await writePhotoPrompts({ ...project, assets }, scenes, settings);
+  } catch (error) {
+    console.error("[photo-prompts]", error);
+  }
   ({ assets, scenes } = await removeOldScenery(id, assets, scenes));
   if (project.style.autoScenery) {
     try {

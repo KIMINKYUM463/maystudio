@@ -184,6 +184,8 @@ export const assetSchema = z.object({
   height: z.number().int().positive().optional(),
   /** AI image-to-video clip made from this photo; server-managed like audio files. */
   videoFile: z.string().optional(),
+  /** AI-written motion line for this photo (from what it shows + the line it plays under); falls back to the fixed templates. */
+  videoPrompt: z.string().max(600).optional(),
   /** In-flight Replicate prediction id; server-managed, never taken from PATCH. */
   animateJobId: z.string().optional(),
   /** AI photo group (water/signature/room/other); "other" (cars, signs, lobbies) stays out of the reel when possible. */

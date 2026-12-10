@@ -5,7 +5,7 @@ import { CopyButton } from "@/components/CopyButton";
 import { toast } from "@/components/toast";
 import { Badge, Button, inputClass, cx } from "@/components/ui";
 import { api, errorMessage } from "@/lib/client/api";
-import { buildVideoPrompt, detectPromptType, labelHasPeople, PROMPT_TYPES, type PromptTypeId } from "@/lib/script/video-prompts";
+import { buildVideoPrompt, detectPromptType, finalVideoPrompt, labelHasPeople, PROMPT_TYPES, type PromptTypeId } from "@/lib/script/video-prompts";
 import type { Asset, Project } from "@/lib/types";
 import type { StepProps } from "./useProjectEditor";
 
@@ -158,7 +158,10 @@ export function AssetVideoClip({
               설정에 AI 영상 키를 넣으면 여기서 바로 영상을 만들어요. 다른 곳에서 만든 영상(mp4)을 올려도 돼요.
             </p>
           )}
-          <CopyButton text={buildVideoPrompt(promptType, people)} label="프롬프트 복사" />
+          <CopyButton
+            text={asset.videoPrompt && type === null ? finalVideoPrompt(asset.videoPrompt, people) : buildVideoPrompt(promptType, people)}
+            label="프롬프트 복사"
+          />
           <input
             ref={fileInput}
             type="file"

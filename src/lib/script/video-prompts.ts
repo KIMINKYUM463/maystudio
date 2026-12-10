@@ -103,3 +103,11 @@ export function buildVideoPrompt(type: PromptTypeId, withPeople: boolean): strin
   const motion = PROMPT_TYPES.find((t) => t.id === type)?.motion ?? PROMPT_TYPES[0].motion;
   return [motion, withPeople ? SAME_PEOPLE : NO_PEOPLE, KEEP_SCENE].join(" ");
 }
+
+const PHOTO_GUARD =
+  "One continuous shot from the very first frame, no cuts. Keep the photo exactly as it is: same layout, shapes and colours; straight lines stay straight; no added people, buildings, objects or text.";
+
+/** The prompt sent to Flow / Replicate for a photo with an AI-written motion line (asset.videoPrompt) + 메이's guard line. */
+export function finalVideoPrompt(motion: string, withPeople = false): string {
+  return [motion.trim().replace(/\s+/g, " "), PHOTO_GUARD, withPeople ? SAME_PEOPLE : NO_PEOPLE].join(" ");
+}
