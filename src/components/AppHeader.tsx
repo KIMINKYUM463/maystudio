@@ -8,7 +8,8 @@ import { GearIcon, openSettings } from "./settings/SettingsDialog";
 import { cx } from "./ui";
 
 const NAV = [
-  { href: "/", label: "내 숏폼", segments: [null, "projects"] },
+  // Like the live site: "내 숏폼" jumps to the project list at the bottom of the main page.
+  { href: "/#projects", label: "내 숏폼", segments: [null, "projects"] },
 ] as const;
 
 /** `segment` undefined = not known yet (prerendered shell), so no item is highlighted. */

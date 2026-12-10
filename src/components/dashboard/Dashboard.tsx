@@ -127,8 +127,9 @@ export function Dashboard() {
 
       {/* "My projects" is its own panel so it reads apart from the marketing hero above. */}
       <section
+        id="projects"
         aria-labelledby="projects-title"
-        className="mt-16 rounded-[28px] border border-line bg-white/75 p-5 shadow-[var(--shadow-card)] backdrop-blur-sm sm:p-8"
+        className="mt-16 scroll-mt-20 rounded-[28px] border border-line bg-white/75 p-5 shadow-[var(--shadow-card)] backdrop-blur-sm sm:p-8"
       >
         <div className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5">
           <div>
