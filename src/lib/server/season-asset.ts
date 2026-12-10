@@ -1,5 +1,6 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import sharp from "sharp";
 import { buildSeasonPrompt, resolveSeason } from "../script/season-prompts";
 import type { Asset, Project } from "../types";
 import { deleteProjectFile, inspectImage } from "./assets";
@@ -35,6 +36,47 @@ async function setJob(id: string, assetId: string, seasonJobId: string | undefin
   }));
 }
 
+/**
+ * Cuts the photo to 9:16 first (around its most eye-catching part) so the model only changes the season.
+ * Asked to "extend" a wide photo to 9:16, it invented the missing top and bottom — a new roof and sky over the
+ * open-air bath (메이 12/10, 청송 노천탕 겨울). Same as our rule: 원본 9:16으로 자르고 빛·계절만.
+ */
+async function crop916(bytes: Buffer): Promise<Buffer> {
+  const meta = await sharp(bytes).metadata();
+  const w = meta.width ?? 0;
+  const h = meta.height ?? 0;
+  if (!w || !h) return bytes;
+  const width = Math.min(w, Math.round((h * 9) / 16));
+  const height = Math.min(h, Math.round((w * 16) / 9));
+  return sharp(bytes)
+    .rotate()
+    .resize(width, height, { fit: "cover", position: sharp.strategy.attention })
+    .jpeg({ quality: 92 })
+    .toBuffer();
+}
+
+/** Season image model on the Gemini API (same one our Google Cloud runs used for most cuts: nb21). */
+export const GEMINI_SEASON_MODEL = process.env.MAYSTUDIO_SEASON_MODEL ?? "gemini-nano-banana-2.1";
+
+async function geminiSeasonImage(key: string, jpeg: Buffer, prompt: string): Promise<Buffer> {
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_SEASON_MODEL}:generateContent`, {
+    method: "POST",
+    headers: { "x-goog-api-key": key, "content-type": "application/json" },
+    body: JSON.stringify({
+      contents: [{ parts: [{ inlineData: { mimeType: "image/jpeg", data: jpeg.toString("base64") } }, { text: prompt }] }],
+      generationConfig: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: "9:16" } },
+    }),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    error?: { message?: string };
+    candidates?: { content?: { parts?: { inlineData?: { data?: string } }[] } }[];
+  };
+  if (!res.ok) throw new BadRequestError(`제미나이 계절 이미지 실패: ${data.error?.message ?? res.status}`);
+  const b64 = data.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData?.data;
+  if (!b64) throw new BadRequestError("제미나이가 이미지를 주지 않았어요. 다시 눌러 주세요.");
+  return Buffer.from(b64, "base64");
+}
+
 export async function startSeasonImage(id: string, assetId: string): Promise<SeasonResult> {
   const [project, settings] = await Promise.all([getProject(id), getSettings()]);
   const asset = findAsset(project, assetId);
@@ -46,11 +88,24 @@ export async function startSeasonImage(id: string, assetId: string): Promise<Sea
   const season = resolveSeason(project.style.season);
   // Always repaint from the photo before any earlier season image, so seasons can be switched cleanly.
   const source = asset.preSeasonFile ?? asset.file;
-  const bytes = await fs.readFile(projectFilePath(id, source));
+  const bytes = await crop916(await fs.readFile(projectFilePath(id, source)));
+  const prompt = buildSeasonPrompt(season, sceneLineFor(project, assetId));
+  // Gemini key first: Nano Banana 2.1 straight from Google (about 48원, newer than Replicate's nano-banana at 55원).
+  if (settings.geminiKey.trim()) {
+    const jobId = `gemini-${newId()}`;
+    await setJob(id, assetId, jobId);
+    try {
+      const image = await geminiSeasonImage(settings.geminiKey.trim(), bytes, prompt);
+      return { project: await attachSeasonImage(id, assetId, jobId, image), status: "succeeded" };
+    } catch (error) {
+      await setJob(id, assetId, undefined);
+      throw error;
+    }
+  }
   const prediction = await createSeasonImagePrediction(
     settings,
-    imageDataUri(bytes, source),
-    buildSeasonPrompt(season, sceneLineFor(project, assetId)),
+    imageDataUri(bytes, "photo.jpg"),
+    prompt,
   );
   return { project: await setJob(id, assetId, prediction.id), status: "starting" };
 }

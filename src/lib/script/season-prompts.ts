@@ -27,7 +27,7 @@ const SEASON_LOOKS: Record<ConcreteSeason, string> = {
   autumn:
     "autumn: the existing trees and plants turn red, orange and yellow, warm late-afternoon sunlight with natural true-to-life colors (no orange filter, the sky stays a real sky)",
   winter:
-    "winter: light fresh snow on roofs, existing trees and open ground, soft cold daylight, warm lights inside, a cozy mood",
+    "winter: light fresh snow on the existing roofs, trees, plants and open ground, a few gently falling snowflakes are fine, bare or snow-dusted branches instead of summer leaves",
 };
 
 /**
@@ -37,12 +37,13 @@ const SEASON_LOOKS: Record<ConcreteSeason, string> = {
 export function buildSeasonPrompt(season: ConcreteSeason, sceneLine = ""): string {
   const line = sceneLine.trim().slice(0, 120);
   return [
-    "Edit this travel accommodation photo into a vertical 9:16 photorealistic Instagram Reels frame.",
+    "Redraw this exact photo of a travel accommodation as the same place in another season. It is already cropped to vertical 9:16: keep this exact framing and camera angle, taken from the same spot.",
     `Season: ${SEASON_LOOKS[season]}.`,
-    "Keep the place exactly the same: same building, room layout, furniture, windows, materials and camera angle. Do not add or remove architecture, furniture, signs or objects.",
+    "Keep the place exactly the same: same building, roof, ceiling, pillars, room layout, furniture, windows, pools, materials and lamps. Nothing moved, invented or removed. Do not add roofs, walls, sky or structures that are not in the photo.",
+    "Keep the same time of day and the same lighting as the photo (a night photo stays night with the same lamps on); only the seasonal details change.",
     // A first test turned a ski slope into rice paddies; the stay's surroundings must never be invented.
     "Keep the surrounding landscape the same too: same mountains, slopes, sea, lawns and terrain. Do not add fields, crops, water or plants that are not in the photo; only recolor what is there.",
-    "Extend the frame naturally to fill 9:16 by continuing what is already at the edges. Natural lighting, sharp detail, like a real photo taken on a phone. No text, no logos, no watermarks, no borders, no visible faces.",
+    "Natural, sharp detail like a real photo. No text, no logos, no watermarks, no borders, no visible faces.",
     line ? `The reel line over this shot (mood only, do not write it): "${line}".` : "",
   ]
     .filter(Boolean)

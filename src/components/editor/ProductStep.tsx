@@ -99,6 +99,8 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
   const fileInput = useRef<HTMLInputElement>(null);
   const { product, assets } = project;
   const canReplicate = replicateReady(settings);
+  // Season images run on the Gemini key (Nano Banana 2.1) and fall back to Replicate.
+  const canSeason = Boolean(settings?.configured.geminiKey) || canReplicate;
 
   const setProduct = (patch: Partial<Product>) => editor.change("product", (p) => ({ ...p, ...patch }));
 
@@ -578,13 +580,13 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                   </select>
                 </label>
               ) : null}
-              {canReplicate && pickedAssets.length > 0 ? (
+              {canSeason && pickedAssets.length > 0 ? (
                 <Button
                   size="sm"
                   onClick={() => void seasonImages(pickedAssets, "batch")}
                   loading={seasoning === "batch"}
                   disabled={uploading || busy}
-                  title={`사진을 ${SEASON_LABELS[season]} 느낌의 9:16 이미지로 먼저 바꿔요. 한 장에 약 ${Math.round(SEASON_IMAGE_COST_USD * KRW_PER_USD)}원 · Replicate 요금`}
+                  title={`사진을 ${SEASON_LABELS[season]} 느낌의 9:16 이미지로 먼저 바꿔요. 한 장에 약 ${Math.round(SEASON_IMAGE_COST_USD * KRW_PER_USD)}원 · 제미나이 나노바나나 2.1 요금`}
                 >
                   선택한 {pickedAssets.length}장 {SEASON_LABELS[season]} 이미지로 · 약{" "}
                   {Math.round(pickedAssets.length * SEASON_IMAGE_COST_USD * KRW_PER_USD).toLocaleString("ko-KR")}원
@@ -816,7 +818,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                         {facing === asset.id ? "되돌리는 중…" : "모자이크 취소"}
                       </button>
                     ) : null}
-                    {canReplicate && !asset.videoFile && !asset.animateJobId ? (
+                    {canSeason && !asset.videoFile && !asset.animateJobId ? (
                       <div className="flex items-center gap-2">
                         <Button
                           size="sm"

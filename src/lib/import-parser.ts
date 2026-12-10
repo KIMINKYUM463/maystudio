@@ -329,10 +329,8 @@ export function applyRoomChoice(result: ImportResult, pick?: number): ImportResu
   const priciest = options.reduce((best, r, i) => (r.price > options[best].price ? i : best), 0);
   const room = options[pick !== undefined && options[pick] ? pick : priciest];
   // 판매가 follows the room the reel shows, so the script never mixes one room's people with another's price.
-  const max = Number(/최대\s*(\d+)\s*인/.exec(room.detail)?.[1] ?? 0);
-  const priceText = room.price
-    ? [`1박 ${formatWon(room.price)}~`, max >= 2 ? `${max}인이면 1인 ${formatWon(Math.round(room.price / max))}` : ""].filter(Boolean).join(" · ").slice(0, 40)
-    : result.product.priceText;
+  // Price only, no "N인이면 1인 ○원": dividing by the room's max people was our own math, not what reels say (메이 12/10).
+  const priceText = room.price ? `1박 ${formatWon(room.price)}~` : result.product.priceText;
   return {
     ...result,
     roomImages: room.images,
@@ -344,11 +342,10 @@ export function applyRoomChoice(result: ImportResult, pick?: number): ImportResu
   };
 }
 
-/** Cheapest room → 판매가 ("1박 16만 9천원~ · 4인이면 1인 4만 2천원"), and the room facts the script may sell ("최대 4인 · 싱글침대 4개"). */
+/** Cheapest room → 판매가 ("1박 16만 9천원~"), and the room facts the script may sell ("최대 4인 · 싱글침대 4개"). */
 export function withCoupangRooms(result: ImportResult, rooms: CoupangRoom[]): ImportResult {
   if (!rooms.length) return result;
   const cheapest = rooms.reduce((a, b) => (b.price < a.price ? b : a));
-  const perHead = cheapest.maxPeople >= 2 ? `${cheapest.maxPeople}인이면 1인 ${formatWon(Math.round(cheapest.price / cheapest.maxPeople))}` : "";
   const roomFacts = rooms
     .map((r) => [r.maxPeople ? `최대 ${r.maxPeople}인 객실` : "", r.beds].filter(Boolean).join(" · "))
     .filter(Boolean);
@@ -358,7 +355,7 @@ export function withCoupangRooms(result: ImportResult, rooms: CoupangRoom[]): Im
     ...result,
     product: {
       ...result.product,
-      priceText: [`1박 ${formatWon(cheapest.price)}~`, perHead].filter(Boolean).join(" · ").slice(0, 40),
+      priceText: `1박 ${formatWon(cheapest.price)}~`,
       features,
       notes: [roomLine, result.product.notes].filter(Boolean).join("\n").slice(0, 2000),
     },
@@ -519,7 +516,6 @@ export function parseYeogi(info: YeogiInfo, pageUrl: string): ImportResult {
     .filter((r) => r.price > 0)
     .sort((a, b) => a.price - b.price)[0];
   const low = info.lowestPrice?.lowestPrice ?? cheapest?.price;
-  const perHead = cheapest && cheapest.max >= 2 ? `${cheapest.max}인이면 1인 ${formatWon(Math.round(cheapest.price / cheapest.max))}` : "";
   // "조식(유료)": the script must not sell paid things as included
   const features = (info.integratedFacilityInfo?.popularItems ?? [])
     .map((f) => `${str(f.name)}${(f as { priceType?: string }).priceType === "PAID" ? "(유료)" : ""}`)
@@ -538,7 +534,7 @@ export function parseYeogi(info: YeogiInfo, pageUrl: string): ImportResult {
       stayType: YEOGI_TYPES.find(([re]) => re.test(`${m.grade ?? ""} ${m.name}`))?.[1] ?? "",
       region: region.slice(0, 40),
       access: str(info.traffic?.contents?.[0]).slice(0, 40),
-      priceText: low ? [`1박 ${formatWon(low)}~`, perHead].filter(Boolean).join(" · ").slice(0, 40) : "",
+      priceText: low ? `1박 ${formatWon(low)}~` : "",
       // 10-point score → the 5-point scale the script rules use (평점 4.8 이상만 말함)
       rating: rate ? (rate / 2).toFixed(1) : "",
       features,

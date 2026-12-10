@@ -15,9 +15,9 @@ describe("coupang rooms", () => {
   it("reads room, capacity, beds and the cheapest price", () => {
     expect(coupangRooms(load(HTML))).toEqual([{ name: "B (싱글베드 4개)", maxPeople: 4, beds: "싱글침대 4개", price: 169068 }]);
   });
-  it("fills 판매가 with the per-person price and adds room facts", () => {
+  it("fills 판매가 (no per-person math) and adds room facts", () => {
     const r = withCoupangRooms({ product: { features: ["무료 Wi-Fi"], notes: "베스트 리뷰" }, images: [] }, coupangRooms(load(HTML)));
-    expect(r.product.priceText).toBe("1박 169,068원~ · 4인이면 1인 42,267원");
+    expect(r.product.priceText).toBe("1박 169,068원~");
     expect(r.product.features?.[0]).toBe("최대 4인 객실 · 싱글침대 4개");
     expect(r.product.notes?.startsWith("객실: B (싱글베드 4개)")).toBe(true);
   });
@@ -88,7 +88,7 @@ describe("여기어때 page", () => {
     const html = `<script id="__NEXT_DATA__" type="application/json">${JSON.stringify({ props: { pageProps: { accommodationInfo: info } } })}</script>`;
     const r = parseProductHtml(html, "https://www.yeogi.com/domestic-accommodations/46348");
     expect(r.product).toMatchObject({ name: "소노벨 청송", stayType: "리조트", region: "경북 청송", rating: "4.7", platform: "yeogi", access: "청송주왕산관광지 내" });
-    expect(r.product.priceText).toBe("1박 164,000원~ · 6인이면 1인 27,333원");
+    expect(r.product.priceText).toBe("1박 164,000원~");
     expect(r.product.features).toEqual(["조식", "사우나"]);
     expect(r.images).toHaveLength(2);
     expect(r.roomOptions?.map((o) => o.name)).toEqual(["패밀리", "스위트"]);

@@ -63,7 +63,10 @@ export function buildMayUserPrompt(
       ]
     : [];
   // 훅 스타일 15개 공식은 쓰지 않는다(메이 2026-12-10 「그 구조만」): 레퍼런스가 있으면 레퍼런스, 없으면 핵심 소구점으로 연다.
-  const frame = SCRIPT_FRAME_INFO[project.style?.scriptFrame ?? "auto"];
+  const frameKey = project.style?.scriptFrame ?? "auto";
+  const frame = SCRIPT_FRAME_INFO[frameKey];
+  // 가격은 가격형·기록형을 골랐거나 레퍼런스가 가격을 말했을 때만 넘긴다. 레퍼런스가 안 한 가격 얘기를 대본이 지어내지 않게 (메이 12/10).
+  const usePrice = frameKey === "A" || frameKey === "G" || (!ref && frameKey === "auto") || /\d\s*(만\s*)?원|가격|가성비|반값|저렴/.test(ref);
   const styleBlock: string[] = [`[대본 유형] ${frame.label}`, `쓰는 법: ${frame.rule}`, `예시(구조만 참고, 단어는 새로): ${frame.example}`, ""];
   return [
     ...refBlock,
@@ -76,8 +79,8 @@ export function buildMayUserPrompt(
     `추천 대상: ${p.target}`,
     `거리: ${p.access}`,
     `여행 상황: ${p.occasion}`,
-    `판매가: ${p.priceText}`,
-    `정가: ${p.originalPriceText}`,
+    `판매가: ${usePrice ? p.priceText.replace(/\s*·\s*\d+인이면 1인 [^·]+/g, "") : ""}`,
+    `정가: ${usePrice ? p.originalPriceText : ""}`,
     `평점: ${p.rating}`,
     `특징: ${p.features.join(", ")}`,
     `리뷰 메모: ${p.notes.slice(0, 1500).replace(/\s*\n\s*/g, " ")}`,
