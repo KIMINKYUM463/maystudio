@@ -234,6 +234,8 @@ export const sceneSchema = z.object({
   durationSec: z.number().min(1).max(10).default(2.5),
   audioFile: z.string().optional(),
   audioDurationSec: z.number().optional(),
+  /** When each word starts in this scene's narration clip (seconds), from the TTS alignment; subtitles follow it. */
+  wordStarts: z.array(z.number()).optional(),
 });
 
 export const styleSchema = z.object({

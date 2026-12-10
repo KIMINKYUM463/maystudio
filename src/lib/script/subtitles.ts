@@ -78,10 +78,29 @@ export function subtitleChunks(text: string, maxChars = MAX_CHUNK_CHARS): string
 
 export type TimedChunk = { text: string; from: number; durationInFrames: number };
 
-/** Spreads chunks over a scene in proportion to their length, so long phrases stay up longer. */
-export function timeChunks(text: string, durationInFrames: number, maxChars = MAX_CHUNK_CHARS): TimedChunk[] {
+/** Subtitles show this much before the word is heard (our previews: 0.11s). */
+const SUBTITLE_LEAD_SEC = 0.11;
+
+/**
+ * Times each phrase on screen. With the voice's word timings, a phrase appears 0.11s before its first word is
+ * spoken (same as our previews); without them, phrases share the scene in proportion to their length.
+ */
+export function timeChunks(text: string, durationInFrames: number, maxChars = MAX_CHUNK_CHARS, wordStarts?: number[], fps = 30): TimedChunk[] {
   const chunks = subtitleChunks(text, maxChars);
   if (chunks.length === 0 || durationInFrames <= 0) return [];
+  const wordCount = text.replace(/\s+/g, " ").trim().split(" ").filter(Boolean).length;
+  if (wordStarts && wordStarts.length === wordCount) {
+    let w = 0;
+    const froms = chunks.map((chunk, i) => {
+      const at = i === 0 ? 0 : Math.max(0, Math.round((wordStarts[w] - SUBTITLE_LEAD_SEC) * fps));
+      w += chunk.split(" ").length;
+      return Math.min(at, durationInFrames - 1);
+    });
+    return chunks.map((chunk, i) => {
+      const to = i === chunks.length - 1 ? durationInFrames : Math.max(froms[i] + 1, froms[i + 1]);
+      return { text: chunk, from: froms[i], durationInFrames: Math.max(1, to - froms[i]) };
+    });
+  }
   const weights = chunks.map((c) => visibleLength(c) + CHUNK_PAUSE_WEIGHT);
   const total = weights.reduce((a, b) => a + b, 0);
   let elapsed = 0;

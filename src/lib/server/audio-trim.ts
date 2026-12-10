@@ -10,7 +10,7 @@ const KEEP_SEC = 0.05;
 const NOISE_DB = -40;
 
 // shortcut: uses Remotion's bundled Windows ffmpeg (this app runs on one Windows PC), else ffmpeg on PATH.
-const FFMPEG = (() => {
+export const FFMPEG = (() => {
   const bundled = path.join(process.cwd(), "node_modules", "@remotion", "compositor-win32-x64-msvc", "ffmpeg.exe");
   return existsSync(bundled) ? bundled : "ffmpeg";
 })();
@@ -69,6 +69,24 @@ export async function trimSpeechSilence(buffer: Buffer, ext: string, duration: n
     return await fs.readFile(output);
   } catch {
     return buffer;
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+/** Cuts [start, end) out of one long narration take (mp3 out), optionally changing the pace without pitch. */
+export async function cutAudio(buffer: Buffer, start: number, end: number, tempo = 1): Promise<Buffer> {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "maystudio-cut-"));
+  const input = path.join(dir, "in.mp3");
+  const output = path.join(dir, "out.mp3");
+  try {
+    await fs.writeFile(input, buffer);
+    const filters = [`atrim=start=${start.toFixed(3)}:end=${end.toFixed(3)}`, "asetpts=PTS-STARTPTS"];
+    if (Math.abs(tempo - 1) > 0.01) filters.push(`atempo=${Math.min(2, Math.max(0.5, tempo)).toFixed(2)}`);
+    await promisify(execFile)(FFMPEG, ["-hide_banner", "-y", "-i", input, "-af", filters.join(","), "-c:a", "libmp3lame", "-b:a", "128k", output], {
+      timeout: 60_000,
+    });
+    return await fs.readFile(output);
   } finally {
     await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
   }

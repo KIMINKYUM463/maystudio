@@ -1,6 +1,6 @@
 import { parseBuffer } from "music-metadata";
 import { ELEVENLABS_DEFAULT_VOICE, FISHAUDIO_VOICES, GEMINI_VOICES, TYPECAST_VOICES, type Project, type Settings, type Voice } from "../types";
-import { trimSpeechSilence } from "./audio-trim";
+import { cutAudio, trimSpeechSilence } from "./audio-trim";
 import { deleteProjectFile, detectAudioExt, saveAudioFile } from "./assets";
 
 async function fetchAudio(url: string, init: RequestInit): Promise<Buffer> {
@@ -47,13 +47,10 @@ export async function synthesize(text: string, voice: Voice, settings: Settings,
       headers: { "xi-api-key": key, "Content-Type": "application/json" },
       body: JSON.stringify({
         text,
-        model_id: "eleven_multilingual_v2",
-        // Line-by-line reads changed the voice every sentence (메이 2026-12-10). previous_text/next_text make ElevenLabs
-        // read each line as part of the whole script; a fixed seed and higher stability keep the same delivery.
-        ...(context.previous ? { previous_text: context.previous.slice(-1000) } : {}),
-        ...(context.next ? { next_text: context.next.slice(0, 1000) } : {}),
+        // One line only (e.g. 「목소리 다시 만들기」 for a scene): same model as the full take; v3 takes no previous/next text.
+        model_id: process.env.MAYSTUDIO_ELEVENLABS_MODEL ?? "eleven_v3",
         seed: 1234,
-        voice_settings: { stability: 0.6, similarity_boost: 0.8, style: 0, use_speaker_boost: true, speed: voice.speed },
+        voice_settings: { stability: 0.5 },
       }),
     });
   }
@@ -146,8 +143,64 @@ export async function audioDurationSec(buffer: Buffer): Promise<number> {
   return Math.round(duration * 100) / 100;
 }
 
+type Alignment = { characters: string[]; character_start_times_seconds: number[]; character_end_times_seconds: number[] };
+
+/**
+ * ElevenLabs: the whole script in ONE take (eleven_v3, the model our own reels use), then cut at the sentence
+ * boundaries — reading line by line made every line sound different (메이 12/10 「한 줄씩 끊어 읽으면 연결했을 때 다 달라서
+ * 이상해」). The character timings also give each word's start, so subtitles follow the voice.
+ */
+async function narrateElevenLabsOneTake(project: Project, settings: Settings): Promise<Project> {
+  const lines = project.scenes.map((s) => s.narration.trim());
+  const parts: Array<{ index: number; from: number; to: number }> = [];
+  let full = "";
+  lines.forEach((line, index) => {
+    if (!line) return;
+    if (full) full += " ";
+    parts.push({ index, from: full.length, to: full.length + line.length });
+    full += line;
+  });
+  const id = encodeURIComponent(project.voice.voiceId || ELEVENLABS_DEFAULT_VOICE);
+  const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${id}/with-timestamps?output_format=mp3_44100_128`, {
+    method: "POST",
+    headers: { "xi-api-key": settings.elevenlabsKey, "Content-Type": "application/json" },
+    body: JSON.stringify({ text: full, model_id: process.env.MAYSTUDIO_ELEVENLABS_MODEL ?? "eleven_v3" }),
+    signal: AbortSignal.timeout(180_000),
+  });
+  if (!res.ok) throw new Error(`음성 생성 실패 (${res.status}): ${(await res.text()).slice(0, 300)}`);
+  const data = (await res.json()) as { audio_base64: string; alignment?: Alignment; normalized_alignment?: Alignment };
+  const take = Buffer.from(data.audio_base64, "base64");
+  const total = await audioDurationSec(take);
+  const al = data.alignment;
+  if (!al || al.characters.join("").length !== full.length) {
+    throw new Error("음성 시간 정보가 대본과 맞지 않아요. 다시 눌러 주세요.");
+  }
+  const starts = al.character_start_times_seconds;
+  const ends = al.character_end_times_seconds;
+  const tempo = project.voice.speed || 1;
+  const scenes = project.scenes.map((s) => ({ ...s, audioFile: undefined as string | undefined, audioDurationSec: undefined as number | undefined, wordStarts: undefined as number[] | undefined }));
+  for (const [k, part] of parts.entries()) {
+    // Cut halfway through the pause between this sentence and the next, so no word is clipped.
+    const begin = k === 0 ? Math.max(0, starts[part.from] - 0.05) : (ends[parts[k - 1].to - 1] + starts[part.from]) / 2;
+    const finish = k === parts.length - 1 ? Math.min(total, ends[part.to - 1] + 0.15) : (ends[part.to - 1] + starts[parts[k + 1].from]) / 2;
+    const clip = await cutAudio(take, begin, finish, tempo);
+    const scene = scenes[part.index];
+    await deleteProjectFile(project.id, project.scenes[part.index].audioFile);
+    const wordStarts: number[] = [];
+    for (let c = part.from; c < part.to; c++) {
+      if (c === part.from || (full[c - 1] === " " && full[c] !== " ")) wordStarts.push(Math.max(0, (starts[c] - begin) / tempo));
+    }
+    Object.assign(scene, { audioFile: await saveAudioFile(project.id, clip, scene.id), audioDurationSec: await audioDurationSec(clip), wordStarts });
+  }
+  return { ...project, scenes };
+}
+
 /** Generates one narration clip per scene and returns the updated project. */
 export async function generateNarration(project: Project, settings: Settings): Promise<Project> {
+  if (project.voice.provider === "elevenlabs" && settings.elevenlabsKey) {
+    for (const scene of project.scenes) if (!scene.narration.trim()) await deleteProjectFile(project.id, scene.audioFile);
+    return narrateElevenLabsOneTake(project, settings);
+  }
   const scenes = [];
   const lines = project.scenes.map((s) => s.narration.trim());
   for (const [index, scene] of project.scenes.entries()) {
@@ -171,6 +224,6 @@ export async function clearNarration(project: Project): Promise<Project> {
   for (const scene of project.scenes) await deleteProjectFile(project.id, scene.audioFile);
   return {
     ...project,
-    scenes: project.scenes.map((s) => ({ ...s, audioFile: undefined, audioDurationSec: undefined })),
+    scenes: project.scenes.map((s) => ({ ...s, audioFile: undefined, audioDurationSec: undefined, wordStarts: undefined })),
   };
 }

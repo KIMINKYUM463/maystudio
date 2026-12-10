@@ -1,5 +1,5 @@
 import React, { useMemo } from "react";
-import { AbsoluteFill, Audio, interpolate, useCurrentFrame } from "remotion";
+import { AbsoluteFill, Audio, interpolate, useCurrentFrame, useVideoConfig } from "remotion";
 import { timeChunks } from "../lib/script/subtitles";
 import type { Style } from "../lib/types";
 import type { VideoProduct, VideoScene } from "../lib/video/props";
@@ -187,9 +187,13 @@ const SubtitleScene: React.FC<SceneProps> = ({ scene, theme, style }) => {
   const bold = style.subtitleStyle === "bold";
   const may = style.subtitleStyle === "may";
   const maxChars = bold ? BOLD_SUBTITLES.maxChars : may ? MAY_SUBTITLE.maxChars : undefined;
+  const { fps } = useVideoConfig();
   const chunks = useMemo(
-    () => timeChunks(scene.narration || scene.caption.replace(/\n/g, " "), scene.durationInFrames, maxChars),
-    [scene.narration, scene.caption, scene.durationInFrames, maxChars],
+    () =>
+      scene.narration && scene.wordStarts
+        ? timeChunks(scene.narration, scene.durationInFrames, maxChars, scene.wordStarts, fps)
+        : timeChunks(scene.narration || scene.caption.replace(/\n/g, " "), scene.durationInFrames, maxChars),
+    [scene.narration, scene.caption, scene.durationInFrames, maxChars, scene.wordStarts, fps],
   );
   if (!theme.subtitles) return null;
   if (may) {

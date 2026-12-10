@@ -33,6 +33,8 @@ export type VideoScene = {
   camera: CameraMove;
   durationInFrames: number;
   audioSrc: string | null;
+  /** Word start times in the narration clip (seconds); subtitles appear with the voice when present. */
+  wordStarts?: number[];
 };
 
 export type VideoProduct = Pick<
@@ -85,6 +87,7 @@ export function buildVideoProps(project: Project, resolveFile: (file: string) =>
       camera: scene.camera,
       durationInFrames: Math.round(sceneDurationSec(scene, useAudio) * FPS),
       audioSrc: useAudio && scene.audioFile ? resolveFile(scene.audioFile) : null,
+      wordStarts: useAudio && scene.audioFile ? scene.wordStarts : undefined,
     };
   });
   const { name, region, priceText, originalPriceText, rating, features, platform } = project.product;
