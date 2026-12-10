@@ -79,10 +79,12 @@ const TEXT_FIELDS: Array<{ key: TextKey; label: string; placeholder: string; hin
 
 const MEDIA_ACCEPT = `image/jpeg,image/png,image/webp,${VIDEO_ACCEPT}`;
 
-export function ProductStep({ project, editor, settings }: StepProps) {
+/** "info" = 숙소 정보 step (link import + facts), "photos" = 장면 사진 step (after the script: photos per line). */
+export function ProductStep({ project, editor, settings, part = "info" }: StepProps & { part?: "info" | "photos" }) {
   const [url, setUrl] = useState(project.product.sourceUrl);
   const [withImages, setWithImages] = useState(true);
-  const [withReviewPhotos, setWithReviewPhotos] = useState(true);
+  // 후기 손님 사진은 안 가져온다 (메이 2026-12-10)
+  const withReviewPhotos = false;
   const [importing, setImporting] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [batching, setBatching] = useState(false);
@@ -390,6 +392,8 @@ export function ProductStep({ project, editor, settings }: StepProps) {
 
   return (
     <div className="flex flex-col gap-5">
+      {part === "info" ? (
+      <>
       <Card>
         <SectionTitle
           title="상품 링크로 자동 채우기"
@@ -411,18 +415,9 @@ export function ProductStep({ project, editor, settings }: StepProps) {
           <input type="checkbox" checked={withImages} onChange={(e) => setWithImages(e.target.checked)} />
           사진도 함께 가져오기 (남은 칸만큼, 최대 {MAX_ASSETS}장)
         </label>
-        <label className="mt-2 flex items-center gap-2 text-sm text-muted">
-          <input
-            type="checkbox"
-            checked={withReviewPhotos}
-            disabled={!withImages}
-            onChange={(e) => setWithReviewPhotos(e.target.checked)}
-          />
-          베스트 후기의 손님 사진도 가져오기 (쿠팡)
-        </label>
         <p className="mt-2 text-xs text-faint">
-          가져온 사진의 저작권은 판매처에 있어요. 제휴 홍보 목적 사용이 허용되는지 각 플랫폼 정책을 확인하세요. 후기 사진은
-          손님이 찍은 사진이라 저작권이 작성자에게 있어요. 쓰기 전에 꼭 확인하고, 사진을 사실과 다르게 바꾸지 마세요.
+          가져온 사진의 저작권은 판매처에 있어요. 제휴 홍보 목적 사용이 허용되는지 각 플랫폼 정책을 확인하세요. 사진을 사실과
+          다르게 바꾸지 마세요.
         </p>
       </Card>
 
@@ -536,7 +531,10 @@ export function ProductStep({ project, editor, settings }: StepProps) {
           </label>
         </div>
       </Card>
+      </>
+      ) : null}
 
+      {part === "photos" ? (
       <Card>
         <SectionTitle
           title={`사진·영상 ${assets.length}/${MAX_ASSETS}`}
@@ -748,6 +746,13 @@ export function ProductStep({ project, editor, settings }: StepProps) {
                     ) : null}
                   </div>
                   <div className="flex flex-col gap-2 p-2">
+                    {lineOf(asset.id) ? (
+                      <p className="line-clamp-2 rounded-md bg-accent/[0.06] px-2 py-1 text-[11px] leading-snug text-fg" title={lineOf(asset.id)}>
+                        🎬 {lineOf(asset.id)}
+                      </p>
+                    ) : (
+                      <p className="px-2 py-1 text-[11px] text-faint">아직 장면에 안 쓰였어요</p>
+                    )}
                     <Button
                       size="sm"
                       variant={asset.final ? "ghost" : "primary"}
@@ -900,6 +905,7 @@ export function ProductStep({ project, editor, settings }: StepProps) {
           )}
         </p>
       </Card>
+      ) : null}
     </div>
   );
 }

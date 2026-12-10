@@ -31,8 +31,10 @@ const PreviewPlayer = dynamic(() => import("./PreviewPlayer"), {
 const STEPS = [
   // Step 0: pick a trending stay; the AI fills photos and facts for the product step.
   { id: "stay", label: "숙소 고르기" },
-  { id: "product", label: "상품·사진" },
+  // 2026-12-10 메이: info first, then the script, then photos picked for the script's lines.
+  { id: "product", label: "숙소 정보" },
   { id: "script", label: "훅·대본" },
+  { id: "photos", label: "장면 사진" },
   { id: "style", label: "스타일·음성" },
   // Copy and export live inside the video-editor popup (opened from this step).
   { id: "edit", label: "영상 편집" },
@@ -51,6 +53,8 @@ function stepDone(step: StepId, p: Project): boolean {
       return Boolean(p.product.name && p.assets.length);
     case "script":
       return p.scenes.length > 0;
+    case "photos":
+      return p.scenes.length > 0 && p.assets.length > 0;
     case "style":
       return p.scenes.length > 0;
     case "edit":
@@ -298,13 +302,13 @@ export function Editor({ id }: { id: string }) {
       </div>
 
       <nav ref={stepsRef} aria-label="만드는 단계" className="mt-6 scroll-mt-20 rounded-2xl border border-line bg-surface px-2 pt-4 pb-3 shadow-[var(--shadow-card)]">
-        <ol className="relative grid grid-cols-5">
+        <ol className="relative grid grid-cols-6">
           {/* Route line between the first and last stop; the coral part shows how far along we are. */}
-          <span aria-hidden className="absolute top-[18px] right-[10%] left-[10%] h-0.5 bg-line" />
+          <span aria-hidden className="absolute top-[18px] right-[8.33%] left-[8.33%] h-0.5 bg-line" />
           <span
             aria-hidden
-            className="absolute top-[18px] left-[10%] h-0.5 bg-accent transition-[width] duration-500"
-            style={{ width: `${(stepIndex / (STEPS.length - 1)) * 80}%` }}
+            className="absolute top-[18px] left-[8.33%] h-0.5 bg-accent transition-[width] duration-500"
+            style={{ width: `${(stepIndex / (STEPS.length - 1)) * 83.33}%` }}
           />
           {STEPS.map((s, i) => {
             const done = stepDone(s.id, project);
@@ -347,8 +351,9 @@ export function Editor({ id }: { id: string }) {
       <div className={cx("mt-5 grid gap-6", step !== "stay" && "lg:grid-cols-[minmax(0,1fr)_340px]")}>
         <div className="min-w-0">
           {step === "stay" ? <StayPicker projectId={project.id} editor={editor} onDone={() => goTo("product")} /> : null}
-          {step === "product" ? <ProductStep {...stepProps} /> : null}
+          {step === "product" ? <ProductStep {...stepProps} part="info" /> : null}
           {step === "script" ? <ScriptStep {...stepProps} /> : null}
+          {step === "photos" ? <ProductStep {...stepProps} part="photos" /> : null}
           {step === "style" ? <StyleStep {...stepProps} /> : null}
           {step === "edit" ? (
             <div className="rounded-2xl border border-line bg-surface p-8 text-center shadow-[var(--shadow-card)]">
