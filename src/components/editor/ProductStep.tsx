@@ -191,7 +191,9 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
         jobs.push({
           jobId: `${kind}:${asset.id}:${Date.now().toString(36)}`,
           label: asset.label || "사진",
-          imageDataUrl: await photoDataUrl(projectFileUrl(project.id, asset.file)),
+          // Image jobs start from the untouched photo, not an earlier AI image of it: each AI pass softens the picture
+          // (메이 12/10 「가족 사진은 화질이 왜이래?」). Video jobs animate the current picture.
+          imageDataUrl: await photoDataUrl(projectFileUrl(project.id, kind === "image" ? (asset.preSeasonFile ?? asset.file) : asset.file)),
           prompt,
           kind,
           ...(kind === "image" ? { imageModel: "Nano Banana Pro" } : {}),
