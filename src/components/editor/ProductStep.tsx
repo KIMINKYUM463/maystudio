@@ -625,7 +625,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
               {canReplicate && pickedAssets.length === 0 && animateTargets(assets).length > 0 ? (
                 <Button size="sm" onClick={() => void animateAll()} loading={batching} disabled={uploading}>
                   {assets.some((a) => a.group)
-                    ? `물놀이·시그니처 ${animateTargets(assets).length}장 AI 영상으로`
+                    ? `시그니처 사진 ${animateTargets(assets).length}장 AI 영상으로`
                     : "영상 없는 사진 전부 AI 영상으로"}
                 </Button>
               ) : null}
