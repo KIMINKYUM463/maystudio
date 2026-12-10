@@ -20,6 +20,9 @@ the exterior or location gets exterior/view photos). Trust what you see over the
 ${cover >= 0 ? `The first line's first photo is fixed: photo ${cover} (it is also the cover). Start that line's list with ${cover}.` : `The first line's first photo is the reel's cover: pick the photo that best SHOWS what the first line sells (e.g. "don't book two rooms" → the room/beds photo).`}
 Never pick a photo where the stay's name, logo or sign text is readable, unless there is no other photo.
 Use each photo at most once overall when there are enough photos; never the same photo twice in a row.
+Different photos of the SAME spot (the same bath, pool, room or building from another angle or another time of day)
+count as the same picture: never put two of them in one line or in lines next to each other — the viewer sees a repeat.
+Prefer a different place for each cut (e.g. outdoor bath → indoor spa → room → breakfast).
 Lines:
 ${lines}
 Output JSON only: {"scenes":{"<id>":[photo numbers in order]}}`;
