@@ -98,16 +98,20 @@ const Shot: React.FC<MediaProps & { shot: VideoShot }> = ({ shot, ...media }) =>
   );
 };
 
-/** Splits a scene evenly across its shots (kit: cut every 1~1.5s under one narration line). */
-export const SceneMedia: React.FC<MediaProps & { shots: VideoShot[] }> = ({ shots, camera, durationInFrames, ...rest }) => {
+/**
+ * Shots of one scene. With `cutFrames` (where each shot starts), cuts land where a subtitle phrase starts, so the
+ * picture changes together with the subtitle (메이 12/10 「자막이랑 영상이랑 바뀌는 컷 전환이 안 맞는」); otherwise even split.
+ */
+export const SceneMedia: React.FC<MediaProps & { shots: VideoShot[]; cutFrames?: number[] }> = ({ shots, camera, durationInFrames, cutFrames, ...rest }) => {
   if (shots.length === 0) return <CameraImage src={null} camera={camera} durationInFrames={durationInFrames} {...rest} />;
   const per = Math.max(1, Math.floor(durationInFrames / shots.length));
+  const starts = cutFrames && cutFrames.length === shots.length ? cutFrames : shots.map((_, i) => i * per);
   const start = Math.max(0, CUT_CAMERAS.indexOf(camera));
   return (
     <>
       {shots.map((shot, i) => {
-        const from = i * per;
-        const length = i === shots.length - 1 ? durationInFrames - from : per;
+        const from = starts[i];
+        const length = Math.max(1, (i === shots.length - 1 ? durationInFrames : starts[i + 1]) - from);
         return (
           <Sequence key={i} from={from} durationInFrames={length}>
             <Shot

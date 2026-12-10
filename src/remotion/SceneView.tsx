@@ -240,9 +240,21 @@ export const SceneView: React.FC<SceneProps> = (props) => {
       : scene.kind === "cta"
         ? CtaScene
         : TextScene;
+  const { fps: videoFps } = useVideoConfig();
+  const cutFrames = useMemo(() => {
+    if (!theme.subtitles || scene.shots.length < 2 || !scene.narration) return undefined;
+    const may = style.subtitleStyle === "may";
+    const bold = style.subtitleStyle === "bold";
+    const maxChars = bold ? BOLD_SUBTITLES.maxChars : may ? MAY_SUBTITLE.maxChars : undefined;
+    const chunks = timeChunks(scene.narration, scene.durationInFrames, maxChars, scene.wordStarts, videoFps);
+    if (chunks.length < scene.shots.length) return undefined;
+    // Shot i starts with the phrase at an even share of the phrases (2 shots, 6 phrases → phrase 0 and 3).
+    return scene.shots.map((_, i) => chunks[Math.round((i * chunks.length) / scene.shots.length)].from);
+  }, [theme.subtitles, scene.shots, scene.narration, scene.durationInFrames, scene.wordStarts, style.subtitleStyle, videoFps]);
   return (
     <AbsoluteFill>
       <SceneMedia
+        cutFrames={cutFrames}
         shots={scene.shots}
         camera={scene.camera}
         intensity={theme.cameraIntensity}
