@@ -21,11 +21,18 @@ export async function pickBestPhotos(projectId: string, assets: Asset[], limit: 
   }
   const kept: Asset[] = [];
   const hashes: string[] = [];
+  // Listings with many room types bring dozens of near-identical room shots (메이 2026-12-10 "방까지 들어가면 사진이 너무 많아").
+  // Keep the best few rooms and only a couple of lobby/corridor shots, so views, water and signature sights get the slots.
+  const CAP: Partial<Record<NonNullable<Asset["group"]>, number>> = { room: 6, other: 2 };
+  const used: Record<string, number> = {};
   for (const asset of ranked) {
     if (kept.length >= limit) break;
+    const cap = asset.group ? CAP[asset.group] : undefined;
+    if (cap !== undefined && (used[asset.group!] ?? 0) >= cap) continue;
     const hash = await averageHash(projectFilePath(projectId, asset.file)).catch(() => null);
     if (hash !== null && hashes.some((h) => hamming(h, hash) <= 6)) continue; // same shot uploaded twice
     kept.push(asset);
+    if (asset.group) used[asset.group] = (used[asset.group] ?? 0) + 1;
     if (hash !== null) hashes.push(hash);
   }
   const keepIds = new Set(kept.map((a) => a.id));
