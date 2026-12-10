@@ -25,8 +25,11 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
   const [current, settings] = await Promise.all([getProject(id), getSettings()]);
   const keyword = current.copy.commentKeyword || settings.defaultCommentKeyword || "숙소";
   const linkNumber = current.copy.linkNumber ?? (current.style.template === "review" ? await nextLinkNumber() : undefined);
+  // "↓ 최종에 넣기": when the user sent photos to the final lane, the script uses only those (in that order).
+  const finals = current.assets.filter((a) => a.final && !a.scenery);
   const project = {
     ...current,
+    assets: finals.length ? finals : current.assets,
     hookAngle: body.hookAngle ?? current.hookAngle,
     copy: { ...current.copy, commentKeyword: keyword, linkNumber },
   };
@@ -58,14 +61,17 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
     console.error("[shots]", error);
   }
 
-  // Free scenery that fits the lines, swapped fresh on every regeneration (never blocks the script).
-  let assets = project.assets;
   // One video prompt per photo, written from the photo and its line (never blocks the script).
+  let pool = project.assets;
   try {
-    assets = await writePhotoPrompts({ ...project, assets }, scenes, settings);
+    pool = await writePhotoPrompts(project, scenes, settings);
   } catch (error) {
     console.error("[photo-prompts]", error);
   }
+  // Back to the full photo list (photos left out of the final lane stay as candidates).
+  const written = new Map(pool.map((a) => [a.id, a]));
+  let assets = current.assets.map((a) => written.get(a.id) ?? a);
+  // Free scenery that fits the lines, swapped fresh on every regeneration (never blocks the script).
   ({ assets, scenes } = await removeOldScenery(id, assets, scenes));
   if (project.style.autoScenery) {
     try {

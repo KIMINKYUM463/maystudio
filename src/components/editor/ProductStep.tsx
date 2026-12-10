@@ -540,7 +540,7 @@ export function ProductStep({ project, editor, settings }: StepProps) {
       <Card>
         <SectionTitle
           title={`사진·영상 ${assets.length}/${MAX_ASSETS}`}
-          description="사진은 그대로 써도 되고, AI로 움직이는 영상으로 바꿔도 돼요. 자막·로고·(광고) 표시는 어느 쪽이든 자동으로 위에 얹혀요."
+          description="쓸 사진은 '↓ 최종에 넣기'로 아래 최종 장면 칸에 보내세요. 대본은 그것만으로 만들어요. 아무것도 안 넣으면 전부 후보로 써요."
           action={
             <div className="flex flex-wrap justify-end gap-1">
               {assets.length > 1 ? (
@@ -614,15 +614,16 @@ export function ProductStep({ project, editor, settings }: StepProps) {
                   </select>
                 </label>
               ) : null}
-              {pickedAssets.length > 0 ? (
+              {canReplicate && pickedAssets.length > 0 ? (
                 <Button
                   size="sm"
-                  onClick={() => void sendToFlow(pickedAssets, "image")}
-                  loading={flowSending === "image"}
-                  disabled={uploading || busy || flowSending !== null}
-                  title="계절감·대본 문장에 맞춘 9:16 이미지를 Google Flow(나노바나나 Pro)로 만들어 사진 자리에 넣어요. Flow 크레딧 사용 · 메이 Flow 도우미 필요"
+                  onClick={() => void seasonImages(pickedAssets, "batch")}
+                  loading={seasoning === "batch"}
+                  disabled={uploading || busy}
+                  title={`사진을 ${SEASON_LABELS[season]} 느낌의 9:16 이미지로 먼저 바꿔요. 한 장에 약 ${Math.round(SEASON_IMAGE_COST_USD * KRW_PER_USD)}원 · Replicate 요금`}
                 >
-                  선택한 {pickedAssets.length}장 Flow로 고품질 이미지 만들기
+                  선택한 {pickedAssets.length}장 {SEASON_LABELS[season]} 이미지로 · 약{" "}
+                  {Math.round(pickedAssets.length * SEASON_IMAGE_COST_USD * KRW_PER_USD).toLocaleString("ko-KR")}원
                 </Button>
               ) : null}
               {pickedAssets.length > 0 ? (
@@ -634,19 +635,18 @@ export function ProductStep({ project, editor, settings }: StepProps) {
                   disabled={uploading || busy || flowSending !== null}
                   title="사진마다 쓴 영상 프롬프트로 Google Flow에서 영상을 만들어 붙여요. Flow 크레딧 사용 · 메이 Flow 도우미 필요"
                 >
-                  선택한 {pickedAssets.length}장 Google Flow로 영상 만들기
+                  선택한 사진 {pickedAssets.length}장 Google Flow로 영상 만들기
                 </Button>
               ) : null}
-              {canReplicate && pickedAssets.length > 0 ? (
+              {pickedAssets.length > 0 ? (
                 <Button
                   size="sm"
-                  onClick={() => void seasonImages(pickedAssets, "batch")}
-                  loading={seasoning === "batch"}
-                  disabled={uploading || busy}
-                  title={`사진을 ${SEASON_LABELS[season]} 느낌의 9:16 이미지로 먼저 바꿔요. 한 장에 약 ${Math.round(SEASON_IMAGE_COST_USD * KRW_PER_USD)}원 · Replicate 요금`}
+                  onClick={() => void sendToFlow(pickedAssets, "image")}
+                  loading={flowSending === "image"}
+                  disabled={uploading || busy || flowSending !== null}
+                  title="계절감·대본 문장에 맞춘 9:16 이미지를 Google Flow(나노바나나 Pro)로 만들어 사진 자리에 넣어요. Flow 크레딧 사용 · 메이 Flow 도우미 필요"
                 >
-                  ① 선택한 {pickedAssets.length}장 {SEASON_LABELS[season]} 이미지로 · 약{" "}
-                  {Math.round(pickedAssets.length * SEASON_IMAGE_COST_USD * KRW_PER_USD).toLocaleString("ko-KR")}원
+                  선택한 사진 {pickedAssets.length}장 Flow로 고품질 이미지 만들기
                 </Button>
               ) : null}
               {canReplicate && pickedAssets.length > 0 ? (
@@ -658,7 +658,7 @@ export function ProductStep({ project, editor, settings }: StepProps) {
                   disabled={uploading}
                   title={`한 장에 약 $${clipCost} (약 ${Math.round(clipCost * KRW_PER_USD)}원) · Replicate 요금`}
                 >
-                  ② 선택한 {pickedAssets.length}장 AI 영상으로 · 약 {Math.round(pickedAssets.length * clipCost * KRW_PER_USD).toLocaleString("ko-KR")}원
+                  선택한 사진 {pickedAssets.length}장 싼 AI 영상으로(Replicate) · 약 {Math.round(pickedAssets.length * clipCost * KRW_PER_USD).toLocaleString("ko-KR")}원
                 </Button>
               ) : null}
               {canReplicate && pickedAssets.length === 0 && animateTargets(assets).length > 0 ? (
@@ -744,10 +744,10 @@ export function ProductStep({ project, editor, settings }: StepProps) {
                     <span className="absolute top-2 left-2 rounded-md bg-black/70 px-1.5 py-0.5 text-xs font-bold text-white">
                       {i === 0 ? "1 · 훅" : i + 1}
                     </span>
-                    {canReplicate ? (
+                    {(
                       <label
                         className="absolute bottom-2 left-2 flex cursor-pointer items-center gap-1.5 rounded-md bg-black/70 px-2 py-1 text-[11px] font-bold text-white"
-                        title="체크한 사진을 한 번에 계절 이미지나 AI 영상으로 만들어요"
+                        title="체크한 사진을 한 번에 Flow 이미지·영상, 계절 이미지, AI 영상으로 만들어요"
                       >
                         <input
                           type="checkbox"
@@ -765,7 +765,7 @@ export function ProductStep({ project, editor, settings }: StepProps) {
                         />
                         선택
                       </label>
-                    ) : null}
+                    )}
                     {asset.videoFile ? (
                       <span className="absolute top-2 right-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[10px] font-bold text-white">
                         {asset.season ? `${SEASON_LABELS[asset.season]} · 영상` : "영상"}
@@ -785,6 +785,16 @@ export function ProductStep({ project, editor, settings }: StepProps) {
                     ) : null}
                   </div>
                   <div className="flex flex-col gap-2 p-2">
+                    <Button
+                      size="sm"
+                      variant={asset.final ? "ghost" : "primary"}
+                      onClick={() =>
+                        editor.change("assets", (list) => list.map((a) => (a.id === asset.id ? { ...a, final: !a.final } : a)))
+                      }
+                      disabled={busy}
+                    >
+                      {asset.final ? "↑ 최종에서 빼기" : "↓ 최종에 넣기"}
+                    </Button>
                     <input
                       aria-label={`${i + 1}번 사진 라벨`}
                       className={cx(inputClass, "py-1.5 text-xs")}
@@ -797,6 +807,16 @@ export function ProductStep({ project, editor, settings }: StepProps) {
                         )
                       }
                     />
+                    <button
+                      type="button"
+                      onClick={() => removeAsset(asset.id)}
+                      className="self-center text-sm text-muted underline-offset-2 hover:text-danger hover:underline"
+                    >
+                      삭제
+                    </button>
+                    <details className="text-xs">
+                      <summary className="cursor-pointer text-muted hover:text-fg">더보기</summary>
+                      <div className="mt-2 flex flex-col gap-2">
                     <div className="flex items-center gap-1">
                       <Button size="sm" variant="ghost" onClick={() => moveAsset(i, -1)} disabled={i === 0} aria-label="앞으로">
                         ←
@@ -809,9 +829,6 @@ export function ProductStep({ project, editor, settings }: StepProps) {
                         aria-label="뒤로"
                       >
                         →
-                      </Button>
-                      <Button size="sm" variant="ghost" className="ml-auto text-danger" onClick={() => removeAsset(asset.id)}>
-                        삭제
                       </Button>
                     </div>
                     {asset.credit ? (
@@ -866,10 +883,43 @@ export function ProductStep({ project, editor, settings }: StepProps) {
                       canReplicate={canReplicate}
                       locked={busy}
                     />
+                      </div>
+                    </details>
                   </div>
                 </li>
               ))}
             </ul>
+          )}
+        </div>
+        {/* 최종 장면: photos sent down with "↓ 최종에 넣기" — the script uses only these. */}
+        <div className="mt-6 rounded-2xl border-2 border-dashed border-accent/30 bg-accent/[0.03] p-4">
+          <h3 className="text-sm font-bold">
+            최종 장면 <span className="text-accent">{assets.filter((a) => a.final).length}</span>
+          </h3>
+          {assets.some((a) => a.final) ? (
+            <>
+              <p className="mt-1 text-xs text-muted">대본은 이 사진들만으로 만들어요. 순서는 위 사진 순서를 따라요. 넣고 뺀 뒤에는 대본을 다시 만들어 주세요.</p>
+              <ol className="mt-3 flex gap-2 overflow-x-auto pb-1">
+                {assets
+                  .filter((a) => a.final)
+                  .map((a, n) => (
+                    <li key={a.id} className="relative w-24 shrink-0 overflow-hidden rounded-lg border border-line bg-surface">
+                      {/* eslint-disable-next-line @next/next/no-img-element -- user media served by our own API */}
+                      <img src={projectFileUrl(project.id, a.file)} alt={a.label} className="aspect-[4/5] w-full object-cover" />
+                      <span className="absolute top-1 left-1 rounded bg-black/70 px-1 text-[10px] font-bold text-white">{n + 1}</span>
+                      <button
+                        type="button"
+                        onClick={() => editor.change("assets", (list) => list.map((x) => (x.id === a.id ? { ...x, final: false } : x)))}
+                        className="block w-full py-1 text-[11px] text-muted hover:text-danger"
+                      >
+                        빼기
+                      </button>
+                    </li>
+                  ))}
+              </ol>
+            </>
+          ) : (
+            <p className="mt-1 text-xs text-muted">아직 비어 있어요. 위 사진에서 &lsquo;↓ 최종에 넣기&rsquo;를 누르면 여기로 와요. 비어 있으면 위 사진 전부를 후보로 써요.</p>
           )}
         </div>
         <p className="mt-3 text-xs text-faint">

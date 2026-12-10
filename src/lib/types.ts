@@ -191,6 +191,8 @@ export const assetSchema = z.object({
   height: z.number().int().positive().optional(),
   /** AI image-to-video clip made from this photo; server-managed like audio files. */
   videoFile: z.string().optional(),
+  /** Sent to the final lane ("↓ 최종에 넣기"): when any photo is final, the script uses only final photos. */
+  final: z.boolean().optional(),
   /** AI-written motion line for this photo (from what it shows + the line it plays under); falls back to the fixed templates. */
   videoPrompt: z.string().max(600).optional(),
   /** In-flight Replicate prediction id; server-managed, never taken from PATCH. */
@@ -348,7 +350,7 @@ export const projectPatchSchema = z.object({
   hookAngle: hookAngleSchema.optional(),
   product: patchOf(productSchema).optional(),
   assets: z
-    .array(z.object({ id: z.string(), label: z.string().max(30).optional(), videoPrompt: z.string().max(600).optional() }))
+    .array(z.object({ id: z.string(), label: z.string().max(30).optional(), videoPrompt: z.string().max(600).optional(), final: z.boolean().optional() }))
     .max(MAX_ASSETS)
     .optional(),
   scenes: z.array(sceneSchema).max(16).optional(),
