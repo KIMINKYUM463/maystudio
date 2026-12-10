@@ -1,5 +1,6 @@
 import type { HookAngle, Project } from "../types";
 import { MAY_HOOK_STYLES } from "./may-prompt-data";
+import { SCRIPT_FRAME_INFO } from "./script-frames";
 import type { ScriptBeat } from "./hook-styles";
 
 export { MAY_HOOK_STYLES, MAY_SYSTEM_PROMPT } from "./may-prompt-data";
@@ -38,8 +39,10 @@ export function scriptChars(text: string): number {
 }
 
 /** The user message from her spec: chosen style block, today's season, every stay field, visited flag. */
-export function buildMayUserPrompt(project: Pick<Project, "hookAngle" | "product"> & Partial<Pick<Project, "assets">>, now = new Date()): string {
-  const s = MAY_HOOK_STYLES[project.hookAngle];
+export function buildMayUserPrompt(
+  project: Pick<Project, "hookAngle" | "product"> & Partial<Pick<Project, "assets" | "style">>,
+  now = new Date(),
+): string {
   const p = project.product;
   const ref = (p.refScript ?? "").trim();
   const photoNames = [...new Set((project.assets ?? []).map((a) => a.label).filter((l) => l && !/^(전경|부대시설|객실|기본|사진|후기 사진)$/.test(l)))];
@@ -47,8 +50,10 @@ export function buildMayUserPrompt(project: Pick<Project, "hookAngle" | "product
     ? [
         "[레퍼런스 대본] 이 숙소로 다른 채널에서 조회수가 가장 높았던 릴스의 받아쓰기다(자동 받아쓰기라 오타가 있을 수 있다).",
         ref.slice(0, 1500),
-        "레퍼런스 규칙 (선택한 훅 스타일보다 우선):",
-        "- 레퍼런스 첫 문장이 무엇으로 붙잡았는지(대조·가격·인원·남의 반응 등)를 그대로 따라 훅을 쓴다.",
+        "레퍼런스 규칙:",
+        (project.style?.scriptFrame ?? "auto") === "auto"
+          ? "- 레퍼런스 첫 문장이 무엇으로 붙잡았는지(대조·가격·인원·남의 반응 등)를 그대로 따라 첫 문장을 쓴다."
+          : "- 첫 문장은 위 [대본 유형]대로 쓰고, 핵심 소구점은 레퍼런스가 맨 앞에 둔 것을 쓴다.",
         "- 레퍼런스가 말한 소구점을 같은 순서로 쓴다. 숙소 정보 칸과 겹치는 소구점이 가장 중요하다.",
         "- 문장은 새로 쓴다. 레퍼런스와 15음절 이상 같은 문장 금지(시설 묘사 구절은 겹쳐도 된다).",
         "- 가격·숫자는 숙소 정보 칸(판매가·정가)에 있을 때만 쓴다. 판매가 칸이 비어 있으면 레퍼런스의 가격은 「가성비」처럼 숫자 없이 바꾼다.",
@@ -57,18 +62,9 @@ export function buildMayUserPrompt(project: Pick<Project, "hookAngle" | "product
         "",
       ]
     : [];
-  const styleBlock = ref
-    ? [] // 레퍼런스가 있으면 훅 스타일 공식 대신 레퍼런스 구조를 따른다
-    : [
-        `[선택한 훅 스타일] ${s.name}`,
-        `공식: ${s.formula}`,
-        "유형별 지시문:",
-        `훅: ${s.hook}`,
-        `몸통: ${s.body}`,
-        `끝: ${s.end}`,
-        `예시 대본(구조만 참고): ${s.example}`,
-        "",
-      ];
+  // 훅 스타일 15개 공식은 쓰지 않는다(메이 2026-12-10 「그 구조만」): 레퍼런스가 있으면 레퍼런스, 없으면 핵심 소구점으로 연다.
+  const frame = SCRIPT_FRAME_INFO[project.style?.scriptFrame ?? "auto"];
+  const styleBlock: string[] = [`[대본 유형] ${frame.label}`, `쓰는 법: ${frame.rule}`, `예시(구조만 참고, 단어는 새로): ${frame.example}`, ""];
   return [
     ...refBlock,
     ...styleBlock,

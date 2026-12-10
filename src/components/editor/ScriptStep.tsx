@@ -7,6 +7,7 @@ import { Badge, Button, Card, Field, inputClass, SectionTitle, cx } from "@/comp
 import { api, errorMessage, projectFileUrl } from "@/lib/client/api";
 import { HOOK_ANGLE_LABELS } from "@/lib/script/hooks";
 import { HookStyleDialog } from "./HookStyleDialog";
+import { SCRIPT_FRAME_INFO, SCRIPT_FRAMES } from "@/lib/script/script-frames";
 import { SCENE_DURATIONS } from "@/lib/script/generator";
 import { romanceSuggestions } from "@/lib/script/romance";
 import { speechSeconds } from "@/lib/script/subtitles";
@@ -138,41 +139,36 @@ export function ScriptStep({ project, editor, settings, part = "text" }: StepPro
       {photoMode ? null : (
       <>
       <Card>
+        {/* 대본 유형: 메이 대본 노트의 틀(E·A·B·C·D·G·K·S) — 메이스튜디오 훅 스타일 15개 대신 (2026-12-10) */}
         <SectionTitle
-          title="훅 스타일"
-          description="첫 문장이 조회수를 결정해요. 반응이 없으면 영상은 그대로 두고 훅만 바꿔 다시 올려보세요."
+          title="대본 유형"
+          description={
+            project.product.refScript
+              ? "고른 유형으로 첫 문장을 열고, 소구점과 순서는 이 숙소 조회 1등 릴스를 따라요. 반응이 없으면 유형만 바꿔 다시 만들어 보세요."
+              : "고른 유형으로 첫 문장을 열고, 확인된 정보로만 써요. (숙소 고르기에서 반응 랭킹 숙소를 고르면 레퍼런스 구조도 따라요)"
+          }
         />
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {visibleAngles.map((angle) => (
-            <button
-              key={angle}
-              type="button"
-              onClick={() => editor.change("hookAngle", angle)}
-              className={cx(
-                "rounded-xl border p-3 text-left transition",
-                project.hookAngle === angle ? "border-accent bg-accent/10" : "border-line bg-surface-2 hover:border-faint",
-              )}
-            >
-              <p className="text-sm font-bold">{HOOK_ANGLE_LABELS[angle].label}</p>
-              <p className="mt-1 text-xs text-muted">{HOOK_ANGLE_LABELS[angle].description}</p>
-              <p className="mt-1.5 text-xs text-faint">&ldquo;{HOOK_ANGLE_LABELS[angle].example}&rdquo;</p>
-            </button>
-          ))}
-          <button
-            type="button"
-            onClick={() => setStylesOpen(true)}
-            className="flex flex-col items-start justify-center rounded-xl border border-dashed border-accent/50 bg-accent/[0.04] p-3 text-left transition hover:bg-accent/10"
-          >
-            <p className="text-sm font-bold text-accent">더보기 · 전체 {HOOK_ANGLES.length}가지</p>
-            <p className="mt-1 text-xs text-muted">스타일별 예시 대본과 구조 분석을 볼 수 있어요</p>
-          </button>
+          {SCRIPT_FRAMES.map((f) => {
+            const info = SCRIPT_FRAME_INFO[f];
+            const active = (project.style.scriptFrame ?? "auto") === f;
+            return (
+              <button
+                key={f}
+                type="button"
+                onClick={() => editor.change("style", (st) => ({ ...st, scriptFrame: f }))}
+                className={cx(
+                  "rounded-xl border p-3 text-left transition",
+                  active ? "border-accent bg-accent/10" : "border-line bg-surface-2 hover:border-faint",
+                )}
+              >
+                <p className="text-sm font-bold">{info.label}</p>
+                <p className="mt-1 text-xs text-muted">{info.description}</p>
+                <p className="mt-1.5 text-xs text-faint">&ldquo;{info.example}&rdquo;</p>
+              </button>
+            );
+          })}
         </div>
-        <HookStyleDialog
-          open={stylesOpen}
-          current={project.hookAngle}
-          onClose={() => setStylesOpen(false)}
-          onPick={(angle) => editor.change("hookAngle", angle)}
-        />
 
         <div className="mt-5 grid gap-4 sm:grid-cols-[200px_1fr] sm:items-end">
           {isReview ? (

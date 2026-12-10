@@ -328,11 +328,17 @@ export function applyRoomChoice(result: ImportResult, pick?: number): ImportResu
   if (!options.length) return result;
   const priciest = options.reduce((best, r, i) => (r.price > options[best].price ? i : best), 0);
   const room = options[pick !== undefined && options[pick] ? pick : priciest];
+  // 판매가 follows the room the reel shows, so the script never mixes one room's people with another's price.
+  const max = Number(/최대\s*(\d+)\s*인/.exec(room.detail)?.[1] ?? 0);
+  const priceText = room.price
+    ? [`1박 ${formatWon(room.price)}~`, max >= 2 ? `${max}인이면 1인 ${formatWon(Math.round(room.price / max))}` : ""].filter(Boolean).join(" · ").slice(0, 40)
+    : result.product.priceText;
   return {
     ...result,
     roomImages: room.images,
     product: {
       ...result.product,
+      priceText,
       notes: [room.detail ? `대표 객실: ${room.detail}` : "", result.product.notes].filter(Boolean).join("\n").slice(0, 2000),
     },
   };
@@ -465,7 +471,7 @@ type YeogiInfo = {
   meta: { name: string; grade?: string; address?: string; review?: { rate?: number; count?: number }; newImages?: YeogiImage[]; images?: YeogiImage[] };
   breadcrumbAddress?: { siDo?: string; siGunGu?: string };
   lowestPrice?: { lowestPrice?: number };
-  integratedFacilityInfo?: { popularItems?: Array<{ name?: string }> };
+  integratedFacilityInfo?: { popularItems?: Array<{ name?: string; priceType?: string }> };
   traffic?: { contents?: string[] };
   details?: Array<{ title?: string; contents?: string[] }>;
   manager?: { comment?: string };
@@ -514,8 +520,9 @@ export function parseYeogi(info: YeogiInfo, pageUrl: string): ImportResult {
     .sort((a, b) => a.price - b.price)[0];
   const low = info.lowestPrice?.lowestPrice ?? cheapest?.price;
   const perHead = cheapest && cheapest.max >= 2 ? `${cheapest.max}인이면 1인 ${formatWon(Math.round(cheapest.price / cheapest.max))}` : "";
+  // "조식(유료)": the script must not sell paid things as included
   const features = (info.integratedFacilityInfo?.popularItems ?? [])
-    .map((f) => str(f.name))
+    .map((f) => `${str(f.name)}${(f as { priceType?: string }).priceType === "PAID" ? "(유료)" : ""}`)
     .filter((f) => f && !DULL_FEATURES.test(f))
     .slice(0, 6);
   const details = (info.details ?? [])
