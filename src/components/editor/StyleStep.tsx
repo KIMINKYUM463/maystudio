@@ -473,6 +473,12 @@ export function StyleStep({
               label="가격 배지 표시"
             />
             <Toggle
+              checked={style.showPlace}
+              onChange={(showPlace) => setStyle({ showPlace })}
+              label="지역 표시 (📍)"
+              hint="켜면 첫 장면·카드에 지역이 나와요."
+            />
+            <Toggle
               checked={style.showName}
               onChange={(showName) => setStyle({ showName })}
               label="숙소 이름 공개"

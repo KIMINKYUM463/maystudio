@@ -238,7 +238,7 @@ export const styleSchema = z.object({
     .default("#00F0FF"),
   bgmTrack: z.enum(BGM_TRACKS).default("calm"),
   /** Whoosh on scene changes, an impact on the hook, a ding on the closing line. */
-  sfx: z.boolean().default(true),
+  sfx: z.boolean().default(false),
   sfxVolume: z.number().min(0).max(1).default(0.5),
   /** Flash, location tag, number highlight, progress bar, save sticker. */
   motion: z.boolean().default(true),
@@ -252,7 +252,7 @@ export const styleSchema = z.object({
   /** Season for AI season images (photo → seasonal 9:16 image → AI clip). */
   season: z.enum(SEASONS).default("auto"),
   /** Shows the real-review card (needs a review line). */
-  reviewCard: z.boolean().default(true),
+  reviewCard: z.boolean().default(false),
   captionPosition: z.enum(CAPTION_POSITIONS).default("bottom"),
   subtitleStyle: z.enum(SUBTITLE_STYLES).default("serif"),
   accentColor: z
@@ -264,6 +264,8 @@ export const styleSchema = z.object({
   showPriceBadge: z.boolean().default(true),
   /** Kit rule: keep the stay name out of the video and caption so viewers ask "여기 어디예요?". */
   showName: z.boolean().default(false),
+  /** 📍 지역 표시 (cover pill, location tag, cards). Off by default: 메이 2026-12-10 "장소 나오는거 없애줘". */
+  showPlace: z.boolean().default(false),
   bgmFile: z.string().optional(),
   /** Channel logo drawn top-left on the reel, cover and carousel; server-managed like bgmFile. */
   logoFile: z.string().optional(),

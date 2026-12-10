@@ -92,7 +92,8 @@ export function buildVideoProps(project: Project, resolveFile: (file: string) =>
   return {
     scenes,
     style: project.style,
-    product: { name, region, priceText, originalPriceText, rating, features, platform, reviewQuote },
+    // The place shows nowhere in the video unless the user turns it on (every template reads product.region).
+    product: { name, region: project.style.showPlace ? region : "", priceText, originalPriceText, rating, features, platform, reviewQuote },
     bgmSrc: project.style.bgmFile ? resolveFile(project.style.bgmFile) : null,
     logoSrc: project.style.logoFile ? resolveFile(project.style.logoFile) : null,
     photos: project.assets.map((a) => resolveFile(a.file)),
