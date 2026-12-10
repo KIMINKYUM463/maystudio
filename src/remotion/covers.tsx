@@ -48,7 +48,7 @@ const Bold: React.FC<CoverProps> = ({ imageSrc, text, props }) => {
             style={{
               fontFamily: FONT.display,
               fontSize: size,
-              lineHeight: 1.15,
+              lineHeight: 1.02, // 메이 12/10 「굵은 한방 줄간격 줄이기」: 1.15 → 1.02
               color: i === all.length - 1 && all.length > 1 ? props.style.accentColor : "#fff",
               WebkitTextStroke: "16px #111",
               paintOrder: "stroke fill",
