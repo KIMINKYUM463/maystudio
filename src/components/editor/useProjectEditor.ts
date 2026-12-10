@@ -16,7 +16,7 @@ function toPatch(project: Project, keys: Iterable<EditableKey>): ProjectPatch {
   const patch: ProjectPatch = {};
   for (const key of keys) {
     if (key === "assets")
-      patch.assets = project.assets.map(({ id, label, videoPrompt, final, people, review, reviewFixes, reviewNote }) => ({
+      patch.assets = project.assets.map(({ id, label, videoPrompt, final, people, review, reviewFixes, reviewNote, revision }) => ({
         id,
         label,
         ...(videoPrompt !== undefined ? { videoPrompt } : {}),
@@ -25,6 +25,7 @@ function toPatch(project: Project, keys: Iterable<EditableKey>): ProjectPatch {
         ...(review !== undefined ? { review } : {}),
         ...(reviewFixes !== undefined ? { reviewFixes } : {}),
         ...(reviewNote !== undefined ? { reviewNote } : {}),
+        ...(revision !== undefined ? { revision } : {}),
       }));
     else if (key === "style") {
       const style = { ...project.style };

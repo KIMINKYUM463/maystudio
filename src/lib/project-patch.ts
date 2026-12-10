@@ -7,7 +7,12 @@ function mergeAssets(current: Project["assets"], patch: NonNullable<ProjectPatch
     const asset = byId.get(p.id);
     if (!asset) return [];
     byId.delete(p.id);
-    return [{ ...asset, label: p.label ?? asset.label, videoPrompt: p.videoPrompt ?? asset.videoPrompt, final: p.final ?? asset.final, people: p.people ?? asset.people, review: p.review ?? asset.review, reviewFixes: p.reviewFixes ?? asset.reviewFixes, reviewNote: p.reviewNote ?? asset.reviewNote }];
+    return [{ ...asset, label: p.label ?? asset.label, videoPrompt: p.videoPrompt ?? asset.videoPrompt, final: p.final ?? asset.final, people: p.people ?? asset.people,
+      // 검수 표시는 화면이 본 회차가 서버와 같을 때만 받는다: 다시 만들어져 「좋음」으로 돌아간 뒤 예전 화면의 자동 저장이
+      // 「영상만 다시」를 되살리지 않게 (메이 12/11)
+      ...((p.revision ?? 0) === (asset.revision ?? 0)
+        ? { review: p.review ?? asset.review, reviewFixes: p.reviewFixes ?? asset.reviewFixes, reviewNote: p.reviewNote ?? asset.reviewNote }
+        : {}) }];
   });
   return [...ordered, ...byId.values()];
 }
