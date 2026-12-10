@@ -28,9 +28,9 @@ const CoverPreview = dynamic(() => import("./CoverPreview"), {
 const COVER_OPTIONS: { id: CoverTemplate; label: string; hint: string }[] = [
   { id: "auto", label: "자동", hint: "영상 스타일에 맞춰요" },
   { id: "bold", label: "굵은 한 방", hint: "두꺼운 테두리 글씨" },
+  { id: "may", label: "메이 썸네일", hint: "색 한 줄 + 흰 한 줄" },
   { id: "magazine", label: "매거진", hint: "명조 제목" },
   // 정보 카드·가격 강조·감성 프레임·위아래 분할은 뺌 (메이 12/10 「이 종류는 그냥 빼줘」). Old projects using them fall back to 자동.
-  { id: "may", label: "메이 썸네일", hint: "색 한 줄 + 흰 한 줄" },
 ];
 
 /** 메이 썸네일 first-line colours from her CSS; any other colour can be typed in. */
