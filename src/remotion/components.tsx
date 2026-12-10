@@ -386,13 +386,14 @@ export const Overlay: React.FC<{ style: Style; theme: Theme; logoSrc: string | n
       {style.watermark ? (
         <div
           style={{
+            // 메이 12/10 「더 아래로 · 조금 더 크게」: 58% → 76% (about where her own reels put it, y≈1460), 40 → 56px.
             position: "absolute",
-            top: "58%",
+            top: "76%",
             width: "100%",
             textAlign: "center",
             fontFamily: FONT.sans,
             fontWeight: 600,
-            fontSize: 40,
+            fontSize: 56,
             color: "rgba(255,255,255,0.3)",
           }}
         >
