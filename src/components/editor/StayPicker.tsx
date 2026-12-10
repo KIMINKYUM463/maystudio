@@ -25,14 +25,6 @@ function sleep(ms: number) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-/** What the radar "reads" for each stay — every number comes from the catalog, nothing invented. */
-function radarLines(stays: CatalogEntry[]): string[] {
-  return stays.flatMap((s) => [
-    `${s.name} · 다른 채널 최고 ${s.topViews}만 회 반응 확인`,
-    `${s.region} ${s.stayType} · 공식 사진 ${s.photoCount}장 AI 분류 완료${s.rating ? ` · 평점 ${s.rating}` : ""}`,
-  ]);
-}
-
 /**
  * 숙소 고르기 step: trending stays as a premium lookbook with a live "AI trend radar" on top.
  * Picking one plays the AI fill sequence while the catalog copy runs server-side, then moves on.
@@ -101,8 +93,6 @@ export function StayPicker({ projectId, editor, onDone }: { projectId: string; e
     { id: "hot", label: "🔥 오늘 터진 릴스" },
   ];
 
-  const lines = stays ? radarLines(stays) : [];
-  const line = lines.length ? lines[tick % lines.length] : "";
   const scanning = stays?.length ? stays[Math.floor(tick / 2) % stays.length].ideaId : null;
 
   return (
@@ -119,19 +109,6 @@ export function StayPicker({ projectId, editor, onDone }: { projectId: string; e
           <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">
             다른 채널에서 반응이 검증된 숙소만 모았어요. 고르면 AI가 사진·숙소 정보를 알아서 채워요.
           </p>
-        </div>
-        {/* Live radar: a ticker of what the AI is reading right now. */}
-        <div className="flex min-w-[280px] max-w-md flex-1 items-center gap-3 rounded-2xl border border-accent/20 bg-accent/[0.05] px-4 py-3">
-          <span className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-accent/10">
-            <span className="radar-sweep absolute inset-0 rounded-full" />
-            <span className="relative size-2 rounded-full bg-accent" />
-          </span>
-          <div className="min-w-0">
-            <p className="text-[11px] font-bold tracking-wide text-accent">AI 트렌드 레이더 · 실시간 수집 중</p>
-            <p key={tick} className="ai-ticker truncate text-[13px] font-semibold text-fg">
-              {line || "인스타·유튜브·틱톡 반응을 모으는 중…"}
-            </p>
-          </div>
         </div>
       </div>
 
