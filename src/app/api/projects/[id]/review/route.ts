@@ -2,11 +2,11 @@ import { callProvider, hasLlm } from "@/lib/server/llm";
 import { route } from "@/lib/server/http";
 import { getProject, getSettings, updateProject } from "@/lib/server/store";
 import { fixText } from "@/lib/script/review-fixes";
+import { REVIEW_NOTE_TO_ENGLISH } from "@/lib/server/review-translate";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-const TRANSLATE = `You turn a Korean reviewer's note about an AI travel image or video into one short English instruction for the
-image/video model. Say only what to change, concretely (objects, places, motion). No preamble, one or two sentences.`;
+
 
 /**
  * 「표시한 것만 다시 만들기」 (메이 12/10 검수): for every photo marked 이미지 다시 / 영상만 다시, the English fix to add
@@ -21,7 +21,7 @@ export const POST = route(async (_request: Request, { params }: Ctx) => {
     const target = a.review;
     let note = "";
     if (a.reviewNote?.trim() && hasLlm(settings)) {
-      note = (await callProvider(settings, TRANSLATE, a.reviewNote.trim(), false).catch(() => "")).replace(/\s+/g, " ").trim().slice(0, 400);
+      note = (await callProvider(settings, REVIEW_NOTE_TO_ENGLISH, a.reviewNote.trim(), false).catch(() => "")).replace(/\s+/g, " ").trim().slice(0, 400);
     }
     jobs.push({ assetId: a.id, target, fix: [fixText(a.reviewFixes, target), note].filter(Boolean).join(" ") });
   }

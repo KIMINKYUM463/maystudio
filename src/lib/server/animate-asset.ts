@@ -3,6 +3,9 @@ import { buildVideoPrompt, detectPromptType, finalVideoPrompt, labelHasPeople, t
 import type { Project } from "../types";
 import { deleteProjectFile, saveVideoClip } from "./assets";
 import { smoothClip } from "./video-smooth";
+import { fixText } from "../script/review-fixes";
+import { callProvider } from "./llm";
+import { REVIEW_NOTE_TO_ENGLISH } from "./review-translate";
 import { BadRequestError } from "./http";
 import {
   createI2vPrediction,
@@ -74,7 +77,16 @@ export async function startAssetAnimate(
   const people = options.withPeople ?? (asset.people === "family" || labelHasPeople(asset.label));
   // The AI's per-photo line wins unless the user picked a template type by hand.
   const base = asset.videoPrompt && !options.promptType ? finalVideoPrompt(asset.videoPrompt, people) : buildVideoPrompt(type, people);
-  const prompt = options.fix?.trim() ? `${base} Fix from review: ${options.fix.trim()}` : base;
+  // 카드의 「AI 영상 다시 만들기」도 검수 고칠 점(버튼·메모)을 넣는다 (메이 12/11: 바로 다시 만들기 눌렀는데 적용되냐)
+  let fix = options.fix?.trim() ?? "";
+  if (!fix && (asset.review === "video" || asset.review === "image")) {
+    const chips = fixText(asset.reviewFixes, "video");
+    const note = asset.reviewNote?.trim()
+      ? (await callProvider(settings, REVIEW_NOTE_TO_ENGLISH, asset.reviewNote.trim(), false).catch(() => "")).replace(/\s+/g, " ").trim().slice(0, 400)
+      : "";
+    fix = [chips, note].filter(Boolean).join(" ");
+  }
+  const prompt = fix ? `${base} Fix from review: ${fix}` : base;
   const bytes = await fs.readFile(projectFilePath(id, asset.file));
   const prediction = await createI2vPrediction(settings, imageDataUri(bytes, asset.file), prompt);
   return { project: await setJob(id, assetId, prediction.id), status: "starting" };

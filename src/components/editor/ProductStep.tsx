@@ -1,7 +1,7 @@
 "use client";
 
 import { MediaZoom, type ZoomItem } from "./MediaZoom";
-import { REVIEW_FIXES } from "@/lib/script/review-fixes";
+import { fixText, REVIEW_FIXES } from "@/lib/script/review-fixes";
 import { openSettings } from "@/components/settings/SettingsDialog";
 import { fetchPageWithHelper, onFlowResults, photoDataUrl, sendFlowBatch, type FlowJob } from "@/lib/client/flow-helper";
 import { useEffect, useRef, useState, type DragEvent } from "react";
@@ -189,7 +189,11 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
             : asset.videoPrompt
               ? finalVideoPrompt(asset.videoPrompt, people)
               : buildVideoPrompt(detectPromptType(asset.label, asset.group), people);
-        const fix = fixes[asset.id]?.trim();
+        // 검수 고칠 점이 있으면 어느 버튼으로 보내든 같이 넣는다. Flow 에이전트는 한국어 메모도 알아듣는다.
+        const marked = asset.review === kind || (asset.review === "image" && kind === "image") || (asset.review === "video" && kind === "video");
+        const fix =
+          fixes[asset.id]?.trim() ||
+          (marked ? [fixText(asset.reviewFixes, kind), asset.reviewNote?.trim() ? `Reviewer note (Korean): ${asset.reviewNote.trim()}` : ""].filter(Boolean).join(" ") : "");
         jobs.push({
           jobId: `${kind}:${asset.id}:${Date.now().toString(36)}`,
           label: asset.label || "사진",
