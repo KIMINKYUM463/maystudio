@@ -3,7 +3,7 @@
 import { MediaZoom, type ZoomItem } from "./MediaZoom";
 import { fixText, REVIEW_FIXES } from "@/lib/script/review-fixes";
 import { openSettings } from "@/components/settings/SettingsDialog";
-import { fetchPageWithHelper, onFlowResults, photoDataUrl, sendFlowBatch, type FlowJob } from "@/lib/client/flow-helper";
+import { fetchPageWithHelper, onFlowResults, photoDataUrl, sendFlowBatch, verticalPhotoDataUrl, type FlowJob } from "@/lib/client/flow-helper";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { buildVideoPrompt, detectPromptType, finalVideoPrompt, labelHasPeople } from "@/lib/script/video-prompts";
 import { toast } from "@/components/toast";
@@ -207,7 +207,10 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
           label: asset.label || "사진",
           // Image jobs start from the untouched photo, not an earlier AI image of it: each AI pass softens the picture
           // (메이 12/10 「가족 사진은 화질이 왜이래?」). Video jobs animate the current picture.
-          imageDataUrl: await photoDataUrl(projectFileUrl(project.id, kind === "image" ? (asset.preSeasonFile ?? asset.file) : asset.file)),
+          imageDataUrl:
+            kind === "image"
+              ? await photoDataUrl(projectFileUrl(project.id, asset.preSeasonFile ?? asset.file))
+              : await verticalPhotoDataUrl(projectFileUrl(project.id, asset.file)),
           prompt: fix ? `${prompt} Fix from review: ${fix}` : prompt,
           kind,
           ...(kind === "image" ? { imageModel: "Nano Banana Pro" } : {}),

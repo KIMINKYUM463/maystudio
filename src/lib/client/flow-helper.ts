@@ -114,3 +114,25 @@ export async function photoDataUrl(url: string): Promise<string> {
     reader.readAsDataURL(blob);
   });
 }
+
+/**
+ * A video job's start picture cut to 9:16 (메이 2026-12-11: a wide 쿠팡 photo went to Flow as is, so the vertical clip had to
+ * invent the top and bottom or squeeze the room). Already-vertical pictures (Flow/계절 images) pass through untouched.
+ */
+export async function verticalPhotoDataUrl(url: string): Promise<string> {
+  const original = await photoDataUrl(url);
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error("사진을 읽지 못했어요."));
+    el.src = original;
+  });
+  const { naturalWidth: w, naturalHeight: h } = img;
+  if (!w || !h || w / h <= 9 / 16 + 0.02) return original;
+  const cw = Math.round((h * 9) / 16);
+  const canvas = document.createElement("canvas");
+  canvas.width = cw;
+  canvas.height = h;
+  canvas.getContext("2d")!.drawImage(img, Math.round((w - cw) / 2), 0, cw, h, 0, 0, cw, h);
+  return canvas.toDataURL("image/jpeg", 0.92);
+}
