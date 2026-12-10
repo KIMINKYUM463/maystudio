@@ -3,7 +3,7 @@
 import { CopyButton } from "@/components/CopyButton";
 import { Button, buttonClass, Card, ProgressBar, SectionTitle, cx } from "@/components/ui";
 import { downloadUrl, projectFileUrl, shortLinkUrl } from "@/lib/client/api";
-import { hasDisclosureFirst } from "@/lib/script/copy";
+import { hasDisclosure } from "@/lib/script/copy";
 import { buildVideoProps, formatDuration, videoDurationInFrames } from "@/lib/video/props";
 import type { Project } from "@/lib/types";
 import type { StepProps } from "./useProjectEditor";
@@ -61,7 +61,7 @@ function checklist(project: Project) {
       : []),
     { ok: Boolean(product.affiliateUrl), label: "제휴 링크를 넣었어요" },
     { ok: style.showAdLabel, label: "영상 속 광고 표시가 켜져 있어요" },
-    { ok: hasDisclosureFirst(copy.caption), label: "캡션 첫 줄에 대가성 문구가 있어요" },
+    { ok: hasDisclosure(copy.caption), label: "캡션에 대가성(광고) 문구가 있어요" },
     {
       ok: voice.provider === "none" || scenes.every((s) => s.audioFile),
       label: voice.provider === "none" ? "나레이션 없이 자막으로 진행" : "모든 장면 나레이션 생성 완료",

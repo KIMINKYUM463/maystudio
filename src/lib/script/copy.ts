@@ -16,10 +16,9 @@ export function disclosureFor(platform: Platform): string {
   return platform === "coupang" ? COUPANG_DISCLOSURE : GENERAL_DISCLOSURE;
 }
 
-/** The caption must open with a disclosure (kit: "캡션 첫 줄처럼 잘 보이는 곳"). */
-export function hasDisclosureFirst(caption: string): boolean {
-  const first = caption.trimStart().split("\n")[0] ?? "";
-  return first.startsWith("[광고]") || first.includes("수수료를 제공받습니다") || first.startsWith("#광고");
+/** The caption must carry a disclosure line somewhere (메이 12/10: no "[광고]" in front of the hook, it sits lower). */
+export function hasDisclosure(caption: string): boolean {
+  return caption.split("\n").some((l) => /\[광고\]|#광고|수수료를 (제공)?받/.test(l));
 }
 
 const TEMPLATE_TAGS: Record<TemplateId, string[]> = {
@@ -172,7 +171,7 @@ export function buildReviewCaption({ product, style, copy, assets = [], scenes =
   const verdict = product.visited ? "만족도 정말 높았던 숙소였습니다.✨" : "이번 시즌 저장해둘 곳으로 추천해요.✨";
   const handle = style.watermark.trim();
   const lines = [
-    `[광고] ${opener}${/[?!.]$/.test(opener) ? "" : "."}😳`,
+    `${opener}${/[?!.]$/.test(opener) ? "" : "."}😳`,
     "",
     ...story,
     "",
@@ -209,9 +208,11 @@ export function buildCaption({ product, style, assets, scenes }: CopySource, hoo
     product.rating && `⭐ ${product.rating}`,
   ].filter(Boolean) as string[];
   const features = product.features.map((f) => f.trim()).filter(Boolean).slice(0, 3);
-  const lines = [disclosureFor(product.platform), hookLine.replace(/\n/g, " ").trim(), "", ...info];
+  const lines = [hookLine.replace(/\n/g, " ").trim(), "", ...info];
   if (features.length) lines.push("", ...features.map((f) => `✔ ${f}`));
   lines.push(
+    "",
+    disclosureFor(product.platform),
     "",
     hashtags.map((t) => `#${t}`).join(" "),
     "",

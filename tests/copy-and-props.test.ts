@@ -4,7 +4,7 @@ import {
   buildHashtags,
   COUPANG_DISCLOSURE,
   fillDmLink,
-  hasDisclosureFirst,
+  hasDisclosure,
   LINK_PLACEHOLDER,
   MAX_HASHTAGS,
 } from "@/lib/script/copy";
@@ -17,19 +17,20 @@ describe("copy", () => {
   const { product } = project;
   const coupang = { ...project, product: { ...product, platform: "coupang" as const } };
 
-  it("opens with a disclosure, hides the stay name and ends with the keyword", () => {
+  it("has a disclosure (not in front of the hook), hides the stay name and ends with the keyword", () => {
     const copy = buildCopy(project, "강릉에서 1박 8만원대?\n이 퀄리티 실화", "쉼");
     const lines = copy.caption.split("\n");
-    expect(hasDisclosureFirst(copy.caption)).toBe(true);
-    expect(lines[1]).toBe("강릉에서 1박 8만원대? 이 퀄리티 실화");
+    expect(hasDisclosure(copy.caption)).toBe(true);
+    expect(lines[0]).toBe("강릉에서 1박 8만원대? 이 퀄리티 실화");
     expect(lines.at(-1)).toContain("'쉼'");
     expect(copy.caption).not.toContain(product.name);
     expect(copy.pinnedComment).toContain("'쉼'");
   });
 
-  it("uses Coupang's exact Partners sentence as the first caption line", () => {
+  it("uses Coupang's exact Partners sentence in the caption (below the hook)", () => {
     const { caption, dmTemplate } = buildCopy(coupang, "훅", "쉼");
-    expect(caption.split("\n")[0]).toBe(COUPANG_DISCLOSURE);
+    expect(caption.split("\n")[0]).toBe("훅");
+    expect(caption.split("\n")).toContain(COUPANG_DISCLOSURE);
     expect(dmTemplate).toContain(COUPANG_DISCLOSURE);
   });
 
@@ -39,8 +40,9 @@ describe("copy", () => {
   });
 
   it("detects a caption whose first line lost its disclosure", () => {
-    expect(hasDisclosureFirst("훅\n[광고] ...")).toBe(false);
-    expect(hasDisclosureFirst(`  ${COUPANG_DISCLOSURE}\n훅`)).toBe(true);
+    expect(hasDisclosure("훅\n[광고] ...")).toBe(true);
+    expect(hasDisclosure("훅만 있어요")).toBe(false);
+    expect(hasDisclosure(`  ${COUPANG_DISCLOSURE}\n훅`)).toBe(true);
   });
 
   it("limits hashtags to unique, space-free tags", () => {
