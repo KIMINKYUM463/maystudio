@@ -8,6 +8,7 @@ import { pickRoomByReference } from "@/lib/server/room-pick";
 import { applyRoomChoice } from "@/lib/import-parser";
 import { MAX_ASSETS } from "@/lib/types";
 import { z } from "zod";
+import { getMapStays } from "@/lib/server/stay-map-live";
 
 type Ctx = { params: Promise<{ id: string }> };
 const bodySchema = z.object({
@@ -64,6 +65,13 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
       return value && (!current || (Array.isArray(current) && current.length === 0) || key === "sourceUrl" || key === "platform");
     }),
   );
+  // Pasting only the Coupang link left the reference script empty, so the hook ignored what made the stay go viral
+  // (메이 2026-12-11 인스케이프 양양). When the stay is in 메이의 숙소여행지도, its best reel's script comes in too.
+  if (!project.product.refScript.trim()) {
+    const name = String(result.product.name ?? project.product.name ?? "");
+    const stay = name ? (await getMapStays()).find((s) => sameStayName(s.name, name)) : undefined;
+    if (stay?.topReel.tx) filled.refScript = stay.topReel.tx.slice(0, 1500);
+  }
   let updated = await updateProject(id, (p) => ({
     ...p,
     title: p.title === "새 여행 숏폼" && result.product.name ? result.product.name : p.title,
