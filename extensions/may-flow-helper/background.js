@@ -410,6 +410,37 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       case "generate":
         return panelAction(msg.type)
       case "trusted-hover":
+      case "hook-download":
+        // 페이지 쪽(MAIN)에서 Flow가 만드는 다운로드 파일을 가로채 content script로 넘긴다. 실제 다운로드는 막는다.
+        await chrome.scripting.executeScript({
+          target: { tabId: sender.tab.id },
+          world: "MAIN",
+          func: () => {
+            // 한 번만 가로챈다: 사용자가 나중에 직접 내려받는 건 그대로 둔다
+            window.__mayDlArmed = Date.now()
+            if (window.__mayDlHook) return
+            window.__mayDlHook = true
+            let last = null
+            const oc = URL.createObjectURL
+            URL.createObjectURL = function (b) {
+              if (b instanceof Blob && /^image\//.test(b.type)) last = b
+              return oc.apply(this, arguments)
+            }
+            const ac = HTMLAnchorElement.prototype.click
+            HTMLAnchorElement.prototype.click = function () {
+              const armed = window.__mayDlArmed && Date.now() - window.__mayDlArmed < 60000
+              if (armed && this.download && last && this.href.startsWith("blob:")) {
+                window.__mayDlArmed = 0
+                const blob = last
+                last = null
+                blob.arrayBuffer().then((buffer) => window.postMessage({ source: "may-dl", buffer, mime: blob.type }, location.origin, [buffer]))
+                return
+              }
+              return ac.apply(this, arguments)
+            }
+          },
+        })
+        return { ok: true }
       case "trusted-click":
       case "trusted-text":
       case "trusted-key":

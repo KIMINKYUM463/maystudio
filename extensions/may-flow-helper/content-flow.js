@@ -327,8 +327,66 @@
     }) || null
   }
 
+  /**
+   * 원본 크기 이미지 (메이 12/10): Flow 화면의 결과는 286px 미리보기뿐이라, 결과를 열고 「미디어 다운로드 → 1K 원본 크기」를
+   * 눌러 Flow가 만드는 파일을 내려받기 직전에 잡는다(페이지 쪽 갈고리, Downloads 폴더엔 안 남음). 못 잡으면 null.
+   */
+  async function originalImageBytes(img) {
+    await send({ type: "hook-download" })
+    const got = new Promise((resolve) => {
+      const onMsg = (e) => {
+        if (e.source !== window || e.data?.source !== "may-dl" || !(e.data.buffer instanceof ArrayBuffer)) return
+        window.removeEventListener("message", onMsg)
+        resolve({ bytes: new Uint8Array(e.data.buffer), mime: e.data.mime || "image/jpeg" })
+      }
+      window.addEventListener("message", onMsg)
+      setTimeout(() => {
+        window.removeEventListener("message", onMsg)
+        resolve(null)
+      }, 25000)
+    })
+    const opener = img.closest('[aria-label="편집기에서 이미지 열기"], [role="button"], button') || img
+    await trustedClick(opener)
+    openedViewer = true
+    let dl = null
+    for (let i = 0; i < 20 && !dl; i++) {
+      await sleep(500)
+      dl = findButtons(/미디어 다운로드|download/i)[0] || null
+    }
+    if (!dl) return null
+    await trustedClick(dl)
+    let item = null
+    for (let i = 0; i < 12 && !item; i++) {
+      await sleep(400)
+      item = [...document.querySelectorAll('[role="menuitem"], button, li')].find((e) => isVisible(e) && /^1K\s*원본|original/i.test((e.textContent || "").trim())) || null
+    }
+    if (!item) return null
+    await trustedClick(item)
+    return got
+  }
+
+  async function sendBytes(job, bytes, mime) {
+    const CHUNK = 3 * 256 * 1024
+    const total = Math.max(1, Math.ceil(bytes.length / CHUNK))
+    for (let i = 0; i < total; i++) {
+      const part = bytes.subarray(i * CHUNK, (i + 1) * CHUNK)
+      let bin = ""
+      for (let j = 0; j < part.length; j += 0x8000) bin += String.fromCharCode.apply(null, part.subarray(j, j + 0x8000))
+      const r = await send({ type: "video-chunk", jobId: job.jobId, index: i, total, mime, b64: btoa(bin) })
+      if (r && r.ok === false) throw new Error(r.error)
+    }
+  }
+
   async function deliver(video, job) {
     const isImage = job.kind === "image"
+    if (isImage) {
+      const original = await originalImageBytes(video).catch(() => null)
+      if (original && original.bytes.length >= MIN_IMAGE_BYTES) {
+        log("원본 크기(1K)로 받았어요.")
+        return sendBytes(job, original.bytes, original.mime)
+      }
+      log("원본을 못 받아서 화면의 이미지로 보내요.")
+    }
     let src = isImage ? video.currentSrc || video.src || "" : videoSrc(video)
     // 미리보기 크기로 줄인 구글 이미지 주소(=w300-h533 등)는 원본 크기(=s0)로 받는다
     if (isImage && /googleusercontent|ggpht/.test(src) && /=[swh]\d+[^/=]*$/.test(src)) src = src.replace(/=[swh]\d+[^/=]*$/, "=s0")
