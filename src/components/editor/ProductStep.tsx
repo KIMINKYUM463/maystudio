@@ -82,6 +82,19 @@ const TEXT_FIELDS: Array<{ key: TextKey; label: string; placeholder: string; hin
 const MEDIA_ACCEPT = `image/jpeg,image/png,image/webp,${VIDEO_ACCEPT}`;
 
 /** "info" = 숙소 정보 step (link import + facts), "photos" = 장면 사진 step (after the script: photos per line). */
+/** Crop centre for a wide photo's vertical video: saved value, or ask the server (AI reads the label once). */
+async function photoFocusX(projectId: string, asset: { id: string; focusX?: number; width?: number; height?: number }): Promise<number> {
+  if (typeof asset.focusX === "number") return asset.focusX;
+  if (asset.width && asset.height && asset.width / asset.height <= 9 / 16 + 0.02) return 0.5;
+  try {
+    const res = await fetch(`/api/projects/${projectId}/assets/${asset.id}/focus`, { method: "POST" });
+    const data = (await res.json()) as { focusX?: number };
+    return typeof data.focusX === "number" ? data.focusX : 0.5;
+  } catch {
+    return 0.5;
+  }
+}
+
 export function ProductStep({ project, editor, settings, part = "info" }: StepProps & { part?: "info" | "photos" }) {
   const [url, setUrl] = useState(project.product.sourceUrl);
   const [withImages, setWithImages] = useState(true);
@@ -229,7 +242,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
           imageDataUrl:
             kind === "image"
               ? await photoDataUrl(projectFileUrl(project.id, asset.preSeasonFile ?? asset.file))
-              : await verticalPhotoDataUrl(projectFileUrl(project.id, asset.file)),
+              : await verticalPhotoDataUrl(projectFileUrl(project.id, asset.file), await photoFocusX(project.id, asset)),
           prompt: fix ? `${prompt} Fix from review: ${fix}` : prompt,
           kind,
           ...(kind === "image" ? { imageModel: "Nano Banana Pro" } : {}),

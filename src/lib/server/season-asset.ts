@@ -1,5 +1,6 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import { ensureFocusX } from "./photo-focus";
 import sharp from "sharp";
 import { buildSeasonPrompt, defaultPeople, effectivePeople, resolveSeason } from "../script/season-prompts";
 import type { Asset, Project } from "../types";
@@ -41,18 +42,19 @@ async function setJob(id: string, assetId: string, seasonJobId: string | undefin
  * Asked to "extend" a wide photo to 9:16, it invented the missing top and bottom — a new roof and sky over the
  * open-air bath (메이 12/10, 청송 노천탕 겨울). Same as our rule: 원본 9:16으로 자르고 빛·계절만.
  */
-export async function crop916(bytes: Buffer): Promise<Buffer> {
-  const meta = await sharp(bytes).metadata();
+export async function crop916(bytes: Buffer, focusX = 0.5): Promise<Buffer> {
+  const base = await sharp(bytes).rotate().toBuffer();
+  const meta = await sharp(base).metadata();
   const w = meta.width ?? 0;
   const h = meta.height ?? 0;
   if (!w || !h) return bytes;
   const width = Math.min(w, Math.round((h * 9) / 16));
   const height = Math.min(h, Math.round((w * 16) / 9));
-  return sharp(bytes)
-    .rotate()
-    .resize(width, height, { fit: "cover", position: sharp.strategy.attention })
-    .jpeg({ quality: 92 })
-    .toBuffer();
+  // Cut around the photo's subject (focusX, from ensureFocusX), not sharp's "attention" pick, which kept a pillar and
+  // dropped the hot tub (메이 2026-12-11). Tall photos are cut around the middle.
+  const left = Math.max(0, Math.min(w - width, Math.round(focusX * w - width / 2)));
+  const top = Math.max(0, Math.round((h - height) / 2));
+  return sharp(base).extract({ left, top, width, height }).jpeg({ quality: 92 }).toBuffer();
 }
 
 /** Season image model on the Gemini API (same one our Google Cloud runs used for most cuts: nb21). */
@@ -89,7 +91,8 @@ export async function startSeasonImage(id: string, assetId: string): Promise<Sea
   const season = resolveSeason(project.style.season);
   // Always repaint from the photo before any earlier season image, so seasons can be switched cleanly.
   const source = asset.preSeasonFile ?? asset.file;
-  const bytes = await crop916(await fs.readFile(projectFilePath(id, source)));
+  const raw = await fs.readFile(projectFilePath(id, source));
+  const bytes = await crop916(raw, source === asset.file ? await ensureFocusX(id, assetId, raw) : 0.5);
   const people = effectivePeople(asset.people ?? defaultPeople(asset.label), asset.label);
   const familyPhoto =
     people === "family" && settings.familyPhotoFile ? await fs.readFile(resolveDataPath(settings.familyPhotoFile)).catch(() => null) : null;

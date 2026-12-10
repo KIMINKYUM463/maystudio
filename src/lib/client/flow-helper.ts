@@ -117,9 +117,10 @@ export async function photoDataUrl(url: string): Promise<string> {
 
 /**
  * A video job's start picture cut to 9:16 (메이 2026-12-11: a wide 쿠팡 photo went to Flow as is, so the vertical clip had to
- * invent the top and bottom or squeeze the room). Already-vertical pictures (Flow/계절 images) pass through untouched.
+ * invent the top and bottom or squeeze the room). Cut around focusX (the photo's subject, picked by AI) — a plain centre cut
+ * can lose the tub or bed. Already-vertical pictures (Flow/계절 images) pass through untouched.
  */
-export async function verticalPhotoDataUrl(url: string): Promise<string> {
+export async function verticalPhotoDataUrl(url: string, focusX = 0.5): Promise<string> {
   const original = await photoDataUrl(url);
   const img = await new Promise<HTMLImageElement>((resolve, reject) => {
     const el = new Image();
@@ -133,6 +134,6 @@ export async function verticalPhotoDataUrl(url: string): Promise<string> {
   const canvas = document.createElement("canvas");
   canvas.width = cw;
   canvas.height = h;
-  canvas.getContext("2d")!.drawImage(img, Math.round((w - cw) / 2), 0, cw, h, 0, 0, cw, h);
+  canvas.getContext("2d")!.drawImage(img, Math.max(0, Math.min(w - cw, Math.round(focusX * w - cw / 2))), 0, cw, h, 0, 0, cw, h);
   return canvas.toDataURL("image/jpeg", 0.92);
 }

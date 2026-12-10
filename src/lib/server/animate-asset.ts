@@ -1,4 +1,5 @@
 import { crop916 } from "./season-asset";
+import { ensureFocusX } from "./photo-focus";
 import { promises as fs } from "node:fs";
 import { buildVideoPrompt, detectPromptType, finalVideoPrompt, labelHasPeople, type PromptTypeId } from "../script/video-prompts";
 import type { Project } from "../types";
@@ -91,7 +92,7 @@ export async function startAssetAnimate(
   const bytes = await fs.readFile(projectFilePath(id, asset.file));
   // Seedance follows the photo's own shape and ignores aspect_ratio: a 4:3 listing photo came back as a 1664×1248 landscape
   // clip (메이 2026-12-11). Every model gets a 9:16 still, so every clip is vertical.
-  const vertical = await crop916(bytes).catch(() => bytes);
+  const vertical = await crop916(bytes, await ensureFocusX(id, assetId, bytes).catch(() => 0.5)).catch(() => bytes);
   const prediction = await createI2vPrediction(settings, imageDataUri(vertical, vertical === bytes ? asset.file : "still.jpg"), prompt);
   return { project: await setJob(id, assetId, prediction.id), status: "starting" };
 }

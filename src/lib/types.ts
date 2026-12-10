@@ -213,6 +213,8 @@ export const assetSchema = z.object({
   animateJobId: z.string().optional(),
   /** AI photo group (water/signature/room/other); "other" (cars, signs, lobbies) stays out of the reel when possible. */
   group: z.enum(["water", "signature", "room", "other"]).optional(),
+  /** Where a wide photo is cut for a 9:16 video: horizontal centre 0–1 (AI picks it from the label; 메이 can move it). */
+  focusX: z.number().min(0).max(1).optional(),
   /** Faces were looked for (and mosaicked if found); server-managed. */
   faceChecked: z.boolean().optional(),
   /** Untouched copy kept when faces were mosaicked, so the mosaic can be undone; server-managed. */
