@@ -271,6 +271,8 @@ export const styleSchema = z.object({
     .regex(/^#[0-9a-fA-F]{6}$/)
     .default("#FF6B4A"),
   watermark: z.string().max(30).default(""),
+  /** Watermark text size in px on the 1080×1920 frame (메이 12/10: 조절 바). */
+  watermarkSize: z.number().int().min(30).max(110).default(56),
   showAdLabel: z.boolean().default(true),
   showPriceBadge: z.boolean().default(false),
   /** Kit rule: keep the stay name out of the video and caption so viewers ask "여기 어디예요?". */

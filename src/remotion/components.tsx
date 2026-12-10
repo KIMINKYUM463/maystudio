@@ -393,7 +393,7 @@ export const Overlay: React.FC<{ style: Style; theme: Theme; logoSrc: string | n
             textAlign: "center",
             fontFamily: FONT.sans,
             fontWeight: 600,
-            fontSize: 56,
+            fontSize: style.watermarkSize ?? 56,
             color: "rgba(255,255,255,0.3)",
           }}
         >
@@ -423,7 +423,7 @@ const PillOverlay: React.FC<{ style: Style; logoSrc: string | null }> = ({ style
           bottom: SAFE_BOTTOM - 70,
           fontFamily: FONT.sans,
           fontWeight: 700,
-          fontSize: 34,
+          fontSize: Math.round(((style.watermarkSize ?? 56) * 34) / 56),
           color: "rgba(255,255,255,0.75)",
           textShadow: "0 2px 10px rgba(0,0,0,0.6)",
         }}

@@ -465,6 +465,19 @@ export function StyleStep({
               value={style.watermark}
               onChange={(e) => setStyle({ watermark: e.target.value })}
             />
+            <label className="mt-3 flex items-center gap-3 text-xs font-semibold text-muted">
+              <span className="w-24 shrink-0">글자 크기 {style.watermarkSize ?? 56}</span>
+              <input
+                type="range"
+                min={30}
+                max={110}
+                step={2}
+                className="flex-1"
+                aria-label="워터마크 글자 크기"
+                value={style.watermarkSize ?? 56}
+                onChange={(e) => setStyle({ watermarkSize: Number(e.target.value) })}
+              />
+            </label>
           </Field>
           <div className="flex flex-col gap-3">
             <Toggle
