@@ -233,17 +233,13 @@ export function buildPinnedComment(keyword: string, template: TemplateId = "emot
     : `📌 숙소 정보는 댓글에 '${keyword}' 남기면 DM으로 보내드려요! (광고·제휴 링크 포함)`;
 }
 
+/** DM 자동 응답 (메이 12/10 문구 그대로). Non-Coupang stays keep the same shape with a general disclosure. */
 export function buildDmTemplate(product: Product): string {
-  const name = product.name || "영상 속 숙소";
-  const priceLine = product.priceText ? `💰 ${product.priceText} (날짜별로 가격이 달라요)` : "";
   const disclosure =
     product.platform === "coupang"
-      ? COUPANG_DISCLOSURE
-      : "#광고 이 링크로 예약하시면 소정의 수수료를 받아요. 추가 비용은 없어요 🙏";
-  return [`안녕하세요! 영상 속 숙소는 ${josa(name, "이에요")} 👇`, LINK_PLACEHOLDER, priceLine, "", disclosure]
-    .filter((line, i, arr) => line !== "" || arr[i - 1] !== "")
-    .join("\n")
-    .trim();
+      ? "구매 시 쿠팡파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다"
+      : "예약 시 제휴 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다";
+  return ["안녕하세요! ", "요청하신 정보 알려드려요 👇", "", disclosure, "", LINK_PLACEHOLDER].join("\n");
 }
 
 /** Replaces the link placeholder with the actual link. */

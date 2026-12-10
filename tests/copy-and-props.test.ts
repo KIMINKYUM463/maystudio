@@ -31,7 +31,7 @@ describe("copy", () => {
     const { caption, dmTemplate } = buildCopy(coupang, "훅", "쉼");
     expect(caption.split("\n")[0]).toBe("훅");
     expect(caption.split("\n")).toContain(COUPANG_DISCLOSURE);
-    expect(dmTemplate).toContain(COUPANG_DISCLOSURE);
+    expect(dmTemplate).toContain("구매 시 쿠팡파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다");
   });
 
   it("shows the name in the caption only when showName is on", () => {
@@ -53,11 +53,11 @@ describe("copy", () => {
     expect(tags[0]).toBe("강원숙소");
   });
 
-  it("DM reveals the name, discloses the affiliate link and fills the placeholder", () => {
+  it("DM uses 메이's wording, discloses the affiliate link and fills the placeholder", () => {
     const { dmTemplate } = buildCopy(project, "훅", "숙소");
-    expect(dmTemplate).toContain("오션뷰 감성 스테이예요");
+    expect(dmTemplate.startsWith("안녕하세요! \n요청하신 정보 알려드려요 👇")).toBe(true);
     expect(dmTemplate).toContain(LINK_PLACEHOLDER);
-    expect(dmTemplate).toContain("#광고");
+    expect(dmTemplate).toContain("수수료를 제공받습니다");
     expect(fillDmLink(dmTemplate, "https://x.test/go/1")).toContain("https://x.test/go/1");
     expect(dmTemplate).not.toMatch(/\n\n\n/);
   });
