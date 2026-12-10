@@ -134,6 +134,8 @@ export const MAY_SUBTITLE = {
 export function maySubtitleFont(style: Pick<Style, "font">): { family: string; size: number; weight: number; letterSpacing?: number } {
   // 강원모두체 is already wide: 메이 12/10 「메이 스타일일 때 자간을 줄여줘」 (8 → 1).
   if (style.font === "gangwon") return { family: fontFamilyFor("gangwon") ?? "GangwonModuBold", size: 96, weight: 700, letterSpacing: 1 };
+  // 고운돋움도 메이 스타일에선 자간을 줄인다 (메이 12/11)
+  if (style.font === "gowun") return { family: fontFamilyFor("gowun") ?? "GowunDodum", size: 96, weight: 700, letterSpacing: 1 };
   if (style.font === "gmarket") return { family: "GmarketSansBold", size: 86, weight: 400 };
   if (style.font === "pretendard") return { family: FONT.sans, size: 96, weight: 600 };
   return { family: fontFamilyFor(style.font === "auto" ? "konkon" : style.font) ?? "OnglyphKonKon", size: 96, weight: 700 };
