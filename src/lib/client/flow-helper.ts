@@ -47,7 +47,16 @@ export async function fetchPageWithHelper(url: string, timeoutMs = 120_000): Pro
   return res.ok && res.html ? { html: res.html, url: res.url || url } : null;
 }
 
-export type FlowJob = { jobId: string; label: string; imageDataUrl: string; prompt: string; kind: "image" | "video"; imageModel?: string };
+export type FlowJob = {
+  jobId: string;
+  label: string;
+  imageDataUrl: string;
+  prompt: string;
+  kind: "image" | "video";
+  imageModel?: string;
+  /** 우리 가족 사진: the helper uploads it before the place photo and names both in the request. */
+  refImageDataUrl?: string;
+};
 
 /** Hands photos to the helper, which opens Flow and works through them one by one. Resolves when the helper took them. */
 export function sendFlowBatch(jobs: FlowJob[], timeoutMs = 15_000): Promise<void> {

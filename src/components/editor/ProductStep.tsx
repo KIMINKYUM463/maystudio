@@ -170,14 +170,20 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
     try {
       const season = resolveSeason(project.style.season);
       const jobs: FlowJob[] = [];
+      const familyRef =
+        kind === "image" && settings?.familyPhotoFile && targets.some((a) => effectivePeople(a.people ?? defaultPeople(a.label), a.label) === "family")
+          ? await photoDataUrl(`/api/settings/family?v=${encodeURIComponent(settings.familyPhotoFile)}`)
+          : undefined;
       for (const asset of targets) {
         const people = labelHasPeople(asset.label);
+        const peopleMode = effectivePeople(asset.people ?? defaultPeople(asset.label), asset.label);
         const prompt =
           kind === "image"
             ? buildSeasonPrompt(season, lineOf(asset.id), {
-                people: effectivePeople(asset.people ?? defaultPeople(asset.label), asset.label),
+                people: peopleMode,
                 familyMembers: settings?.familyMembers,
                 momSleeves: settings?.momSleeves,
+                hasFamilyPhoto: peopleMode === "family" && Boolean(familyRef),
               })
             : asset.videoPrompt
               ? finalVideoPrompt(asset.videoPrompt, people)
@@ -189,6 +195,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
           prompt,
           kind,
           ...(kind === "image" ? { imageModel: "Nano Banana Pro" } : {}),
+          ...(kind === "image" && peopleMode === "family" && familyRef ? { refImageDataUrl: familyRef } : {}),
         });
       }
       await sendFlowBatch(jobs);

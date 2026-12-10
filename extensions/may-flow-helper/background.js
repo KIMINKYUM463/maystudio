@@ -99,6 +99,8 @@ async function handleBatch(jobs, sender) {
     label: String(j.label || "사진").slice(0, 40),
     clipUrl: typeof j.clipUrl === "string" && j.clipUrl.startsWith("/api/projects/") ? j.clipUrl : "",
     imageDataUrl: j.imageDataUrl,
+    // 우리 가족 사진 (메이 12/10): uploaded first, so the place photo is still the most recent upload
+    refImageDataUrl: typeof j.refImageDataUrl === "string" && j.refImageDataUrl.startsWith("data:image/") ? j.refImageDataUrl : "",
     prompt: typeof j.prompt === "string" ? j.prompt : "",
     // "image": Flow로 계절·대본에 맞춘 9:16 이미지 1장 (2026-12-10) / 기본 "video"
     kind: j.kind === "image" ? "image" : "video",

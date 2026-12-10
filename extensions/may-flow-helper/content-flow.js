@@ -458,6 +458,18 @@
         await closeViewer()
       }
       const name = `may_${index + 1}_${job.jobId.slice(-4)}.jpg`
+      let refName = ""
+      if (job.refImageDataUrl) {
+        refName = `may_family_${job.jobId.slice(-4)}.jpg`
+        log(`${index + 1}번: 가족 사진을 먼저 올리는 중`)
+        if (!(await uploadImage({ imageDataUrl: job.refImageDataUrl }, refName))) {
+          diagnose("upload-family")
+          await update(job, { status: "failed", error: "Flow에 가족 사진을 올리지 못했어요." })
+          await send({ type: "generation-finished" })
+          return "stop"
+        }
+        await sleep(2000)
+      }
       log(`${index + 1}번 "${job.label}" 사진을 올리는 중`)
       if (!(await uploadImage(job, name))) {
         diagnose("upload")
@@ -465,7 +477,7 @@
         await send({ type: "generation-finished" })
         return "stop"
       }
-      await update(job, { status: "uploaded", fileName: name })
+      await update(job, { status: "uploaded", fileName: name, refName })
       await sleep(2000)
     }
     if (job.status === "uploaded") {
@@ -476,7 +488,12 @@
       const baseline = job.kind === "image" ? currentImageKeys() : currentVideoKeys()
       const thumbBefore = resultThumbs().length
       const message =
-        job.kind === "image"
+        job.kind === "image" && job.refName
+          ? `Edit the image named ${job.fileName} (the photo I uploaded last) and generate exactly 1 image in vertical 9:16 portrait` +
+            `${job.imageModel ? ` with ${job.imageModel}` : ""}. The image named ${job.refName} is our family: put these same people ` +
+            `(same faces, hair, glasses, hair ties) into the edited ${job.fileName}. Do not make a video. ` +
+            `Do not ask me any questions, just start generating. Image prompt: ${job.prompt.replace(/\s+/g, " ")}`
+          : job.kind === "image"
           ? `Edit only the most recently uploaded image in this project (the photo I uploaded just now) and generate exactly 1 image ` +
             `in vertical 9:16 portrait${job.imageModel ? ` with ${job.imageModel}` : ""}. Do not make a video. ` +
             `Do not ask me any questions, just start generating. Image prompt: ${job.prompt.replace(/\s+/g, " ")}`
