@@ -139,14 +139,22 @@ export function StayPicker({ projectId, editor, onDone }: { projectId: string; e
 
       {tab === "map" || tab === "hot" ? (
         <div className="relative mt-5 overflow-hidden rounded-2xl border border-line">
-          <MapFrame view={tab} />
+          <MapFrame
+            view={tab}
+            onPick={(name, url) => {
+              const stay = MAP_STAYS.find((s) => s.name === name);
+              if (!stay) return void toast.error(`${name}은(는) 반응 랭킹에 없어요. 다음 단계에서 쿠팡 링크로 가져와 주세요.`);
+              if (url) editor.change("product", (p) => ({ ...p, sourceUrl: p.sourceUrl || url }));
+              chooseMapStay(stay);
+            }}
+          />
           {tab === "map" ? (
             <p className="border-t border-line bg-surface-2 px-4 py-2.5 text-xs text-muted">
               지도에서 마음에 드는 숙소를 찾으면{" "}
               <button type="button" onClick={() => setTab("ranking")} className="font-bold text-accent underline-offset-2 hover:underline">
                 반응 랭킹
               </button>
-              에서 이름으로 검색해 바로 만들 수 있어요.
+              에서 이름으로 검색해 바로 만들 수 있어요. 지도에서 숙소를 펼쳐 「이 숙소로 만들기」를 눌러도 돼요.
             </p>
           ) : null}
         </div>

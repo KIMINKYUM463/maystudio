@@ -46,5 +46,30 @@ export async function GET(): Promise<Response> {
     // The studio does not collect reels itself: never let /api/reels/hot replace the map's list
     html = html.replace(/try \{ const r = await fetch\("\/api\/reels\/hot"[^\n]*?catch \(e\) \{\}/, "");
   }
+  // 숙소 지도 tab: a stay opened in the map can be picked for the project (메이 2026-12-11 — picking 인스케이프 양양 in the map
+  // filled nothing, so the script was written from an empty stay). The studio page fills the product from the message.
+  html = html.replace("</body>", `${PICK_SCRIPT}</body>`);
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
 }
+
+const PICK_SCRIPT = `<style>.may-pick{margin-left:auto;border:0;border-radius:999px;background:#2563eb;color:#fff;font-weight:700;font-size:12px;padding:5px 12px;cursor:pointer}</style><script>
+(function(){
+  if (window.parent === window) return;
+  function add(){
+    document.querySelectorAll("#list li .meta").forEach(function(meta){
+      if (meta.querySelector(".may-pick")) return;
+      var nm = meta.closest("li") && meta.closest("li").querySelector(".nm");
+      if (!nm) return;
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "may-pick"; b.textContent = "이 숙소로 만들기";
+      b.addEventListener("click", function(e){ e.stopPropagation(); e.preventDefault();
+        var cp = meta.querySelector("a.cp");
+        window.parent.postMessage({ source: "may-map", type: "pick-stay", name: nm.textContent.trim(), url: cp ? cp.href : "" }, location.origin);
+      });
+      meta.insertBefore(b, meta.firstChild);
+    });
+  }
+  new MutationObserver(add).observe(document.body, { childList: true, subtree: true });
+  add();
+})();
+</script>`;
