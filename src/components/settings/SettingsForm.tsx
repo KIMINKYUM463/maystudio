@@ -30,6 +30,12 @@ const SECRETS: Array<{ key: SecretKey; label: string; hint: string; href: string
   { key: "anthropicKey", label: "Anthropic API 키", hint: "Claude로 대본을 쓸 때 필요해요.", href: "https://console.anthropic.com/settings/keys" },
   { key: "geminiKey", label: "Gemini API 키", hint: "Gemini로 대본을 쓸 때 필요해요.", href: "https://aistudio.google.com/apikey" },
   { key: "typecastKey", label: "Typecast API 키", hint: "한국어 나레이션 목소리. 키가 있으면 새 숏폼에 자동으로 켜져요.", href: "https://typecast.ai/developers" },
+  {
+    key: "fishaudioKey",
+    label: "Fish Audio API 키",
+    hint: "무료 모델(s3-pro-free)로 읽어요. 목소리는 Fish Audio 사이트에서 고른 목소리의 ID를 붙여 넣어요.",
+    href: "https://fish.audio/app/api-keys",
+  },
   { key: "elevenlabsKey", label: "ElevenLabs API 키", hint: "자연스러운 한국어 음성이 필요할 때.", href: "https://elevenlabs.io/app/settings/api-keys" },
   {
     key: "replicateKey",

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { cx, Spinner } from "@/components/ui";
 import { ttsReady, type MaskedSettings } from "@/lib/settings-view";
-import { ELEVENLABS_VOICES, GEMINI_VOICES, OPENAI_VOICES, TYPECAST_VOICES, type Voice } from "@/lib/types";
+import { ELEVENLABS_VOICES, FISHAUDIO_VOICES, GEMINI_VOICES, OPENAI_VOICES, TYPECAST_VOICES, type Voice } from "@/lib/types";
 import { VoiceAvatar } from "./VoiceAvatar";
 
 type Provider = Exclude<Voice["provider"], "none">;
@@ -13,6 +13,7 @@ const PROVIDERS: { id: Provider; label: string; note: string }[] = [
   { id: "typecast", label: "Typecast", note: "한국어 쇼츠 전용 목소리" },
   { id: "gemini", label: "Gemini", note: "말투를 문장으로 지시" },
   { id: "elevenlabs", label: "ElevenLabs", note: "가장 자연스러운 감정" },
+  { id: "fishaudio", label: "Fish Audio", note: "무료 모델 · ID로 다른 목소리도" },
   { id: "openai", label: "OpenAI", note: "또렷한 기본 목소리" },
 ];
 
@@ -27,6 +28,7 @@ const CHARACTERS: Record<Provider, Character[]> = {
   typecast: TYPECAST_VOICES.map((v) => ({ id: v.id, name: v.name, tone: v.tone, gender: v.gender })),
   gemini: GEMINI_VOICES.map((v) => ({ id: v.id, name: v.name, tone: v.tone, gender: v.gender })),
   elevenlabs: ELEVENLABS_VOICES.map((v) => ({ id: v.id, name: v.name, tone: v.tone, gender: v.gender })),
+  fishaudio: FISHAUDIO_VOICES.map((v) => ({ id: v.id, name: v.name, tone: v.tone, gender: v.gender })),
   openai: OPENAI_CHARACTERS,
 };
 

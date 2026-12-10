@@ -70,7 +70,7 @@ export const SUBTITLE_STYLES = ["serif", "bold", "may"] as const;
 /** Fonts the 메이 cover can use (ids of FONT_CHOICES). */
 export const COVER_FONTS = ["konkon", "yache", "paperlogy"] as const;
 export type CoverFont = (typeof COVER_FONTS)[number];
-export const TTS_PROVIDERS = ["none", "typecast", "gemini", "elevenlabs", "openai"] as const;
+export const TTS_PROVIDERS = ["none", "typecast", "gemini", "elevenlabs", "fishaudio", "openai"] as const;
 export const LLM_PROVIDERS = ["none", "openai", "anthropic", "gemini"] as const;
 export const PROJECT_STATUSES = ["draft", "scripted", "rendering", "done", "error"] as const;
 export const OPENAI_VOICES = ["nova", "shimmer", "coral", "alloy", "echo", "onyx", "sage"] as const;
@@ -92,6 +92,13 @@ export const TYPECAST_VOICES = [
   { id: "tc_68537c9420b646f2176890ba", label: "서진 · 대화하는 톤", name: "서진", tone: "친구랑 대화하듯", gender: "female" },
   { id: "tc_68413e12459cfdf27b481183", label: "라연 · 감성 톤", name: "라연", tone: "감성 브이로그 톤", gender: "female" },
   { id: "tc_67c90ad544cf859417f2fc3a", label: "예진 · 생기 톤", name: "예진", tone: "생기 있는 20대 톤", gender: "female" },
+] as const;
+/** Fish Audio voices (same list as the live site, 2026-12-10); the first is the default. Any Fish Audio voice ID also works. */
+export const FISHAUDIO_VOICES = [
+  { id: "4e118bfbb83e401c84699c09b5f08257", name: "나긋나긋 쇼츠", tone: "20대 여성 · 밝고 친근", gender: "female" },
+  { id: "4a81bbbb5cd44f22922bf934cb93b369", name: "밝은 광고", tone: "여성 · 밝고 경쾌", gender: "female" },
+  { id: "773c8796d726413bb9273821fdc1a5f9", name: "차분한 내레이션", tone: "여성 · 부드럽고 차분", gender: "female" },
+  { id: "8cf5ee4cb0224c109852a206f185a05f", name: "신나는 남성", tone: "남성 · 밝고 힘 있음", gender: "male" },
 ] as const;
 /** Gemini prebuilt voices that read Korean naturally; the first is the default. */
 /** All 30 Gemini TTS prebuilt voices (ai.google.dev speech-generation); first one is the default. */
@@ -362,6 +369,8 @@ export const settingsSchema = z.object({
   geminiModel: z.string().default("gemini-3.5-flash"),
   elevenlabsKey: z.string().default(""),
   typecastKey: z.string().default(""),
+  /** Fish Audio: read with the free model (s3-pro-free). */
+  fishaudioKey: z.string().default(""),
   /** Replicate token: turns still photos into clips (Wan / Kling), same role as Google Flow. */
   replicateKey: z.string().default(""),
   replicateModel: z.string().default(DEFAULT_REPLICATE_MODEL),
@@ -410,6 +419,7 @@ export const SECRET_SETTING_KEYS = [
   "geminiKey",
   "elevenlabsKey",
   "typecastKey",
+  "fishaudioKey",
   "replicateKey",
   "metaToken",
   "metaAppSecret",

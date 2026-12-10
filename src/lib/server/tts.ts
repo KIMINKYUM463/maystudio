@@ -1,5 +1,5 @@
 import { parseBuffer } from "music-metadata";
-import { ELEVENLABS_DEFAULT_VOICE, GEMINI_VOICES, TYPECAST_VOICES, type Project, type Settings, type Voice } from "../types";
+import { ELEVENLABS_DEFAULT_VOICE, FISHAUDIO_VOICES, GEMINI_VOICES, TYPECAST_VOICES, type Project, type Settings, type Voice } from "../types";
 import { trimSpeechSilence } from "./audio-trim";
 import { deleteProjectFile, detectAudioExt, saveAudioFile } from "./assets";
 
@@ -15,6 +15,7 @@ export function ttsKeyFor(voice: Voice, settings: Settings): string {
   if (voice.provider === "openai") return settings.openaiKey;
   if (voice.provider === "elevenlabs") return settings.elevenlabsKey;
   if (voice.provider === "typecast") return settings.typecastKey;
+  if (voice.provider === "fishaudio") return settings.fishaudioKey;
   if (voice.provider === "gemini") return settings.geminiKey;
   return "";
 }
@@ -53,6 +54,22 @@ export async function synthesize(text: string, voice: Voice, settings: Settings,
         ...(context.next ? { next_text: context.next.slice(0, 1000) } : {}),
         seed: 1234,
         voice_settings: { stability: 0.6, similarity_boost: 0.8, style: 0, use_speaker_boost: true, speed: voice.speed },
+      }),
+    });
+  }
+  if (voice.provider === "fishaudio") {
+    // Free developer tier model (s3-pro-free), as on the live site. Speed goes in prosody (0.5~2.0).
+    return fetchAudio("https://api.fish.audio/v1/tts", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", model: "s3-pro-free" },
+      body: JSON.stringify({
+        text,
+        reference_id: voice.voiceId || FISHAUDIO_VOICES[0].id,
+        format: "mp3",
+        mp3_bitrate: 128,
+        latency: "normal",
+        normalize: true,
+        prosody: { speed: voice.speed, volume: 0 },
       }),
     });
   }

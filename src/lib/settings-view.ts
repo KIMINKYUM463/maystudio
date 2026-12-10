@@ -32,6 +32,7 @@ const TTS_KEY: Record<Voice["provider"], SecretKey | null> = {
   elevenlabs: "elevenlabsKey",
   typecast: "typecastKey",
   gemini: "geminiKey",
+  fishaudio: "fishaudioKey",
 };
 
 export function llmReady(settings: MaskedSettings | null): boolean {

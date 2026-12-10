@@ -19,7 +19,7 @@ import {
   CAPTION_POSITIONS,
   SUBTITLE_STYLES,
   ELEVENLABS_DEFAULT_VOICE,
-  ELEVENLABS_VOICES,
+  ELEVENLABS_VOICES, FISHAUDIO_VOICES,
   GEMINI_VOICES,
   TYPECAST_VOICES,
   OPENAI_VOICES,
@@ -84,6 +84,7 @@ const PROVIDER_LABELS: Record<Voice["provider"], string> = {
   typecast: "Typecast",
   gemini: "Gemini",
   elevenlabs: "ElevenLabs",
+  fishaudio: "Fish Audio",
   openai: "OpenAI",
 };
 /** Every pickable character (Typecast/Gemini/OpenAI), for the current-voice card. */
@@ -117,6 +118,13 @@ const VOICE_CHARACTERS: {
       ? "female"
       : "male") as "female" | "male",
   })),
+  ...FISHAUDIO_VOICES.map((v) => ({
+    provider: "fishaudio" as const,
+    id: v.id,
+    name: v.name,
+    tone: v.tone,
+    gender: v.gender as "female" | "male",
+  })),
   ...ELEVENLABS_VOICES.map((v) => ({
     provider: "elevenlabs" as const,
     id: v.id,
@@ -132,7 +140,9 @@ const defaultVoiceId = (provider: Voice["provider"]) =>
       ? GEMINI_VOICES[0].id
       : provider === "openai"
         ? "nova"
-        : ELEVENLABS_DEFAULT_VOICE;
+        : provider === "fishaudio"
+          ? FISHAUDIO_VOICES[0].id
+          : ELEVENLABS_DEFAULT_VOICE;
 type Busy = "bgm" | "logo" | "voice";
 
 function Segmented<T extends string>({
