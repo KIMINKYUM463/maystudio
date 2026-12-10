@@ -43,6 +43,8 @@ export async function GET(): Promise<Response> {
     const start = hotAt + hotMarker.length;
     const end = arrayEnd(html, start);
     if (end > start) html = html.slice(0, start) + JSON.stringify(hot) + html.slice(end);
+    // The studio does not collect reels itself: never let /api/reels/hot replace the map's list
+    html = html.replace(/try \{ const r = await fetch\("\/api\/reels\/hot"[^\n]*?catch \(e\) \{\}/, "");
   }
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
 }
