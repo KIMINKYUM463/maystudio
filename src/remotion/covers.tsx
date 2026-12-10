@@ -248,8 +248,10 @@ export function lineWidthEm(line: string, font: CoverFont = "konkon"): number {
 /** 메이 cover rule: start at 150px, shrink 4px at a time until every line fits 864px (80% width), never below 110px. */
 export function mayCoverSize(text: string, font: CoverFont = "konkon"): number {
   const widest = Math.max(0.01, ...lines(text).map((l) => lineWidthEm(l, font)));
-  let size = 150;
-  while (size > 110 && widest * size > 864) size -= 4;
+  // 야체 is narrow and reads small: bigger start and floor, up to 90% width (메이 12/10 「야체는 폰트 사이즈 더 키우고」).
+  const { start, min, width } = font === "yache" ? { start: 180, min: 130, width: 972 } : { start: 150, min: 110, width: 864 };
+  let size = start;
+  while (size > min && widest * size > width) size -= 4;
   return size;
 }
 
@@ -272,7 +274,9 @@ const May: React.FC<CoverProps> = ({ imageSrc, text, props }) => {
               style={{
                 fontFamily: family,
                 fontSize: size,
-                lineHeight: 1.16,
+                // 메이 12/10 「메이 썸네일 콘콘체는 두껍게」: KonKon has one weight, so it gets the browser's bold.
+                fontWeight: props.style.coverFont === "konkon" ? 700 : undefined,
+                lineHeight: props.style.coverFont === "yache" ? 1.02 : 1.16, // 야체: 줄간격 줄임 (메이 12/10)
                 whiteSpace: "nowrap",
                 color: i === 0 ? props.style.coverLineColor : "#FFFFFF",
                 WebkitTextStroke: "14px #000",
