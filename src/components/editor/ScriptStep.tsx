@@ -48,7 +48,11 @@ const KEYWORD_SUGGESTIONS = ["쉼", "여기", "정보", "온천", "한옥", "겨
 /** Styles shown on the card grid (benchmark top performers); the rest live in the 더보기 popup. */
 const FEATURED_ANGLES: HookAngle[] = ["price", "twist", "overseas", "curiosity", "sensory"];
 
-export function ScriptStep({ project, editor, settings }: StepProps) {
+/**
+ * "text" = 훅·대본 step (hook style, generate, captions and narration).
+ * "photos" = 장면 사진 step: the same scenes, but only which photos each line shows, plus camera and length (메이 2026-12-10).
+ */
+export function ScriptStep({ project, editor, settings, part = "text" }: StepProps & { part?: "text" | "photos" }) {
   const aiReady = llmReady(settings);
   const [useAi, setUseAi] = useState(true);
   const [generating, setGenerating] = useState(false);
@@ -128,8 +132,11 @@ export function ScriptStep({ project, editor, settings }: StepProps) {
     ? FEATURED_ANGLES
     : [...FEATURED_ANGLES.slice(0, FEATURED_ANGLES.length - 1), project.hookAngle];
 
+  const photoMode = part === "photos";
   return (
     <div className="flex flex-col gap-5">
+      {photoMode ? null : (
+      <>
       <Card>
         <SectionTitle
           title="훅 스타일"
@@ -255,23 +262,34 @@ export function ScriptStep({ project, editor, settings }: StepProps) {
         </Card>
       ) : null}
 
+      </>
+      )}
+
       {scenes.length === 0 ? (
         <Card className="py-12 text-center text-sm text-muted">
-          아직 대본이 없어요. 상품 정보와 사진을 넣고 <b className="text-fg">대본 자동 생성</b>을 눌러보세요.
+          {photoMode ? (
+            <>아직 대본이 없어요. <b className="text-fg">훅·대본</b> 단계에서 대본을 먼저 만들면, 문장마다 사진이 골라져요.</>
+          ) : (
+            <>아직 대본이 없어요. 숙소 정보를 넣고 <b className="text-fg">대본 자동 생성</b>을 눌러보세요.</>
+          )}
         </Card>
       ) : (
         <Card>
           <SectionTitle
-            title={`장면 ${scenes.length}개`}
+            title={photoMode ? `장면별 사진 ${scenes.length}개` : `장면 ${scenes.length}개`}
             description={
-              isReview
+              photoMode
+                ? "대본 문장마다 AI가 고른 사진이에요. 사진을 바꾸거나 컷을 더하고, 카메라 움직임과 길이를 정해요."
+                : isReview
                 ? "영상에는 나레이션이 말하는 속도에 맞춰 몇 글자씩 끊겨 나와요. 커버·캐러셀 문구는 사진 위에 올라가는 글이에요."
                 : "자막은 줄바꿈(Enter)으로 두 줄까지 쓰는 게 좋아요. 나레이션을 고치면 그 장면의 음성은 다시 만들어야 해요."
             }
             action={
-              <Button size="sm" onClick={addScene} disabled={scenes.length >= 16}>
-                + 장면 추가
-              </Button>
+              photoMode ? undefined : (
+                <Button size="sm" onClick={addScene} disabled={scenes.length >= 16}>
+                  + 장면 추가
+                </Button>
+              )
             }
           />
           <ol className="flex flex-col gap-3">
@@ -283,7 +301,7 @@ export function ScriptStep({ project, editor, settings }: StepProps) {
                     {kindLabels[scene.kind]}
                   </Badge>
                   {scene.audioFile ? <Badge tone="success">🔊 {scene.audioDurationSec?.toFixed(1)}초</Badge> : null}
-                  <div className="ml-auto flex gap-1">
+                  <div className={cx("ml-auto flex gap-1", photoMode && "hidden")}>
                     <Button size="sm" variant="ghost" onClick={() => moveScene(i, -1)} disabled={i === 0} aria-label="위로">
                       ↑
                     </Button>
@@ -308,6 +326,7 @@ export function ScriptStep({ project, editor, settings }: StepProps) {
                   </div>
                 </div>
 
+                {photoMode ? (
                 <div className="grid gap-3 md:grid-cols-[96px_1fr]">
                   <AssetPicker
                     projectId={project.id}
@@ -317,6 +336,38 @@ export function ScriptStep({ project, editor, settings }: StepProps) {
                     onChange={(assetId) => updateScene(scene.id, { assetId })}
                     onExtrasChange={(extraAssetIds) => updateScene(scene.id, { extraAssetIds })}
                   />
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <p className="sm:col-span-2 rounded-lg bg-surface px-3 py-2 text-sm text-fg">🎬 {scene.narration || scene.caption}</p>
+                    <Field label="카메라">
+                      <select
+                        className={inputClass}
+                        value={scene.camera}
+                        onChange={(e) => updateScene(scene.id, { camera: e.target.value as CameraMove })}
+                      >
+                        {CAMERA_MOVES.map((m) => (
+                          <option key={m} value={m}>
+                            {CAMERA_LABELS[m]}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                    <Field label="길이(초)">
+                      <input
+                        type="number"
+                        min={1}
+                        max={10}
+                        step={0.1}
+                        className={inputClass}
+                        value={scene.durationSec}
+                        onChange={(e) => {
+                          const value = Number(e.target.value);
+                          if (value >= 1 && value <= 10) updateScene(scene.id, { durationSec: value });
+                        }}
+                      />
+                    </Field>
+                  </div>
+                </div>
+                ) : (
                   <div className="grid gap-3 sm:grid-cols-2">
                     <Field label={isReview ? "커버·캐러셀 문구" : "자막"} className="sm:col-span-2">
                       <textarea
@@ -337,35 +388,6 @@ export function ScriptStep({ project, editor, settings }: StepProps) {
                         />
                       </Field>
                     )}
-                    <div className={cx("grid grid-cols-2 gap-3", isReview && "sm:col-span-2")}>
-                      <Field label="카메라">
-                        <select
-                          className={inputClass}
-                          value={scene.camera}
-                          onChange={(e) => updateScene(scene.id, { camera: e.target.value as CameraMove })}
-                        >
-                          {CAMERA_MOVES.map((m) => (
-                            <option key={m} value={m}>
-                              {CAMERA_LABELS[m]}
-                            </option>
-                          ))}
-                        </select>
-                      </Field>
-                      <Field label="길이(초)">
-                        <input
-                          type="number"
-                          min={1}
-                          max={10}
-                          step={0.1}
-                          className={inputClass}
-                          value={scene.durationSec}
-                          onChange={(e) => {
-                            const value = Number(e.target.value);
-                            if (value >= 1 && value <= 10) updateScene(scene.id, { durationSec: value });
-                          }}
-                        />
-                      </Field>
-                    </div>
                     <Field label={isReview ? "나레이션 (영상 자막)" : "나레이션"} className="sm:col-span-2">
                       <textarea
                         rows={2}
@@ -376,7 +398,7 @@ export function ScriptStep({ project, editor, settings }: StepProps) {
                       />
                     </Field>
                   </div>
-                </div>
+                )}
               </li>
             ))}
           </ol>

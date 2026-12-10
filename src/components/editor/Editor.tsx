@@ -353,7 +353,12 @@ export function Editor({ id }: { id: string }) {
           {step === "stay" ? <StayPicker projectId={project.id} editor={editor} onDone={() => goTo("product")} /> : null}
           {step === "product" ? <ProductStep {...stepProps} part="info" /> : null}
           {step === "script" ? <ScriptStep {...stepProps} /> : null}
-          {step === "photos" ? <ProductStep {...stepProps} part="photos" /> : null}
+          {step === "photos" ? (
+            <div className="flex flex-col gap-5">
+              <ScriptStep {...stepProps} part="photos" />
+              <ProductStep {...stepProps} part="photos" />
+            </div>
+          ) : null}
           {step === "style" ? <StyleStep {...stepProps} /> : null}
           {step === "edit" ? (
             <div className="rounded-2xl border border-line bg-surface p-8 text-center shadow-[var(--shadow-card)]">
