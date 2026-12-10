@@ -561,7 +561,7 @@
             `in vertical 9:16 portrait${job.imageModel ? ` with ${job.imageModel}` : ""}. Do not make a video. ` +
             `Do not ask me any questions, just start generating. Image prompt: ${job.prompt.replace(/\s+/g, " ")}`
           : `Use only the most recently uploaded image in this project (the photo I uploaded just now) as the starting frame ` +
-            `and generate exactly 1 video in vertical 9:16 portrait. ` +
+            `and generate exactly 1 video in vertical 9:16 portrait, 3 seconds long, with no sound (silent, no audio, no music). ` +
             `Do not ask me any questions, just start generating. Video prompt: ${job.prompt.replace(/\s+/g, " ")}`
       if (!(await fillChat(message)) || !(await submitChat())) {
         diagnose("send")
