@@ -71,7 +71,19 @@
     const r = el.getBoundingClientRect()
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
   }
-  const trustedClick = (el) => trusted({ type: "trusted-click", ...center(el) })
+  // 메이 12/11: 디버거 띠가 뜨면서 화면이 밀려 「프로젝트에서 항상 승인」 대신 한 줄 아래 「거부」가 눌림
+  // → 디버거를 먼저 붙이고(띠가 자리 잡을 때까지 기다린 뒤) 위치를 재고, 그 자리에 정말 그 버튼이 있을 때만 누른다
+  async function trustedClick(el) {
+    const att = await trusted({ type: "trusted-attach" })
+    if (att?.fresh) await sleep(700)
+    for (let i = 0; i < 3; i++) {
+      const c = center(el)
+      const hit = document.elementFromPoint(c.x, c.y)
+      if (hit && (hit === el || el.contains(hit) || hit.contains(el))) return trusted({ type: "trusted-click", ...c })
+      await sleep(300)
+    }
+    return null // 자리가 안 맞으면 누르지 않는다(부르는 쪽이 el.click()으로 대신 누름)
+  }
 
   // Flow 입력칸은 자체 편집기라 화면 글자만 바꾸면(execCommand) 내부는 빈칸으로 남는다 →
   // 사람이 붙여넣을 때와 같은 paste·beforeinput 신호로 넣는다
@@ -108,13 +120,13 @@
       }
       if (chatText(box)) {
         const clear = findButtons(/프롬프트 지우기|clear prompt/i)[0]
-        if (clear) await trustedClick(clear)
+        if (clear) if (!(await trustedClick(clear))) (clear).click()
         else if (focused()) {
           await trusted({ type: "trusted-key", key: "selectAll" })
           if (focused()) await trusted({ type: "trusted-key", key: "backspace" })
         }
         await sleep(400)
-        await trustedClick(chatBox() || box)
+        if (!(await trustedClick(chatBox() || box))) (chatBox() || box).click()
         await sleep(200)
       }
       if (!focused()) return false
@@ -196,7 +208,7 @@
     } else if (!(await trusted({ type: "trusted-key", key: "enter" }))) pressEnter(box)
     for (let i = 0; i < 4 && chatText(chatBox()); i++) await sleep(1000)
     if (chatText(chatBox())) {
-      await trustedClick(chatBox() || box)
+      if (!(await trustedClick(chatBox() || box))) (chatBox() || box).click()
       if (!(await trusted({ type: "trusted-key", key: "enter" }))) pressEnter(chatBox() || box)
       for (let i = 0; i < 3 && chatText(chatBox()); i++) await sleep(1000)
     }
@@ -346,7 +358,7 @@
       }, 25000)
     })
     const opener = img.closest('[aria-label="편집기에서 이미지 열기"], [role="button"], button') || img
-    await trustedClick(opener)
+    if (!(await trustedClick(opener))) (opener).click()
     openedViewer = true
     let dl = null
     for (let i = 0; i < 20 && !dl; i++) {
@@ -354,7 +366,7 @@
       dl = findButtons(/미디어 다운로드|download/i)[0] || null
     }
     if (!dl) return null
-    await trustedClick(dl)
+    if (!(await trustedClick(dl))) (dl).click()
     let item = null
     for (let i = 0; i < 12 && !item; i++) {
       await sleep(400)
@@ -362,7 +374,7 @@
       item = [...document.querySelectorAll('[role="menuitem"], button, li')].find((e) => isVisible(e) && /^1K\s*원본|original/i.test((e.textContent || "").trim())) || null
     }
     if (!item) return null
-    await trustedClick(item)
+    if (!(await trustedClick(item))) (item).click()
     return got
   }
 
@@ -534,7 +546,7 @@
       // 대화 패널을 닫는 '닫기 right_panel_close'·'프롬프트 지우기'는 누르지 않는다
       const btn = findButtons(CLOSE_RE).filter((b) => !/right_panel|프롬프트|prompt/i.test(labelOf(b))).pop()
       if (!btn) break
-      await trustedClick(btn)
+      if (!(await trustedClick(btn))) (btn).click()
       await sleep(800)
     }
     if (projectUrl && location.href !== projectUrl) {
@@ -623,7 +635,7 @@
         if (retry && (job.retries || 0) < 2) {
           job.retries = (job.retries || 0) + 1
           log(`${index + 1}번: Flow 생성 실패 → '계속'을 눌러 다시 시도해요 (${job.retries}/2)`)
-          await trustedClick(retry)
+          if (!(await trustedClick(retry))) (retry).click()
           await sleep(8000)
           continue
         }
@@ -663,7 +675,7 @@
           if (Date.now() - (lastOpen.get(thumb) || 0) > 30000) {
             lastOpen.set(thumb, Date.now())
             projectUrl = location.href
-            await trustedClick(thumb)
+            if (!(await trustedClick(thumb))) (thumb).click()
             for (let i = 0; i < 4 && !video; i++) {
               await sleep(1500)
               video = newVideo([...(job.baseline || []), ...others])

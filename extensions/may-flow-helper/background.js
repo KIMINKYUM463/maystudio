@@ -465,6 +465,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           },
         })
         return { ok: true }
+      case "trusted-attach": {
+        // 디버거를 처음 붙이면 크롬이 위에 「…디버깅을 시작함」 띠를 띄워 화면이 아래로 밀린다 → 먼저 붙이고 알려 준다
+        const fresh = !attached.has(sender.tab.id)
+        await cdp(sender.tab.id, "Runtime.evaluate", { expression: "1" })
+        return { ok: true, fresh }
+      }
       case "trusted-click":
       case "trusted-text":
       case "trusted-key":
