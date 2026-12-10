@@ -62,7 +62,8 @@ export async function startAssetAnimate(
   if (!asset) throw new BadRequestError("사진을 찾을 수 없습니다.");
   if (asset.animateJobId) return { project, status: "processing" };
   const type = PROMPT_TYPE_IDS.has(options.promptType ?? "") ? (options.promptType as PromptTypeId) : detectPromptType(asset.label, asset.group);
-  const people = options.withPeople ?? labelHasPeople(asset.label);
+  // A photo set to 「우리 가족」 has people in it now, so the clip must not be told "no people" (메이 12/10).
+  const people = options.withPeople ?? (asset.people === "family" || labelHasPeople(asset.label));
   // The AI's per-photo line wins unless the user picked a template type by hand.
   const prompt = asset.videoPrompt && !options.promptType ? finalVideoPrompt(asset.videoPrompt, people) : buildVideoPrompt(type, people);
   const bytes = await fs.readFile(projectFilePath(id, asset.file));
