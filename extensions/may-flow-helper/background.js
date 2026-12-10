@@ -108,6 +108,15 @@ async function handleBatch(jobs, sender) {
     status: "queued",
   }))
   let batch = await getBatch()
+  // 같은 작업이 두 번 오면(앱 탭에 도우미 연결이 겹친 경우 등) 하나만 받는다 (메이 12/11: 4장인데 목록이 8개)
+  // 같은 사진·같은 종류(이미지/영상)가 이미 대기 중이면 또 넣지 않는다. jobId = "<종류>:<사진 id>:<시각>"
+  const key = (j) => String(j.jobId).split(":").slice(0, 2).join(":")
+  const seen = new Set((batch?.jobs || []).filter((j) => PENDING.includes(j.status)).map(key))
+  for (let i = 0; i < fresh.length; i++) {
+    if (seen.has(key(fresh[i]))) fresh.splice(i--, 1)
+    else seen.add(key(fresh[i]))
+  }
+  if (fresh.length === 0) return { ok: true, duplicate: true }
   if (batch && pendingJobs(batch).length > 0) batch.jobs.push(...fresh) // 아직 남은 작업 뒤에 이어 붙인다
   else batch = { flowTabId: null, generating: false, jobs: fresh }
   batch.appTabId = sender.tab?.id ?? batch.appTabId ?? null
