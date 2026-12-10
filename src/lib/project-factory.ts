@@ -38,7 +38,7 @@ export function createEmptyProject(
     product: productSchema.parse({}),
     assets: [],
     scenes: [],
-    // New projects start on the benchmark template (@heo.jinny.gogo style spoken-subtitle reel).
+    // New projects start on the benchmark template (benchmark spoken-subtitle reel).
     // "내 설정을 기본값으로" wins over the built-in starting look and voice.
     style: styleSchema.parse({
       template: "review",

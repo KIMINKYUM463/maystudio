@@ -122,7 +122,7 @@ export const TravelShort: React.FC<VideoProps> = (props) => {
 };
 
 /**
- * Measured on @heo.jinny.gogo's grid: heavy gothic, white with a thick black outline, two lines
+ * Measured on the benchmark reels' grid: heavy gothic, white with a thick black outline, two lines
  * that lead with a number ("맨몸으로 가는 4만원대 캠핑장"), so it reads at grid-thumbnail size.
  */
 const coverTheme = (theme: Theme): Theme => ({

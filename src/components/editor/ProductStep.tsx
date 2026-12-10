@@ -225,7 +225,7 @@ export function ProductStep({ project, editor, settings }: StepProps) {
     void upload(event.dataTransfer.files);
   }
 
-  /** 런비 recipe: water 3 + signature 2 + room 2, with the best water shot opening the reel. */
+  /** photo recipe: water 3 + signature 2 + room 2, with the best water shot opening the reel. */
   async function classify() {
     setClassifying(true);
     try {

@@ -98,7 +98,7 @@ const REVIEW_CHECKS = 4;
 const INSTAGRAM_HANDLE = /^@[A-Za-z0-9._]{1,30}$/;
 
 /**
- * Caption layout of the benchmark (@heo.jinny.gogo), line for line: 감탄 첫 줄😳 → "알고 보니 여기는…"
+ * Caption layout of the benchmark reels, line for line: 감탄 첫 줄😳 → "알고 보니 여기는…"
  * → 경험🥰 → ✔️ 4개 → "…라면 한 번쯤은 꼭 가보셨으면 좋겠어요." → 만족✨ → 아무 댓글/팔로우/프로필링크 N번
  * → 해시태그 5개. "[광고]" stays in front so the hook is still the first thing people read.
  */

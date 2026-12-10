@@ -17,7 +17,7 @@ export function sceneStarts(scenes: VideoScene[], style: Style): number[] {
 }
 
 /** The generated loops differ in loudness; this evens them out so one volume slider fits all. */
-// wings tracks measured RMS 0.13~0.15 (generated loops ~0.10~0.20), so they sit near 1.
+// 메이 BGM tracks measured RMS 0.13~0.15 (generated loops ~0.10~0.20), so they sit near 1.
 const TRACK_GAIN: Record<Exclude<BgmTrack, "none">, number> = {
   calm: 0.7,
   bright: 1.25,

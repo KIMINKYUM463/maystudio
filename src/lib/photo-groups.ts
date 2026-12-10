@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { Asset } from "./types";
 
 /**
- * Photo groups from the 런비 recipe: 7 shots = water 3 + signature 2 + room 2, water first.
+ * Photo groups from the photo recipe: 7 shots = water 3 + signature 2 + room 2, water first.
  * "other" is everything that sells nothing (lobby, parking, corridors).
  */
 export const PHOTO_GROUPS = ["water", "signature", "room", "other"] as const;

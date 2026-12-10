@@ -179,7 +179,7 @@ const CtaScene: React.FC<SceneProps> = ({ scene, style, theme }) => {
   );
 };
 
-/** 런비 shorts: heavy gothic with a black outline, dead centre, 2~6 characters at a time. */
+/** Bold shorts: heavy gothic with a black outline, dead centre, 2~6 characters at a time. */
 const BOLD_SUBTITLES = { font: FONT.display, size: 120, centerY: 0.5, stroke: 18, maxChars: 6 };
 
 const SubtitleScene: React.FC<SceneProps> = ({ scene, theme, style }) => {

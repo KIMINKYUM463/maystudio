@@ -1,5 +1,5 @@
 /**
- * Extra subtitle/caption fonts the user can pick (copied from the user's wingsaistudio public/fonts).
+ * Extra subtitle/caption fonts the user can pick (the user's own font files).
  * Each file is one weight; free for commercial use (Gmarket, SB Aggro, TMON, Cafe24, Gangwon) or OFL
  * (Do Hyeon, Gowun Dodum, Nanum Handwriting).
  */

@@ -15,7 +15,7 @@ const AUTOSAVE_DELAY_MS = 700;
 function toPatch(project: Project, keys: Iterable<EditableKey>): ProjectPatch {
   const patch: ProjectPatch = {};
   for (const key of keys) {
-    if (key === "assets") patch.assets = project.assets.map(({ id, label }) => ({ id, label }));
+    if (key === "assets") patch.assets = project.assets.map(({ id, label, videoPrompt }) => ({ id, label, ...(videoPrompt !== undefined ? { videoPrompt } : {}) }));
     else if (key === "style") {
       const style = { ...project.style };
       delete style.bgmFile;

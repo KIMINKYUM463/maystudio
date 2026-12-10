@@ -19,7 +19,10 @@ export function ttsKeyFor(voice: Voice, settings: Settings): string {
   return "";
 }
 
-export async function synthesize(text: string, voice: Voice, settings: Settings): Promise<Buffer> {
+/** The lines around this one. ElevenLabs reads each line with its neighbours in mind, so the voice stays the same. */
+export type SpeechContext = { previous?: string; next?: string };
+
+export async function synthesize(text: string, voice: Voice, settings: Settings, context: SpeechContext = {}): Promise<Buffer> {
   const key = ttsKeyFor(voice, settings);
   if (!key) throw new Error("음성 API 키가 설정되지 않았습니다. 설정 화면에서 입력하세요.");
   if (voice.provider === "openai") {
@@ -44,7 +47,12 @@ export async function synthesize(text: string, voice: Voice, settings: Settings)
       body: JSON.stringify({
         text,
         model_id: "eleven_multilingual_v2",
-        voice_settings: { stability: 0.45, similarity_boost: 0.75, speed: voice.speed },
+        // Line-by-line reads changed the voice every sentence (메이 2026-12-10). previous_text/next_text make ElevenLabs
+        // read each line as part of the whole script; a fixed seed and higher stability keep the same delivery.
+        ...(context.previous ? { previous_text: context.previous.slice(-1000) } : {}),
+        ...(context.next ? { next_text: context.next.slice(0, 1000) } : {}),
+        seed: 1234,
+        voice_settings: { stability: 0.6, similarity_boost: 0.8, style: 0, use_speaker_boost: true, speed: voice.speed },
       }),
     });
   }
@@ -124,14 +132,16 @@ export async function audioDurationSec(buffer: Buffer): Promise<number> {
 /** Generates one narration clip per scene and returns the updated project. */
 export async function generateNarration(project: Project, settings: Settings): Promise<Project> {
   const scenes = [];
-  for (const scene of project.scenes) {
+  const lines = project.scenes.map((s) => s.narration.trim());
+  for (const [index, scene] of project.scenes.entries()) {
     await deleteProjectFile(project.id, scene.audioFile);
     const text = scene.narration.trim();
     if (!text) {
       scenes.push({ ...scene, audioFile: undefined, audioDurationSec: undefined });
       continue;
     }
-    const raw = await synthesize(text, project.voice, settings);
+    const context = { previous: lines.slice(0, index).filter(Boolean).join(" "), next: lines.slice(index + 1).filter(Boolean).join(" ") };
+    const raw = await synthesize(text, project.voice, settings, context);
     // TTS pads every line with silence; cut it so subtitles follow each other without dead air.
     const buffer = await trimSpeechSilence(raw, detectAudioExt(raw), await audioDurationSec(raw));
     const audioFile = await saveAudioFile(project.id, buffer, scene.id);

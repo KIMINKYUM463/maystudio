@@ -1,5 +1,5 @@
 /**
- * Spoken-style subtitles (benchmark @heo.jinny.gogo): the narration is shown a few words at a
+ * Spoken-style subtitles (benchmark reels): the narration is shown a few words at a
  * time ("사우나를 / 내 방처럼 쓸 수 있는 / 숙소가 있어요"), each chunk ~0.9s, synced to speech.
  */
 const MAX_CHUNK_CHARS = 9;

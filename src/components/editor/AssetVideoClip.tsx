@@ -145,6 +145,21 @@ export function AssetVideoClip({
               </option>
             ))}
           </select>
+          <label className="flex flex-col gap-1 text-xs text-muted">
+            영상 프롬프트 (이 사진 움직임 · 영어, 고치면 바로 저장돼요)
+            <textarea
+              aria-label="영상 프롬프트"
+              className={cx(inputClass, "min-h-[72px] py-1 text-xs")}
+              value={asset.videoPrompt ?? ""}
+              placeholder="대본을 만들면 AI가 이 사진에 맞게 써 줘요. 비워 두면 위 사진 종류의 기본 문장을 써요."
+              disabled={working}
+              maxLength={600}
+              onChange={(e) => {
+                const videoPrompt = e.target.value;
+                editor.change("assets", (list) => list.map((a) => (a.id === asset.id ? { ...a, videoPrompt } : a)));
+              }}
+            />
+          </label>
           <label className="flex items-center gap-1.5 text-xs text-muted">
             <input type="checkbox" checked={people} disabled={working} onChange={(e) => setWithPeople(e.target.checked)} />
             사진에 사람이 있어요

@@ -75,8 +75,8 @@ const POSITION_LABELS: Record<Style["captionPosition"], string> = {
   bottom: "아래",
 };
 const SUBTITLE_STYLE_LABELS: Record<Style["subtitleStyle"], string> = {
-  serif: "명조 · 허지니형",
-  bold: "굵은 고딕 · 런비형",
+  serif: "명조 말자막",
+  bold: "굵은 고딕 말자막",
   may: "메이 스타일",
 };
 const PROVIDER_LABELS: Record<Voice["provider"], string> = {
