@@ -543,44 +543,7 @@ export function ProductStep({ project, editor, settings }: StepProps) {
           description="쓸 사진은 '↓ 최종에 넣기'로 아래 최종 장면 칸에 보내세요. 대본은 그것만으로 만들어요. 아무것도 안 넣으면 전부 후보로 써요."
           action={
             <div className="flex flex-wrap justify-end gap-1">
-              {assets.length > 1 ? (
-                <Button
-                  size="sm"
-                  onClick={() => void classify()}
-                  loading={classifying}
-                  disabled={!visionReady(settings) || uploading || batching}
-                  title={visionReady(settings) ? undefined : "설정에서 Gemini 또는 OpenAI 키를 넣으면 쓸 수 있어요"}
-                >
-                  AI로 사진 분류·정렬
-                </Button>
-              ) : null}
-              {assets.length > 0 ? (
-                <Button
-                  size="sm"
-                  onClick={() => void blurFaces()}
-                  loading={facing === "all"}
-                  disabled={uploading || batching || facing !== null || assets.every((a) => a.faceChecked)}
-                  title={assets.every((a) => a.faceChecked) ? "모든 사진을 이미 확인했어요" : "사람 얼굴을 찾아 모자이크해요. 원본은 따로 보관돼요."}
-                >
-                  인물 모자이크
-                </Button>
-              ) : null}
-              <label
-                className={cx(
-                  "flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold",
-                  canReplicate ? "border-line text-fg" : "border-line text-faint",
-                )}
-                title={canReplicate ? "원클릭 자동 생성 때 물놀이 3장·시그니처 2장을 AI 영상으로 만들어요. 장당 요금이 나가요." : "설정에서 AI 영상 키(Replicate)를 넣으면 켤 수 있어요"}
-              >
-                <input
-                  type="checkbox"
-                  className="size-4 accent-[var(--color-accent)]"
-                  checked={project.style.animatePhotos}
-                  disabled={!canReplicate}
-                  onChange={(e) => editor.change("style", (s) => ({ ...s, animatePhotos: e.target.checked }))}
-                />
-                자동 생성 때 사진을 AI 영상으로
-              </label>
+              {/* Like the live site: no 분류·모자이크·자동 영상 buttons here (classification runs on import). */}
               <label
                 className="flex items-center gap-2 rounded-full border border-line px-3 py-1.5 text-xs font-semibold text-fg"
                 title="대본을 만들 때, 대사에 어울리는 무료 풍경 사진(CC0·CC BY·CC BY-SA) 1~2장을 장면 중간에 넣고 캡션에 출처를 붙여요."

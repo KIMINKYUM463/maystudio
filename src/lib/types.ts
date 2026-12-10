@@ -257,7 +257,7 @@ export const styleSchema = z.object({
   /** One-click creation also turns the water/signature photos into AI clips (Replicate, billed per clip). */
   animatePhotos: z.boolean().default(false),
   /** Script generation adds 1~2 free scenery shots (CC0/BY/BY-SA) that fit the lines, credited in the caption. */
-  autoScenery: z.boolean().default(true),
+  autoScenery: z.boolean().default(false),
   /** Season for AI season images (photo → seasonal 9:16 image → AI clip). */
   season: z.enum(SEASONS).default("auto"),
   /** Shows the real-review card (needs a review line). */
