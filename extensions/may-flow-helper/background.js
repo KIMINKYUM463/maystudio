@@ -30,7 +30,8 @@ async function releaseDebugger(tabId) {
 }
 
 async function trustedInput(tabId, msg) {
-  const zoom = await chrome.tabs.getZoom(tabId).catch(() => 1)
+  // 메이 12/11: 디버거 마우스 좌표는 페이지와 같은 CSS 픽셀이다. 확대 배율을 곱하면 확대된 Flow에서 한 줄 아래(「거부」)가 눌렸다
+  const zoom = 1
   if (msg.type === "trusted-hover") {
     await cdp(tabId, "Input.dispatchMouseEvent", { type: "mouseMoved", x: msg.x * zoom, y: msg.y * zoom })
   } else if (msg.type === "trusted-click") {
