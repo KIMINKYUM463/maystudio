@@ -85,8 +85,30 @@ const SUBTITLE_LEAD_SEC = 0.11;
  * Times each phrase on screen. With the voice's word timings, a phrase appears 0.11s before its first word is
  * spoken (same as our previews); without them, phrases share the scene in proportion to their length.
  */
-export function timeChunks(text: string, durationInFrames: number, maxChars = MAX_CHUNK_CHARS, wordStarts?: number[], fps = 30): TimedChunk[] {
-  const chunks = subtitleChunks(text, maxChars);
+/**
+ * 자막 나누기·합치기 (메이 2026-12-11): the user's own split, as words per subtitle ([3, 2, 4]). Used only while it still fits
+ * the sentence (same word count); after the sentence is edited it falls back to the automatic split.
+ */
+export function chunksWithSplits(text: string, maxChars = MAX_CHUNK_CHARS, splits?: number[]): string[] {
+  const words = text.replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
+  if (splits?.length && splits.every((n) => n >= 1) && splits.reduce((a, b) => a + b, 0) === words.length) {
+    let at = 0;
+    return splits.map((n) => {
+      const chunk = words.slice(at, at + n).join(" ");
+      at += n;
+      return chunk;
+    });
+  }
+  return subtitleChunks(text, maxChars);
+}
+
+/** Words per subtitle of what is shown now (the starting point for a manual split or merge). */
+export function splitsOf(chunks: string[]): number[] {
+  return chunks.map((c) => c.split(" ").filter(Boolean).length);
+}
+
+export function timeChunks(text: string, durationInFrames: number, maxChars = MAX_CHUNK_CHARS, wordStarts?: number[], fps = 30, splits?: number[]): TimedChunk[] {
+  const chunks = chunksWithSplits(text, maxChars, splits);
   if (chunks.length === 0 || durationInFrames <= 0) return [];
   const wordCount = text.replace(/\s+/g, " ").trim().split(" ").filter(Boolean).length;
   if (wordStarts && wordStarts.length === wordCount) {

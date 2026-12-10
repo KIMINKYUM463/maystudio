@@ -531,7 +531,7 @@ export function VideoEditorDialog({
 
           {scenes.length ? (
             <div className="mx-auto mt-5 max-w-[1400px]">
-              <Timeline props={videoProps} currentFrame={frame} onSeek={seek} activeScene={activeScene} />
+              <Timeline props={videoProps} currentFrame={frame} onSeek={seek} activeScene={activeScene} onSplits={(id, subtitleSplits) => updateScene(id, { subtitleSplits })} />
             </div>
           ) : null}
         </div>

@@ -41,6 +41,8 @@ export type VideoScene = {
   audioSrc: string | null;
   /** Word start times in the narration clip (seconds); subtitles appear with the voice when present. */
   wordStarts?: number[];
+  /** 자막 나누기·합치기 (words per chunk). */
+  subtitleSplits?: number[];
 };
 
 export type VideoProduct = Pick<
@@ -98,6 +100,7 @@ export function buildVideoProps(project: Project, resolveFile: (file: string) =>
       durationInFrames: Math.round(sceneDurationSec(scene, useAudio, project.style.sentenceGapSec ?? NARRATION_TAIL_SEC) * FPS),
       audioSrc: useAudio && scene.audioFile ? resolveFile(scene.audioFile) : null,
       wordStarts: useAudio && scene.audioFile ? scene.wordStarts : undefined,
+      subtitleSplits: scene.subtitleSplits,
     };
   });
   const { name, region, priceText, originalPriceText, rating, features, platform } = project.product;

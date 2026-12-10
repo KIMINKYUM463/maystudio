@@ -2,7 +2,9 @@
 
 import { useMemo, useState } from "react";
 import { cx } from "@/components/ui";
-import { timeChunks } from "@/lib/script/subtitles";
+import { chunksWithSplits, splitsOf, timeChunks } from "@/lib/script/subtitles";
+import { BOLD_SUBTITLES } from "@/remotion/SceneView";
+import { MAY_SUBTITLE } from "@/remotion/theme";
 import { FPS, transitionFramesFor, videoDurationInFrames, type VideoProps } from "@/lib/video/props";
 
 const BASE_PX_PER_SEC = 64;
@@ -29,13 +31,18 @@ export function Timeline({
   currentFrame,
   onSeek,
   activeScene,
+  onSplits,
 }: {
   props: VideoProps;
   currentFrame: number;
   onSeek: (frame: number) => void;
   activeScene: string | null;
+  /** 자막 나누기·합치기: words per chunk for a scene; undefined = automatic again. */
+  onSplits?: (sceneId: string, splits: number[] | undefined) => void;
 }) {
   const [zoom, setZoom] = useState(1);
+  const [picked, setPicked] = useState<{ sceneId: string; index: number } | null>(null);
+  const maxChars = props.style.subtitleStyle === "bold" ? BOLD_SUBTITLES.maxChars : props.style.subtitleStyle === "may" ? MAY_SUBTITLE.maxChars : undefined;
   const pxPerFrame = (BASE_PX_PER_SEC * zoom) / FPS;
   const total = videoDurationInFrames(props);
   const overlap = transitionFramesFor(props.style.template);
@@ -51,16 +58,20 @@ export function Timeline({
         frames: shotFrames,
         src: shot.imageSrc,
       }));
+      // Same split and timing as the video (단어 시간·나누기·합치기 포함).
       const chunks: (Block & { text: string })[] = timeChunks(
         scene.narration || scene.caption.replace(/\n/g, " "),
         scene.durationInFrames,
-        props.style.subtitleStyle === "bold" ? 6 : undefined,
+        maxChars,
+        scene.narration ? scene.wordStarts : undefined,
+        FPS,
+        scene.subtitleSplits,
       ).map((c, k) => ({ key: `${scene.id}-c${k}`, from: from + c.from, frames: c.durationInFrames, text: c.text }));
       scenes.push({ scene, from, frames: scene.durationInFrames, shots, chunks });
       from += scene.durationInFrames - (i < props.scenes.length - 1 ? overlap : 0);
     }
     return scenes;
-  }, [props, overlap]);
+  }, [props, overlap, maxChars]);
 
   const width = total * pxPerFrame;
   const seconds = Math.ceil(total / FPS);
@@ -117,8 +128,10 @@ export function Timeline({
                 s.chunks.map((c) => (
                   <div
                     key={c.key}
-                    title={c.text}
+                    title={onSplits ? `${c.text} — 눌러서 나누기·합치기` : c.text}
+                    onClick={() => onSplits && s.scene.narration && setPicked({ sceneId: s.scene.id, index: s.chunks.indexOf(c) })}
                     className={cx(
+                      picked && picked.sceneId === s.scene.id && s.chunks.indexOf(c) === picked.index && "ring-2 ring-fg/70",
                       "absolute top-1.5 flex h-8 items-center overflow-hidden rounded-md border px-1.5 text-[11px] font-semibold whitespace-nowrap",
                       currentFrame >= c.from && currentFrame < c.from + c.frames
                         ? "border-accent bg-accent text-white"
@@ -171,6 +184,75 @@ export function Timeline({
           </div>
         </div>
       </div>
+      {picked && onSplits ? <SplitPanel props={props} picked={picked} maxChars={maxChars} onSplits={onSplits} onClose={() => setPicked(null)} /> : null}
     </section>
+  );
+}
+
+/** 자막 나누기·합치기 for the subtitle the user clicked: merge with a neighbour, or cut it between two words. */
+function SplitPanel({
+  props,
+  picked,
+  maxChars,
+  onSplits,
+  onClose,
+}: {
+  props: VideoProps;
+  picked: { sceneId: string; index: number };
+  maxChars?: number;
+  onSplits: (sceneId: string, splits: number[] | undefined) => void;
+  onClose: () => void;
+}) {
+  const scene = props.scenes.find((s) => s.id === picked.sceneId);
+  if (!scene) return null;
+  const chunks = chunksWithSplits(scene.narration, maxChars, scene.subtitleSplits);
+  const i = Math.min(picked.index, chunks.length - 1);
+  const splits = splitsOf(chunks);
+  const words = chunks[i]?.split(" ") ?? [];
+  const merge = (with_: number) => {
+    const a = Math.min(i, with_);
+    const next = [...splits];
+    next.splice(a, 2, splits[a] + splits[a + 1]);
+    onSplits(scene.id, next);
+  };
+  const cut = (after: number) => {
+    const next = [...splits];
+    next.splice(i, 1, after, splits[i] - after);
+    onSplits(scene.id, next);
+  };
+  const chip = "rounded-full border border-line px-2.5 py-1 text-xs font-semibold text-fg transition hover:border-accent disabled:opacity-40";
+  return (
+    <div className="flex flex-wrap items-center gap-2 border-t border-line bg-surface-2 px-4 py-3">
+      <span className="text-xs font-bold text-muted">자막 {i + 1}/{chunks.length}</span>
+      <button type="button" className={chip} disabled={i === 0} onClick={() => merge(i - 1)}>
+        ← 앞 자막과 합치기
+      </button>
+      <button type="button" className={chip} disabled={i >= chunks.length - 1} onClick={() => merge(i + 1)}>
+        뒤 자막과 합치기 →
+      </button>
+      {words.length > 1 ? (
+        <span className="flex flex-wrap items-center gap-1 text-xs text-muted">
+          나누기:
+          {words.map((w, k) => (
+            <span key={k} className="flex items-center gap-1">
+              <span className="rounded bg-surface px-1.5 py-0.5 font-semibold text-fg">{w}</span>
+              {k < words.length - 1 ? (
+                <button type="button" aria-label={`${w} 뒤에서 나누기`} title="여기서 나누기" onClick={() => cut(k + 1)} className="rounded-full border border-dashed border-accent/50 px-1.5 text-accent hover:bg-accent/10">
+                  ✂
+                </button>
+              ) : null}
+            </span>
+          ))}
+        </span>
+      ) : null}
+      {scene.subtitleSplits ? (
+        <button type="button" className={chip} onClick={() => onSplits(scene.id, undefined)}>
+          이 장면 자동으로 되돌리기
+        </button>
+      ) : null}
+      <button type="button" onClick={onClose} className="ml-auto text-xs font-semibold text-muted hover:text-fg">
+        닫기
+      </button>
+    </div>
   );
 }

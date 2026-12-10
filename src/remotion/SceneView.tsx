@@ -181,7 +181,7 @@ const CtaScene: React.FC<SceneProps> = ({ scene, style, theme }) => {
 
 /** Bold shorts: heavy gothic with a black outline, dead centre, 2~6 characters at a time. */
 // 메이 12/10 「굵은 고딕 말자막은 사이즈를 좀 더 작게」: 120 → 90 (outline 18 → 14, phrases up to 8 letters).
-const BOLD_SUBTITLES = { font: FONT.display, size: 90, centerY: 0.5, stroke: 14, maxChars: 8 };
+export const BOLD_SUBTITLES = { font: FONT.display, size: 90, centerY: 0.5, stroke: 14, maxChars: 8 };
 
 const SubtitleScene: React.FC<SceneProps> = ({ scene, theme, style }) => {
   const bold = style.subtitleStyle === "bold";
@@ -191,9 +191,9 @@ const SubtitleScene: React.FC<SceneProps> = ({ scene, theme, style }) => {
   const chunks = useMemo(
     () =>
       scene.narration && scene.wordStarts
-        ? timeChunks(scene.narration, scene.durationInFrames, maxChars, scene.wordStarts, fps)
-        : timeChunks(scene.narration || scene.caption.replace(/\n/g, " "), scene.durationInFrames, maxChars),
-    [scene.narration, scene.caption, scene.durationInFrames, maxChars, scene.wordStarts, fps],
+        ? timeChunks(scene.narration, scene.durationInFrames, maxChars, scene.wordStarts, fps, scene.subtitleSplits)
+        : timeChunks(scene.narration || scene.caption.replace(/\n/g, " "), scene.durationInFrames, maxChars, undefined, fps, scene.subtitleSplits),
+    [scene.narration, scene.caption, scene.durationInFrames, maxChars, scene.wordStarts, fps, scene.subtitleSplits],
   );
   if (!theme.subtitles) return null;
   if (may) {
@@ -246,7 +246,7 @@ export const SceneView: React.FC<SceneProps> = (props) => {
     const may = style.subtitleStyle === "may";
     const bold = style.subtitleStyle === "bold";
     const maxChars = bold ? BOLD_SUBTITLES.maxChars : may ? MAY_SUBTITLE.maxChars : undefined;
-    const chunks = timeChunks(scene.narration, scene.durationInFrames, maxChars, scene.wordStarts, videoFps);
+    const chunks = timeChunks(scene.narration, scene.durationInFrames, maxChars, scene.wordStarts, videoFps, scene.subtitleSplits);
     if (chunks.length < scene.shots.length) return undefined;
     // Shot i starts with the phrase at an even share of the phrases (2 shots, 6 phrases → phrase 0 and 3).
     return scene.shots.map((_, i) => chunks[Math.round((i * chunks.length) / scene.shots.length)].from);

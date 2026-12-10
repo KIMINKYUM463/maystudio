@@ -247,6 +247,8 @@ export const sceneSchema = z.object({
   audioDurationSec: z.number().optional(),
   /** When each word starts in this scene's narration clip (seconds), from the TTS alignment; subtitles follow it. */
   wordStarts: z.array(z.number()).optional(),
+  /** 자막 나누기·합치기: words per subtitle chunk; ignored once the narration no longer has that many words. */
+  subtitleSplits: z.array(z.number().int().min(1)).max(80).optional(),
 });
 
 export const styleSchema = z.object({
