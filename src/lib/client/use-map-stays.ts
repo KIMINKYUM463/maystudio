@@ -13,7 +13,7 @@ export function useMapStays(): MapStay[] {
     if (shared) return;
     pending ??= fetch("/api/stay-map")
       .then((r) => (r.ok ? r.json() : { stays: MAP_STAYS }))
-      .then((d: { stays?: MapStay[] }) => (Array.isArray(d.stays) && d.stays.length ? d.stays : MAP_STAYS))
+      .then((d: { stays?: MapStay[] }) => (Array.isArray(d.stays) && d.stays.length ? withLink(d.stays) : MAP_STAYS))
       .catch(() => MAP_STAYS);
     let alive = true;
     void pending.then((list) => {
@@ -25,4 +25,11 @@ export function useMapStays(): MapStay[] {
     };
   }, []);
   return stays;
+}
+
+/** 쿠팡 링크 없는 숙소는 뺀다 (메이 2026-12-11): picking one would leave the project without photos. The bundled copy has no
+ * links at all, so it is kept whole when the live list is unavailable. */
+function withLink(stays: MapStay[]): MapStay[] {
+  const linked = stays.filter((s) => s.coupangUrl);
+  return linked.length ? linked : stays;
 }

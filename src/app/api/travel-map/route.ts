@@ -59,7 +59,7 @@ const PICK_SCRIPT = `<style>.may-pick{margin-left:auto;border:0;border-radius:99
     document.querySelectorAll("#list li .meta").forEach(function(meta){
       if (meta.querySelector(".may-pick")) return;
       var nm = meta.closest("li") && meta.closest("li").querySelector(".nm");
-      if (!nm) return;
+      if (!nm || !meta.querySelector("a.cp")) return; // 쿠팡 링크 없는 숙소는 만들 수 없다
       var b = document.createElement("button");
       b.type = "button"; b.className = "may-pick"; b.textContent = "이 숙소로 만들기";
       b.addEventListener("click", function(e){ e.stopPropagation(); e.preventDefault();
