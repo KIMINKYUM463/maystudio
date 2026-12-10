@@ -435,16 +435,31 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
               if (b instanceof Blob && /^image\//.test(b.type)) last = b
               return oc.apply(this, arguments)
             }
+            // 링크를 click() 대신 이벤트로 누르거나, 파일 주소(blob 아님)로 바로 내려받는 경우도 잡는다 (메이 12/11)
+            const grab = (a) => {
+              const armed = window.__mayDlArmed && Date.now() - window.__mayDlArmed < 60000
+              if (!armed || !a || !a.download || !a.href) return false
+              window.__mayDlArmed = 0
+              const pending = a.href.startsWith("blob:") && last ? Promise.resolve(last) : fetch(a.href, { credentials: "include" }).then((r) => r.blob())
+              last = null
+              pending.then((blob) => blob.arrayBuffer().then((buffer) => window.postMessage({ source: "may-dl", buffer, mime: blob.type }, location.origin, [buffer]))).catch(() => {})
+              return true
+            }
+            document.addEventListener(
+              "click",
+              (e) => {
+                const a = e.target instanceof Element ? e.target.closest("a[download]") : null
+                if (a && grab(a)) {
+                  e.preventDefault()
+                  e.stopImmediatePropagation()
+                }
+              },
+              true,
+            )
             const ac = HTMLAnchorElement.prototype.click
             HTMLAnchorElement.prototype.click = function () {
               const armed = window.__mayDlArmed && Date.now() - window.__mayDlArmed < 60000
-              if (armed && this.download && last && this.href.startsWith("blob:")) {
-                window.__mayDlArmed = 0
-                const blob = last
-                last = null
-                blob.arrayBuffer().then((buffer) => window.postMessage({ source: "may-dl", buffer, mime: blob.type }, location.origin, [buffer]))
-                return
-              }
+              if (armed && grab(this)) return
               return ac.apply(this, arguments)
             }
           },

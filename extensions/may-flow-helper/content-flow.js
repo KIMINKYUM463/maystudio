@@ -366,6 +366,27 @@
     return got
   }
 
+  async function largestAsbImage(src) {
+    const base = src.replace(/=[^/=]*$/, "")
+    let best = null
+    for (const suffix of ["=s0", "=w2160-h3840", "=s2048", "=d", ""]) {
+      try {
+        const res = await fetch(base + suffix, { credentials: "include" })
+        if (!res.ok) continue
+        const blob = await res.blob()
+        if (!/^image\//.test(blob.type)) continue
+        const bm = await createImageBitmap(blob)
+        const area = bm.width * bm.height
+        if (!best || area > best.w * best.h) best = { w: bm.width, h: bm.height, bytes: new Uint8Array(await blob.arrayBuffer()), mime: blob.type }
+        bm.close?.()
+        if (best && Math.max(best.w, best.h) >= 1500) break
+      } catch {
+        /* 이 크기는 안 됨 → 다음 */
+      }
+    }
+    return best && Math.max(best.w, best.h) > 600 && best.bytes.length >= MIN_IMAGE_BYTES ? best : null
+  }
+
   async function sendBytes(job, bytes, mime) {
     const CHUNK = 3 * 256 * 1024
     const total = Math.max(1, Math.ceil(bytes.length / CHUNK))
@@ -391,6 +412,15 @@
     let src = isImage ? video.currentSrc || video.src || "" : videoSrc(video)
     // 미리보기 크기로 줄인 구글 이미지 주소(=w300-h533 등)는 원본 크기(=s0)로 받는다
     if (isImage && /googleusercontent|ggpht/.test(src) && /=[swh]\d+[^/=]*$/.test(src)) src = src.replace(/=[swh]\d+[^/=]*$/, "=s0")
+    // Flow 결과 주소(flow.google.com/asb/…)는 크기 지정이 없으면 286px 미리보기를 준다 (메이 12/11: 286×512로 들어옴)
+    // → 크기를 붙인 주소들을 받아 보고 가장 큰 그림을 쓴다
+    if (isImage && /flow\.google\.com\/asb\//.test(src)) {
+      const best = await largestAsbImage(src)
+      if (best) {
+        log(`큰 이미지(${best.w}×${best.h})로 받았어요.`)
+        return sendBytes(job, best.bytes, best.mime)
+      }
+    }
     const MIN_BYTES = isImage ? MIN_IMAGE_BYTES : MIN_VIDEO_BYTES
     let bytes = null
     let mime = isImage ? "image/png" : "video/mp4"
