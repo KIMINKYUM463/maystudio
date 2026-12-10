@@ -309,7 +309,7 @@
       // Flow가 만든 결과(구글 저장소·blob). 작은 아이콘·프로필 사진은 뺀다
       // 대화창 안 결과는 작은 미리보기(가로 300px 안팎)로 뜬다 → 200px 이상이면 결과로 본다 (메이 12/10: 만들어졌는데 못 가져옴)
       const big = Math.max(img.naturalWidth || 0, img.getBoundingClientRect().width || 0) >= 200 && Math.max(img.naturalHeight || 0, img.getBoundingClientRect().height || 0) >= 200
-      return src && /googleusercontent|ggpht|storage\.googleapis|labs\.google|^blob:|^data:image/.test(src) && big
+      return src && /googleusercontent|ggpht|storage\.googleapis|labs\.google|flow\.google\.com\/asb\/|^blob:|^data:image/.test(src) && big
     })
   const currentImageKeys = () => resultImages().map(imgKey)
   function newImage(baseline) {
