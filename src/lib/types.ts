@@ -294,7 +294,7 @@ export const voiceSchema = z.object({
 export const copySchema = z.object({
   caption: z.string().max(2200).default(""),
   hashtags: z.array(z.string().max(40)).max(10).default([]),
-  commentKeyword: z.string().max(10).default("숙소"),
+  commentKeyword: z.string().max(10).default(""),
   pinnedComment: z.string().max(300).default(""),
   dmTemplate: z.string().max(1000).default(""),
   /** Item number on the profile link page ("프로필링크 174번"); assigned once, kept by duplicates. */
@@ -381,7 +381,8 @@ export const settingsSchema = z.object({
   replicateKey: z.string().default(""),
   replicateModel: z.string().default(DEFAULT_REPLICATE_MODEL),
   instagramHandle: z.string().max(30).default(""),
-  defaultCommentKeyword: z.string().max(10).default("숙소"),
+  /** Unused since 2026-12-10: each reel picks its own keyword from the script (lib/script/keyword.ts). */
+  defaultCommentKeyword: z.string().max(10).default(""),
   linkPageTitle: z.string().max(40).default("여행 숙소 큐레이션"),
   linkPageBio: z.string().max(120).default("영상 속 숙소 예약 링크를 모아뒀어요"),
   /** 우리 가족: reference photo (DATA_DIR-relative), who is in it, and the mother's sleeves for first-person hand shots. */

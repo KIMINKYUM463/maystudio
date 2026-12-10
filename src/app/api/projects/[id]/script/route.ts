@@ -1,5 +1,6 @@
-import { buildCopy, hookLineFor } from "@/lib/script/copy";
+import { buildCopy, hookLineFor, withoutPlaceTags } from "@/lib/script/copy";
 import { applyTextOverrides } from "@/lib/script/generator";
+import { AUTO_KEYWORDS, pickKeyword } from "@/lib/script/keyword";
 import { refitReviewShots, scriptFor, shotSecFor } from "@/lib/script/review";
 import { readJsonBody, route } from "@/lib/server/http";
 import { blurNewFaces } from "@/lib/server/face-blur";
@@ -23,7 +24,9 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
   const { id } = await params;
   const body = bodySchema.parse(await readJsonBody(request));
   const [current, settings] = await Promise.all([getProject(id), getSettings()]);
-  const keyword = current.copy.commentKeyword || settings.defaultCommentKeyword || "숙소";
+  // A keyword the user typed stays; otherwise each reel gets its own from the script (picked below).
+  const ownKeyword = AUTO_KEYWORDS.has(current.copy.commentKeyword.trim()) ? "" : current.copy.commentKeyword.trim();
+  let keyword = ownKeyword;
   const linkNumber = current.copy.linkNumber ?? (current.style.template === "review" ? await nextLinkNumber() : undefined);
   // "↓ 최종에 넣기": when the user sent photos to the final lane, the script uses only those (in that order).
   const finals = current.assets.filter((a) => a.final && !a.scenery);
@@ -47,7 +50,7 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
       if (project.style.template === "review") {
         scenes = refitReviewShots(scenes, project.assets, shotSecFor(project.style));
       }
-      aiHashtags = result.hashtags;
+      aiHashtags = project.style.showPlace ? result.hashtags : withoutPlaceTags(result.hashtags, project.product);
       source = "ai";
     } catch (error) {
       warning = `AI 대본 생성에 실패해 템플릿 대본을 사용했습니다. (${error instanceof Error ? error.message : "알 수 없는 오류"})`;
@@ -81,6 +84,7 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
     }
   }
 
+  if (!ownKeyword) keyword = pickKeyword(scenes.map((s) => s.narration || s.caption).join(" "));
   const copy = buildCopy({ ...project, assets, scenes }, hookLineFor(scenes, project.style.template), keyword);
   if (aiHashtags.length) {
     copy.caption = copy.caption.replace(copy.hashtags.map((t) => `#${t}`).join(" "), aiHashtags.map((t) => `#${t}`).join(" "));
@@ -92,7 +96,7 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
     ...cleared,
     assets,
     scenes,
-    copy,
+    copy: { ...copy, commentKeyword: keyword },
     status: cleared.status === "draft" ? "scripted" : cleared.status,
   });
   // Scenery can show people too: same mosaic as the stay's own photos.

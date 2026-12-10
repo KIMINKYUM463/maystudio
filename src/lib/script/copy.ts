@@ -40,6 +40,37 @@ export function normalizeTag(tag: string): string {
   return tag.replace(/^#+/, "").replace(/[\s#.,!?'"()[\]{}]/g, "");
 }
 
+const PROVINCES: Record<string, string[]> = {
+  경북: ["경상북도"], 경남: ["경상남도"], 전북: ["전라북도", "전북특별자치도"], 전남: ["전라남도"],
+  충북: ["충청북도"], 충남: ["충청남도"], 강원: ["강원도", "강원특별자치도"], 제주: ["제주도", "제주특별자치도"],
+  경기: ["경기도"], 서울: ["서울특별시"], 부산: ["부산광역시"], 인천: ["인천광역시"], 대구: ["대구광역시"],
+  광주: ["광주광역시"], 대전: ["대전광역시"], 울산: ["울산광역시"],
+};
+
+/** Place words of this stay (region parts with and without 시·군·구, long province names, the stay name). */
+export function placeWords(product: Pick<Product, "region" | "name">): string[] {
+  const words = new Set<string>();
+  for (const raw of product.region.split(/[\s,·|/]+/)) {
+    const w = normalizeTag(raw);
+    if (w.length < 2) continue;
+    words.add(w);
+    const bare = w.replace(/(특별자치도|특별시|광역시|도|시|군|구|읍|면)$/, "");
+    if (bare.length >= 2) words.add(bare);
+    for (const [short, longs] of Object.entries(PROVINCES)) {
+      if (w === short || longs.includes(w)) [short, ...longs].forEach((x) => words.add(x));
+    }
+  }
+  const name = normalizeTag(product.name.split(/\s/)[0] ?? "");
+  if (name.length >= 2) words.add(name);
+  return [...words];
+}
+
+/** 지명 비공개 (메이 규칙): drops hashtags that carry the stay's region or name. */
+export function withoutPlaceTags(tags: string[], product: Pick<Product, "region" | "name">): string[] {
+  const words = placeWords(product);
+  return tags.filter((t) => !words.some((w) => t.includes(w)));
+}
+
 export function buildHashtags(product: Product, template: TemplateId): string[] {
   const region = normalizeTag(product.region.split(/[\s,·]/)[0] ?? "");
   const city = normalizeTag(product.region.trim().split(/[\s,·]+/).at(-1) ?? "");
@@ -58,7 +89,7 @@ export function buildHashtags(product: Product, template: TemplateId): string[] 
 
 type CopySource = {
   product: Product;
-  style: Pick<Style, "template" | "showName" | "watermark">;
+  style: Pick<Style, "template" | "showName" | "watermark"> & Partial<Pick<Style, "showPlace">>;
   copy?: Pick<Copy, "linkNumber">;
   /** Photo names (AI-labelled) fill the ✔️ list when the listing has fewer than four features. */
   assets?: (Pick<Asset, "label" | "group"> & Partial<Pick<Asset, "id" | "credit">>)[];
@@ -169,7 +200,8 @@ export function buildReviewCaption({ product, style, copy, assets = [], scenes =
 }
 
 export function buildCaption({ product, style, assets, scenes }: CopySource, hookLine: string, keyword: string, hashtags: string[]): string {
-  const place = [product.region, style.showName && product.name].filter(Boolean).join(" | ");
+  // 지명 비공개: the region shows only when 「장소 보이기」 is on.
+  const place = [style.showPlace && product.region, style.showName && product.name].filter(Boolean).join(" | ");
   const info = [
     place && `📍 ${place}`,
     product.priceText &&
@@ -183,7 +215,7 @@ export function buildCaption({ product, style, assets, scenes }: CopySource, hoo
     "",
     hashtags.map((t) => `#${t}`).join(" "),
     "",
-    `👉 숙소 정보는 댓글에 '${keyword}' 남겨주세요! DM으로 보내드려요`,
+    keyword ? `👉 숙소 정보는 댓글에 '${keyword}' 남겨주세요! DM으로 보내드려요` : "👉 숙소 정보는 아무 댓글이나 달아주세요! DM으로 보내드려요",
   );
   const credit = creditLine({ assets, scenes });
   if (credit) lines.push("", credit);
@@ -191,7 +223,7 @@ export function buildCaption({ product, style, assets, scenes }: CopySource, hoo
 }
 
 export function buildPinnedComment(keyword: string, template: TemplateId = "emotional"): string {
-  return template === "review"
+  return template === "review" || !keyword
     ? "📌 숙소 정보는 아무 댓글이나 남겨주시면 DM으로 보내드려요! 팔로우하셔야 DM이 잘 가요 (광고·제휴 링크 포함)"
     : `📌 숙소 정보는 댓글에 '${keyword}' 남기면 DM으로 보내드려요! (광고·제휴 링크 포함)`;
 }
@@ -216,7 +248,8 @@ export function fillDmLink(dmTemplate: string, link: string): string {
 
 export function buildCopy(source: CopySource, hookLine: string, keyword: string): Copy {
   const { template } = source.style;
-  const hashtags = buildHashtags(source.product, template);
+  const all = buildHashtags(source.product, template);
+  const hashtags = source.style.showPlace ? all : withoutPlaceTags(all, source.product);
   return {
     caption:
       template === "review"

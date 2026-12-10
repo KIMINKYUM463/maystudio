@@ -1,5 +1,6 @@
 "use client";
 
+import { AUTO_KEYWORDS, pickKeyword } from "@/lib/script/keyword";
 import { useState } from "react";
 import { CopyButton } from "@/components/CopyButton";
 import { toast } from "@/components/toast";
@@ -59,7 +60,7 @@ export function CopyStep({ project, editor }: StepProps) {
   function rebuild() {
     if (copy.caption && !confirm("직접 고친 문구가 새 문구로 바뀌어요. 계속할까요?")) return;
     const hook = hookLineFor(project.scenes, project.style.template) || product.name;
-    setCopy(buildCopy(project, hook, copy.commentKeyword || "숙소"));
+    setCopy(buildCopy(project, hook, AUTO_KEYWORDS.has(copy.commentKeyword) ? pickKeyword(project.scenes.map((x) => x.narration || x.caption).join(" ")) : copy.commentKeyword));
     toast.success("상품 정보와 훅으로 문구를 다시 만들었어요.");
   }
 
@@ -150,7 +151,7 @@ export function CopyStep({ project, editor }: StepProps) {
         <SectionTitle title="댓글 → DM 자동화 설정 (ManyChat 등)" />
         <ol className="list-decimal space-y-1.5 pl-5 text-sm text-muted">
           <li>인스타그램을 프로페셔널(비즈니스/크리에이터) 계정으로 전환하고 ManyChat 같은 DM 자동화 도구에 연결해요.</li>
-          {isReview ? (
+          {isReview || !copy.commentKeyword ? (
             <li>
               트리거를 <b className="text-fg">특정 게시물 댓글</b>, 키워드 조건을 <b className="text-fg">모든 댓글(Any comment)</b>로
               설정해요. 캡션이 &quot;아무 댓글이나 남겨주시면&quot;이라서 키워드를 걸면 DM이 안 가요.

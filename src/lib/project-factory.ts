@@ -48,7 +48,7 @@ export function createEmptyProject(
     voice: defaults.projectDefaults?.voice
       ? voiceSchema.parse({ ...defaultVoice(defaults), ...defaults.projectDefaults.voice })
       : defaultVoice(defaults),
-    copy: copySchema.parse({ commentKeyword: defaults.defaultCommentKeyword ?? "숙소" }),
+    copy: copySchema.parse({ commentKeyword: "" }),
     render: { status: "idle", progress: 0 },
   });
 }

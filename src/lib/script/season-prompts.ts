@@ -35,11 +35,19 @@ const SEASON_LOOKS: Record<ConcreteSeason, string> = {
  * The scene line only sets the mood; it must never add buildings, signs or objects the stay does not have.
  */
 export type PeopleMode = "none" | "pov" | "family";
-export type PeopleOptions = { people?: PeopleMode; familyMembers?: string; momSleeves?: string; hasFamilyPhoto?: boolean };
+export type PeopleOptions = { people?: PeopleMode; familyMembers?: string; momSleeves?: string; hasFamilyPhoto?: boolean; season?: ConcreteSeason };
+
+/** Mother's sleeves when the setting is blank: follows the reel's season (메이 12/10 「계절에 맞아야 하니깐」). */
+export const SEASON_SLEEVES: Record<ConcreteSeason, string> = {
+  spring: "a light beige cotton cardigan",
+  summer: "a short-sleeved white linen shirt (bare forearm)",
+  autumn: "an oatmeal knit cardigan",
+  winter: "a thick cream wool knit sweater",
+};
 
 /** 우리 방식(1인칭 폰 촬영·가족): who appears in the picture and how (메이 2026-12-10, 가족은 카메라 보고 웃어도 됨). */
 export function peopleLines(opts: PeopleOptions = {}): string[] {
-  const sleeves = opts.momSleeves?.trim();
+  const sleeves = opts.momSleeves?.trim() || (opts.season ? SEASON_SLEEVES[opts.season] : "");
   const indoor = "If this is indoors, everyone is barefoot or in socks or slippers, never shoes.";
   if (opts.people === "pov")
     return [
@@ -67,7 +75,7 @@ export function buildSeasonPrompt(season: ConcreteSeason, sceneLine = "", opts: 
     "Keep the same time of day and the same lighting as the photo (a night photo stays night with the same lamps on); only the seasonal details change.",
     // A first test turned a ski slope into rice paddies; the stay's surroundings must never be invented.
     "Keep the surrounding landscape the same too: same mountains, slopes, sea, lawns and terrain. Do not add fields, crops, water or plants that are not in the photo; only recolor what is there.",
-    ...peopleLines(opts),
+    ...peopleLines({ season, ...opts }),
     `Natural, sharp detail like a real photo. No text, no logos, no watermarks, no borders${opts.people === "family" ? "" : ", no visible faces"}.`,
     line ? `The reel line over this shot (mood only, do not write it): "${line}".` : "",
   ]

@@ -397,8 +397,8 @@ export function SettingsForm() {
             <Field label="가족 구성" hint="사진 속 가족을 짧게. 예: 엄마, 아빠, 7살 딸(빨간 곱창밴드), 5살 아들(동그란 안경)" htmlFor="familyMembers">
               <input id="familyMembers" className={inputClass} maxLength={120} placeholder="엄마, 아빠, 7살 딸, 5살 아들" {...text("familyMembers")} />
             </Field>
-            <Field label="엄마 소매" hint="1인칭 컷에서 컵·숟가락 등을 든 손에 보이는 옷. 예: 오트밀색 니트 가디건" htmlFor="momSleeves">
-              <input id="momSleeves" className={inputClass} maxLength={80} placeholder="오트밀색 니트 가디건" {...text("momSleeves")} />
+            <Field label="엄마 소매" hint="비워 두면 계절에 맞춰 자동(겨울 두꺼운 니트·여름 린넨 반팔 등). 적으면 계절과 상관없이 이 옷으로 나와요" htmlFor="momSleeves">
+              <input id="momSleeves" className={inputClass} maxLength={80} placeholder="비우면 계절에 맞게 자동" {...text("momSleeves")} />
             </Field>
             <p className="text-xs text-muted">가족 사진은 이미지를 만들 때만 AI에 같이 보내요. 가족·소매 글은 아래 「저장하기」를 눌러야 저장돼요.</p>
           </div>
@@ -411,9 +411,7 @@ export function SettingsForm() {
           <Field label="인스타그램 아이디 (워터마크)" htmlFor="instagramHandle">
             <input id="instagramHandle" className={inputClass} maxLength={30} placeholder="@my_travel" {...text("instagramHandle")} />
           </Field>
-          <Field label="기본 댓글 키워드" htmlFor="defaultCommentKeyword">
-            <input id="defaultCommentKeyword" className={inputClass} maxLength={10} {...text("defaultCommentKeyword")} />
-          </Field>
+          <p className="self-end text-xs text-muted">댓글 키워드는 숙소마다 대본의 핵심 소구점으로 자동으로 정해져요(예: 온천·바다·캠핑). 훅·대본 단계에서 바꿀 수 있어요.</p>
           <Field label="링크 페이지 제목" htmlFor="linkPageTitle">
             <input id="linkPageTitle" className={inputClass} maxLength={40} {...text("linkPageTitle")} />
           </Field>

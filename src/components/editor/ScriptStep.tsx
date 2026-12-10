@@ -183,9 +183,10 @@ export function ScriptStep({ project, editor, settings, part = "text" }: StepPro
               이 템플릿은 키워드 대신 <b className="text-fg">아무 댓글</b>이나 달면 DM이 가는 방식이에요. 영상 끝에 CTA 장면도 없어요.
             </p>
           ) : (
-          <Field label="댓글 키워드" hint="짧고 영상 분위기에 맞는 말일수록 댓글이 많아요" htmlFor="keyword">
+          <Field label="댓글 키워드" hint="2글자 이하. 비워 두면 대본의 핵심 소구점으로 정하고, 맞는 말이 없으면 「아무 댓글」로 받아요" htmlFor="keyword">
             <input
               id="keyword"
+              placeholder="비우면 대본 보고 자동 · 없으면 아무 댓글"
               className={inputClass}
               maxLength={10}
               value={project.copy.commentKeyword}
