@@ -9,7 +9,9 @@ export type ImportResult = {
   images: ImportedImage[];
   /** Photos guests attached to the listing's best review (Coupang embeds them in the page). */
   reviewImages?: ImportedImage[];
-  /** The priciest room's own photos (메이 Flow 도우미 opens its photo window); then only this room's shots are kept. */
+  /** Every room's photos/facts from the 메이 Flow 도우미 (it opens each room's photo window). */
+  roomOptions?: RoomOption[];
+  /** The chosen room's own photos; then only this room's shots are kept. */
   roomImages?: ImportedImage[];
 };
 
@@ -277,32 +279,51 @@ export function coupangRooms($: ReturnType<typeof load>): CoupangRoom[] {
 
 export const ROOM_LABEL_PREFIX = "객실: ";
 
-/** #may-room-photos (added by the helper): the priciest room's name, photos and facts (size, amenities). */
+export type RoomOption = { name: string; price: number; detail: string; images: ImportedImage[] };
+
+/**
+ * #may-room-photos (added by the helper): every room's photos and facts (size, amenities). Which room the reel uses is
+ * decided later (the one the reference reel shows, else the priciest); until then every room's shots are kept out of the
+ * listing gallery so other rooms don't slip in.
+ */
 export function withPriciestRoom(result: ImportResult, $: ReturnType<typeof load>, pageUrl: string): ImportResult {
   const raw = $("#may-room-photos").text();
   if (!raw) return result;
   try {
-    const room = JSON.parse(raw) as { name?: string; photos?: string[]; detail?: string };
-    const label = `${ROOM_LABEL_PREFIX}${str(room.name).slice(0, 24)}`;
-    const roomImages = (room.photos ?? []).flatMap((p) => {
-      const url = absolutize(coupangOriginalImage(p), pageUrl);
-      return url ? [{ url, label }] : [];
-    });
-    if (!roomImages.length) return result;
-    const keys = new Set(roomImages.map((i) => i.url.split("?")[0].split("/").pop()));
-    return {
-      ...result,
-      // The same shots are often in the listing gallery too: keep one copy (the room's).
-      images: result.images.filter((i) => !keys.has(i.url.split("?")[0].split("/").pop())),
-      roomImages,
-      product: {
-        ...result.product,
-        notes: [room.detail ? `대표 객실: ${room.detail}` : "", result.product.notes].filter(Boolean).join("\n").slice(0, 2000),
-      },
+    const data = JSON.parse(raw) as { rooms?: Array<{ name?: string; price?: number; photos?: string[]; detail?: string }> } & {
+      name?: string; price?: number; photos?: string[]; detail?: string;
     };
+    const list = data.rooms ?? [data];
+    const roomOptions: RoomOption[] = list.flatMap((room) => {
+      const label = `${ROOM_LABEL_PREFIX}${str(room.name).slice(0, 24)}`;
+      const images = (room.photos ?? []).flatMap((p) => {
+        const url = absolutize(coupangOriginalImage(p), pageUrl);
+        return url ? [{ url, label }] : [];
+      });
+      return images.length ? [{ name: str(room.name), price: Number(room.price) || 0, detail: str(room.detail), images }] : [];
+    });
+    if (!roomOptions.length) return result;
+    const keys = new Set(roomOptions.flatMap((r) => r.images.map((i) => i.url.split("?")[0].split("/").pop())));
+    return { ...result, images: result.images.filter((i) => !keys.has(i.url.split("?")[0].split("/").pop())), roomOptions };
   } catch {
     return result;
   }
+}
+
+/** The room the reel shows: `pick` (from the AI, by the reference script) or else the priciest. Its facts go to notes. */
+export function applyRoomChoice(result: ImportResult, pick?: number): ImportResult {
+  const options = result.roomOptions ?? [];
+  if (!options.length) return result;
+  const priciest = options.reduce((best, r, i) => (r.price > options[best].price ? i : best), 0);
+  const room = options[pick !== undefined && options[pick] ? pick : priciest];
+  return {
+    ...result,
+    roomImages: room.images,
+    product: {
+      ...result.product,
+      notes: [room.detail ? `대표 객실: ${room.detail}` : "", result.product.notes].filter(Boolean).join("\n").slice(0, 2000),
+    },
+  };
 }
 
 /** Cheapest room → 판매가 ("1박 16만 9천원~ · 4인이면 1인 4만 2천원"), and the room facts the script may sell ("최대 4인 · 싱글침대 4개"). */

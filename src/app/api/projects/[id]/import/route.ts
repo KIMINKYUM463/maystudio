@@ -4,6 +4,8 @@ import { downloadImages, fetchProductPage, parseHelperPage } from "@/lib/server/
 import { getProject, getSettings, updateProject } from "@/lib/server/store";
 import { visionReady } from "@/lib/server/photo-classify";
 import { pickBestPhotos } from "@/lib/server/photo-pick";
+import { pickRoomByReference } from "@/lib/server/room-pick";
+import { applyRoomChoice } from "@/lib/import-parser";
 import { MAX_ASSETS } from "@/lib/types";
 import { z } from "zod";
 
@@ -40,6 +42,11 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
   const reviewWanted = withImages && withReviewPhotos ? Math.min(result.reviewImages?.length ?? 0, slots) : 0;
   const listingSlots = slots - reviewWanted;
   const settings = await getSettings();
+  // Several rooms came back from the helper: the one the reference reel shows, else the priciest.
+  if (result.roomOptions?.length) {
+    const pick = await pickRoomByReference(result.roomOptions, project.product.refScript ?? "", settings).catch(() => undefined);
+    result = applyRoomChoice(result, pick);
+  }
   // With an AI key: take every listing photo, let the AI rank them, keep the best (not just the first 20 on the page).
   const listingImages = [...(result.roomImages ?? []), ...result.images];
   const smartPick = withImages && visionReady(settings) && listingSlots > 0 && (listingImages.length > listingSlots || Boolean(result.roomImages?.length));

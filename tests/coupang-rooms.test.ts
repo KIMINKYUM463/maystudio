@@ -33,7 +33,7 @@ describe("coupang rooms", () => {
 
 describe("priciest room photos (from the helper)", () => {
   it("adds the room's photos, drops their listing copies, and notes size/amenities", async () => {
-    const { withPriciestRoom } = await import("@/lib/import-parser");
+    const { withPriciestRoom, applyRoomChoice } = await import("@/lib/import-parser");
     const html = `<script id="may-room-photos" type="application/json">${JSON.stringify({
       name: "B (싱글베드 4개)",
       price: 218219,
@@ -41,9 +41,26 @@ describe("priciest room photos (from the helper)", () => {
       detail: "객실 - 18.0㎡(5평) 전기포트, 냉장고",
     })}</script>`;
     const base = { product: { notes: "베스트 리뷰" }, images: [{ url: "https://image.coupangcdn.com/image/C00924717/aaa.jpg", label: "부대시설" }, { url: "https://image.coupangcdn.com/image/x/ccc.jpg", label: "전경" }] };
-    const r = withPriciestRoom(base, load(html), "https://trip.coupang.com/tp/products/1");
+    const r = applyRoomChoice(withPriciestRoom(base, load(html), "https://trip.coupang.com/tp/products/1"));
     expect(r.roomImages?.map((i) => i.label)).toEqual(["객실: B (싱글베드 4개)", "객실: B (싱글베드 4개)"]);
     expect(r.images.map((i) => i.url.split("/").pop())).toEqual(["ccc.jpg"]);
     expect(r.product.notes?.startsWith("대표 객실: 객실 - 18.0㎡")).toBe(true);
+  });
+});
+
+describe("room choice", () => {
+  it("uses the AI's pick, else the priciest room", async () => {
+    const { applyRoomChoice } = await import("@/lib/import-parser");
+    const img = (n: string) => [{ url: `https://x.coupangcdn.com/${n}.jpg`, label: `객실: ${n}` }];
+    const base = {
+      product: { notes: "" },
+      images: [],
+      roomOptions: [
+        { name: "우주선 카라반", price: 150000, detail: "우주선 모양", images: img("ufo") },
+        { name: "스위트", price: 300000, detail: "넓은 객실", images: img("suite") },
+      ],
+    };
+    expect(applyRoomChoice(base, 0).roomImages?.[0].label).toBe("객실: ufo");
+    expect(applyRoomChoice(base).roomImages?.[0].label).toBe("객실: suite");
   });
 });

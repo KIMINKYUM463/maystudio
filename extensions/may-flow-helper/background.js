@@ -289,44 +289,56 @@ async function fetchPage(url) {
   return { ok: result.ok, html: result.html, url: result.url }
 }
 
-/** 쿠팡 페이지 안에서 실행: 가장 비싼 방의 사진 창을 열어 사진 주소를 모으고 #may-room-photos 로 붙인다 */
+/**
+ * 쿠팡 페이지 안에서 실행: 방마다(최대 8개) 「객실사진 및 정보 더보기」를 열어 사진·면적·비품을 모으고 #may-room-photos 로 붙인다.
+ * 어느 방을 쓸지는 메이스튜디오가 레퍼런스 대본을 보고 고른다(없으면 가장 비싼 방). 2026-12-10
+ */
 async function collectPriciestRoom() {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+  const modal = () => (document.querySelector(".travel-modal-container .carousel-image") ? document.querySelector(".travel-modal-container") : null)
   const rooms = [...document.querySelectorAll(".lodging-room-result > li.lodging-room")].map((li) => {
     const prices = [...li.querySelectorAll(".price-value__amount")].map((e) => Number(e.textContent.replace(/[^\d]/g, ""))).filter((n) => n > 0)
     return { li, name: li.querySelector(".room-header__item-name")?.textContent.trim() || "", price: prices.length ? Math.min(...prices) : 0 }
   })
-  const top = rooms.filter((r) => r.price > 0).sort((a, b) => b.price - a.price)[0]
-  if (!top) return { html: "" }
-  const open = [...top.li.querySelectorAll("a,button")].find((a) => /객실사진/.test(a.textContent))
-  if (!open) return { html: "" }
-  open.click()
-  let box = null
-  for (let i = 0; i < 20 && !box; i++) {
-    await sleep(300)
-    box = document.querySelector(".travel-modal-container .carousel-image") ? document.querySelector(".travel-modal-container") : null
+  const out = []
+  const seen = new Set()
+  for (const room of rooms.slice(0, 12)) {
+    if (out.length >= 8) break
+    const open = [...room.li.querySelectorAll("a,button")].find((a) => /객실사진/.test(a.textContent))
+    if (!open) continue
+    open.click()
+    let box = null
+    for (let i = 0; i < 20 && !box; i++) {
+      await sleep(250)
+      box = modal()
+    }
+    if (!box) continue
+    const urlOf = () => {
+      const m = (box.querySelector(".carousel-image")?.getAttribute("style") || "").match(/url\(["']?([^"')]+)["']?\)/)
+      return m && !/no-image/.test(m[1]) ? (m[1].startsWith("//") ? "https:" + m[1] : m[1]) : ""
+    }
+    const total = Number((box.innerText.match(/\d+\s*\/\s*(\d+)/) || [])[1] || 1)
+    const photos = []
+    for (let i = 0; i < Math.min(total, 10); i++) {
+      for (let k = 0; k < 10 && !urlOf(); k++) await sleep(150)
+      const u = urlOf()
+      if (u && !photos.includes(u)) photos.push(u)
+      box.querySelector(".carousel-nav.next")?.click()
+      await sleep(300)
+    }
+    const detail = (box.querySelector("dl.room-detail")?.innerText || "").replace(/\s+/g, " ").slice(0, 300)
+    ;(box.querySelector(".close, [class*='close']") || document.querySelector(".travel-modal-container [class*='close']"))?.click()
+    for (let i = 0; i < 10 && modal(); i++) await sleep(150)
+    // 같은 방이 한글·영문 이름으로 두 번 나올 때가 있다 → 첫 사진이 같으면 하나만
+    if (!photos.length || seen.has(photos[0])) continue
+    seen.add(photos[0])
+    out.push({ name: room.name, price: room.price, photos, detail })
   }
-  if (!box) return { html: "" }
-  const urlOf = () => {
-    const m = (box.querySelector(".carousel-image")?.getAttribute("style") || "").match(/url\(["']?([^"')]+)["']?\)/)
-    return m && !/no-image/.test(m[1]) ? m[1] : ""
-  }
-  const total = Number((box.innerText.match(/\d+\s*\/\s*(\d+)/) || [])[1] || 1)
-  const photos = []
-  for (let i = 0; i < Math.min(total, 15); i++) {
-    for (let k = 0; k < 10 && !urlOf(); k++) await sleep(200)
-    const u = urlOf()
-    if (u && !photos.includes(u)) photos.push(u.startsWith("//") ? "https:" + u : u)
-    box.querySelector(".carousel-nav.next")?.click()
-    await sleep(400)
-  }
-  const detail = (box.querySelector("dl.room-detail")?.innerText || "").replace(/\s+/g, " ").slice(0, 400)
-  // 창 닫기
-  ;(box.querySelector(".close, [class*='close']") || document.querySelector(".travel-modal-container [class*='close']"))?.click()
+  if (!out.length) return { html: "" }
   const tag = document.createElement("script")
   tag.type = "application/json"
   tag.id = "may-room-photos"
-  tag.textContent = JSON.stringify({ name: top.name, price: top.price, photos, detail })
+  tag.textContent = JSON.stringify({ rooms: out })
   document.body.appendChild(tag)
   return { html: document.documentElement.outerHTML }
 }
