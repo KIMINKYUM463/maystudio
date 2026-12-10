@@ -506,6 +506,15 @@
       }
       if (!(await state()).batch?.generating) return // 초기화·멈추기
       if (clickApproval()) job.approvedAt = Date.now()
+      // 크레딧이 모자라면 Flow 는 질문처럼 답하고 영상을 안 만든다 → 기다리지 말고 멈추고 알린다 (메이 12/10: 개인 계정 2크레딧에서 멈춰 있었음)
+      if (/need \d+ credits|only have \d+ credits|not enough credits|get more credits|크레딧이 (부족|모자)/i.test(lastChatReply())) {
+        const msg = "Flow 크레딧이 모자라요. 크레딧이 있는 계정(울트라)으로 바꾸고 새 프로젝트에서 '영상 만들기 시작'을 다시 눌러 주세요."
+        log(msg)
+        for (const j of ((await state()).batch?.jobs || []).filter((x) => ["queued", "uploaded", "running"].includes(x.status))) {
+          await update(j, { status: "failed", error: msg })
+        }
+        return
+      }
       // 1분이 지나도 승인·결과가 없고 Flow 가 물음표로 끝나는 답을 했으면 사람에게 알린다(한 번만)
       if (!job.askedLogged && !job.approvedAt && Date.now() - (job.sentAt || Date.now()) > 60000 && /\?\s*$/.test(lastChatReply())) {
         job.askedLogged = true
