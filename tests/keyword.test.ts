@@ -30,3 +30,17 @@ describe("no place names in hashtags", () => {
     expect(withoutPlaceTags(tags, { region: "경북 청송군", name: "소노벨 청송" })).toEqual(["숙소추천", "감성숙소"]);
   });
 });
+
+import { effectivePeople, isSharedBath } from "@/lib/script/season-prompts";
+describe("no family in shared baths", () => {
+  it("blocks family in 온천·노천탕·사우나, allows pools and private baths", () => {
+    expect(isSharedBath("야외 노천탕")).toBe(true);
+    expect(isSharedBath("사우나")).toBe(true);
+    expect(isSharedBath("스파")).toBe(true);
+    expect(isSharedBath("실내 수영장")).toBe(false);
+    expect(isSharedBath("객실 노천탕")).toBe(false);
+    expect(isSharedBath("워터파크")).toBe(false);
+    expect(effectivePeople("family", "야외 노천탕")).toBe("none");
+    expect(effectivePeople("family", "수영장")).toBe("family");
+  });
+});

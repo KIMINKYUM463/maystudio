@@ -1,7 +1,7 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import sharp from "sharp";
-import { buildSeasonPrompt, resolveSeason } from "../script/season-prompts";
+import { buildSeasonPrompt, defaultPeople, effectivePeople, resolveSeason } from "../script/season-prompts";
 import type { Asset, Project } from "../types";
 import { deleteProjectFile, inspectImage } from "./assets";
 import { BadRequestError } from "./http";
@@ -12,7 +12,6 @@ import {
   imageDataUri,
   outputFileUrl,
 } from "./replicate";
-import { defaultPeople } from "../script/season-prompts";
 import { getProject, getSettings, newId, projectFilePath, resolveDataPath, updateProject } from "./store";
 
 export type SeasonStatus = "starting" | "processing" | "succeeded" | "failed";
@@ -91,7 +90,7 @@ export async function startSeasonImage(id: string, assetId: string): Promise<Sea
   // Always repaint from the photo before any earlier season image, so seasons can be switched cleanly.
   const source = asset.preSeasonFile ?? asset.file;
   const bytes = await crop916(await fs.readFile(projectFilePath(id, source)));
-  const people = asset.people ?? defaultPeople(asset.label);
+  const people = effectivePeople(asset.people ?? defaultPeople(asset.label), asset.label);
   const familyPhoto =
     people === "family" && settings.familyPhotoFile ? await fs.readFile(resolveDataPath(settings.familyPhotoFile)).catch(() => null) : null;
   const prompt = buildSeasonPrompt(season, sceneLineFor(project, assetId), {

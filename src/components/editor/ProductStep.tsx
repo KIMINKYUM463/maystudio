@@ -12,7 +12,7 @@ import { planMediaUpload } from "@/lib/media-pair";
 import { animateTargets, type PhotoGroup } from "@/lib/photo-groups";
 import { quoteFromNotes } from "@/lib/review-quote";
 import { CLIP_COST_USD, DEFAULT_REPLICATE_MODEL, KRW_PER_USD, SEASON_IMAGE_COST_USD } from "@/lib/replicate-models";
-import { buildSeasonPrompt, defaultPeople, resolveSeason, SEASON_LABELS, type PeopleMode } from "@/lib/script/season-prompts";
+import { buildSeasonPrompt, defaultPeople, effectivePeople, isSharedBath, resolveSeason, SEASON_LABELS, type PeopleMode } from "@/lib/script/season-prompts";
 import { replicateReady, visionReady } from "@/lib/settings-view";
 import { CATEGORIES, MAX_ASSETS, SEASONS, type Category, type Product, type Project, type Season } from "@/lib/types";
 import { ANIMATE_POLL_MS, animatePath, AssetVideoClip, VIDEO_ACCEPT, waitForAnimate, type AnimateResult } from "./AssetVideoClip";
@@ -173,7 +173,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
         const prompt =
           kind === "image"
             ? buildSeasonPrompt(season, lineOf(asset.id), {
-                people: asset.people ?? defaultPeople(asset.label),
+                people: effectivePeople(asset.people ?? defaultPeople(asset.label), asset.label),
                 familyMembers: settings?.familyMembers,
                 momSleeves: settings?.momSleeves,
               })
@@ -837,7 +837,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                       <select
                         aria-label={`${asset.label} 사람`}
                         className="flex-1 rounded-md border border-line bg-surface px-2 py-1 text-xs text-fg"
-                        value={asset.people ?? defaultPeople(asset.label)}
+                        value={effectivePeople(asset.people ?? defaultPeople(asset.label), asset.label)}
                         onChange={(e) =>
                           editor.change("assets", (list) =>
                             list.map((a) => (a.id === asset.id ? { ...a, people: e.target.value as PeopleMode } : a)),
@@ -846,7 +846,13 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                       >
                         <option value="none">없음 (장소만)</option>
                         <option value="pov">1인칭 (엄마 폰 촬영)</option>
-                        <option value="family">우리 가족{settings?.familyPhotoFile ? "" : " (설정에 사진 없음)"}</option>
+                        {isSharedBath(asset.label) ? (
+                          <option value="family" disabled>
+                            우리 가족 (남녀 따로 쓰는 탕이라 안 돼요)
+                          </option>
+                        ) : (
+                          <option value="family">우리 가족{settings?.familyPhotoFile ? "" : " (설정에 사진 없음)"}</option>
+                        )}
                       </select>
                     </label>
                     {canSeason && !asset.videoFile && !asset.animateJobId ? (
