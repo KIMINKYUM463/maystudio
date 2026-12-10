@@ -92,12 +92,12 @@ const Shot: React.FC<MediaProps & { shot: VideoShot }> = ({ shot, ...media }) =>
   // then it holds its last good frame (reads as the camera stopping) instead of playing into the broken part.
   const clipSec = shot.videoSec ?? DEFAULT_CLIP_SEC;
   const endSec = shot.endSec ? Math.min(shot.endSec, clipSec) : clipSec;
-  const lead = shot.endSec && endSec < CLIP_LEAD_TRIM_SEC + 1 ? 0 : CLIP_LEAD_TRIM_SEC;
+  const lead = shot.startSec ? Math.min(shot.startSec, endSec - 0.2) : shot.endSec && endSec < CLIP_LEAD_TRIM_SEC + 1 ? 0 : CLIP_LEAD_TRIM_SEC;
   const usable = Math.max(0.2, endSec - lead);
   const cutSec = media.durationInFrames / fps;
-  const rate = Math.min(MAX_CLIP_SPEED, Math.max(shot.endSec ? MIN_CLIP_SPEED : 1, usable / Math.max(0.1, cutSec)));
+  const rate = Math.min(MAX_CLIP_SPEED, Math.max(MIN_CLIP_SPEED, usable / Math.max(0.1, cutSec)));
   const playFrames = Math.max(1, Math.floor((usable / rate) * fps));
-  const hold = Boolean(shot.endSec) && playFrames < media.durationInFrames;
+  const hold = Boolean(shot.endSec || shot.startSec) && playFrames < media.durationInFrames;
   const video = (
     <OffthreadVideo
       src={shot.videoSrc ?? ""}

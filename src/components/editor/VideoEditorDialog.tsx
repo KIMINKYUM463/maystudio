@@ -328,9 +328,10 @@ export function VideoEditorDialog({
                                   key={`${aid}-${k}`}
                                   src={projectFileUrl(project.id, asset.videoFile!)}
                                   clipSec={clipSecFromFile(asset.videoFile) ?? 4}
+                                  startSec={asset.clipStartSec || 0}
                                   endSec={asset.clipEndSec || 0}
                                   label={`컷 ${k + 1}${asset.label ? ` · ${asset.label}` : ""}`}
-                                  onChange={(sec) => editor.change("assets", (list) => list.map((a) => (a.id === asset.id ? { ...a, clipEndSec: sec } : a)))}
+                                  onChange={(range) => editor.change("assets", (list) => list.map((a) => (a.id === asset.id ? { ...a, ...range } : a)))}
                                 />
                               ) : null;
                             })}
@@ -540,12 +541,27 @@ export function VideoEditorDialog({
 }
 
 /**
- * 「여기까지만 쓰기」 (메이 2026-12-11): an AI clip that warps halfway is used only up to the chosen second. The little player
- * jumps to that second so the last frame kept is visible; past it the video holds that frame instead of playing on.
+ * 「여기부터·여기까지만 쓰기」 (메이 2026-12-11): an AI clip that warps at the start or halfway is used only between the two
+ * seconds. The little player jumps to the handle being dragged; past the end the video holds that frame instead of playing on.
  */
-function ClipTrim({ src, clipSec, endSec, label, onChange }: { src: string; clipSec: number; endSec: number; label: string; onChange: (sec: number) => void }) {
+function ClipTrim({
+  src,
+  clipSec,
+  startSec,
+  endSec,
+  label,
+  onChange,
+}: {
+  src: string;
+  clipSec: number;
+  startSec: number;
+  endSec: number;
+  label: string;
+  onChange: (range: { clipStartSec?: number; clipEndSec?: number }) => void;
+}) {
   const video = useRef<HTMLVideoElement>(null);
-  const value = endSec > 0 ? Math.min(endSec, clipSec) : clipSec;
+  const end = endSec > 0 ? Math.min(endSec, clipSec) : clipSec;
+  const start = Math.min(startSec, end - 0.5);
   const show = (sec: number) => {
     const v = video.current;
     if (v) {
@@ -556,45 +572,67 @@ function ClipTrim({ src, clipSec, endSec, label, onChange }: { src: string; clip
   const playKept = () => {
     const v = video.current;
     if (!v) return;
-    v.currentTime = 0;
+    v.currentTime = start;
     void v.play();
     const stop = () => {
-      if (v.currentTime >= value - 0.05) {
+      if (v.currentTime >= end - 0.05) {
         v.pause();
         v.removeEventListener("timeupdate", stop);
       }
     };
     v.addEventListener("timeupdate", stop);
   };
+  const trimmed = startSec > 0 || endSec > 0;
+  const slider = "w-full accent-[var(--color-accent)]";
   return (
     <div className="mt-2 flex items-center gap-3 rounded-xl border border-line bg-surface-2 p-2">
-      <video ref={video} src={src} muted playsInline preload="metadata" className="h-20 w-[45px] shrink-0 rounded-md bg-black object-cover" />
+      <video ref={video} src={src} muted playsInline preload="metadata" className="h-24 w-[54px] shrink-0 rounded-md bg-black object-cover" />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2 text-[11px] font-semibold text-muted">
           <span className="truncate">{label}</span>
-          <span className="tabular ml-auto text-fg">{endSec > 0 ? `${value.toFixed(1)}초까지만 쓰기` : `끝까지 (${clipSec.toFixed(1)}초)`}</span>
+          <span className="tabular ml-auto text-fg">{trimmed ? `${start.toFixed(1)}~${end.toFixed(1)}초만 쓰기` : `전체 (${clipSec.toFixed(1)}초)`}</span>
         </div>
-        <input
-          type="range"
-          aria-label={`${label} 여기까지만 쓰기`}
-          min={1}
-          max={clipSec}
-          step={0.1}
-          value={value}
-          onChange={(e) => {
-            const sec = Number(e.target.value);
-            show(sec);
-            onChange(sec >= clipSec - 0.05 ? 0 : sec);
-          }}
-          className="mt-1 w-full accent-[var(--color-accent)]"
-        />
+        <label className="mt-1 flex items-center gap-2 text-[11px] text-muted">
+          <span className="w-14 shrink-0">여기부터</span>
+          <input
+            type="range"
+            aria-label={`${label} 여기부터 쓰기`}
+            min={0}
+            max={clipSec}
+            step={0.1}
+            value={start}
+            onChange={(e) => {
+              const sec = Math.min(Number(e.target.value), end - 0.5);
+              show(sec);
+              onChange({ clipStartSec: sec <= 0.05 ? 0 : Math.max(0, sec) });
+            }}
+            className={slider}
+          />
+        </label>
+        <label className="flex items-center gap-2 text-[11px] text-muted">
+          <span className="w-14 shrink-0">여기까지</span>
+          <input
+            type="range"
+            aria-label={`${label} 여기까지만 쓰기`}
+            min={0}
+            max={clipSec}
+            step={0.1}
+            value={end}
+            onChange={(e) => {
+              const sec = Math.max(Number(e.target.value), start + 0.5);
+              show(sec);
+              onChange({ clipEndSec: sec >= clipSec - 0.05 ? 0 : sec });
+            }}
+            className={slider}
+          />
+        </label>
         <div className="flex gap-2 text-[11px]">
           <button type="button" onClick={playKept} className="rounded-full border border-line px-2 py-0.5 font-semibold text-fg hover:border-accent">
             ▶ 쓰는 구간 보기
           </button>
-          {endSec > 0 ? (
-            <button type="button" onClick={() => onChange(0)} className="rounded-full border border-line px-2 py-0.5 font-semibold text-muted hover:text-fg">
-              끝까지 쓰기
+          {trimmed ? (
+            <button type="button" onClick={() => onChange({ clipStartSec: 0, clipEndSec: 0 })} className="rounded-full border border-line px-2 py-0.5 font-semibold text-muted hover:text-fg">
+              전체 쓰기
             </button>
           ) : null}
         </div>

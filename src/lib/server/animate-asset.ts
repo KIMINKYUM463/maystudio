@@ -49,7 +49,7 @@ async function attachClip(id: string, assetId: string, jobId: string, buffer: Bu
         ...p,
         assets: p.assets.map((a) =>
           a.id === assetId
-            ? { ...a, videoFile, animateJobId: undefined, clipEndSec: undefined, ...(a.review === "video" || a.review === "image" ? { review: "ok" as const, reviewFixes: [], reviewNote: "", revision: (a.revision ?? 1) + 1 } : {}) }
+            ? { ...a, videoFile, animateJobId: undefined, clipEndSec: undefined, clipStartSec: undefined, ...(a.review === "video" || a.review === "image" ? { review: "ok" as const, reviewFixes: [], reviewNote: "", revision: (a.revision ?? 1) + 1 } : {}) }
             : a,
         ),
       };
