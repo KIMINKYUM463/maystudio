@@ -622,13 +622,6 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                   선택한 사진 {pickedAssets.length}장 싼 AI 영상으로(Replicate) · 약 {Math.round(pickedAssets.length * clipCost * KRW_PER_USD).toLocaleString("ko-KR")}원
                 </Button>
               ) : null}
-              {canReplicate && pickedAssets.length === 0 && animateTargets(assets).length > 0 ? (
-                <Button size="sm" onClick={() => void animateAll()} loading={batching} disabled={uploading}>
-                  {assets.some((a) => a.group)
-                    ? `시그니처 사진 ${animateTargets(assets).length}장 AI 영상으로`
-                    : "영상 없는 사진 전부 AI 영상으로"}
-                </Button>
-              ) : null}
               <Button
                 size="sm"
                 variant="primary"
@@ -894,7 +887,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
           순서를 바꾼 뒤에는 대본을 다시 만들어야 장면에 반영돼요. 사진만 있으면 천천히 확대·이동하는 효과가 들어가고, 영상이
           있으면 그 영상이 재생돼요.{" "}
           {canReplicate ? (
-            "각 사진의 ‘AI 영상으로 만들기’나 위 ‘시그니처 사진 AI 영상으로’를 누르면 돼요. 한 장 만들 때마다 AI 영상 요금이 조금씩 나가요."
+            "사진을 선택하고 위 ‘Google Flow로 영상 만들기’나 ‘싼 AI 영상으로’를 누르면 돼요. 한 장 만들 때마다 AI 영상 요금이 조금씩 나가요."
           ) : (
             <>
               <button type="button" onClick={openSettings} className="text-accent underline-offset-2 hover:underline">
