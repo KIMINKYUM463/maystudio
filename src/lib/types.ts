@@ -195,6 +195,8 @@ export const assetSchema = z.object({
   final: z.boolean().optional(),
   /** AI-written motion line for this photo (from what it shows + the line it plays under); falls back to the fixed templates. */
   videoPrompt: z.string().max(600).optional(),
+  /** Who is in the AI image of this photo: none (place only), pov (mother's phone, first person), family (our family in it). */
+  people: z.enum(["none", "pov", "family"]).optional(),
   /** In-flight Replicate prediction id; server-managed, never taken from PATCH. */
   animateJobId: z.string().optional(),
   /** AI photo group (water/signature/room/other); "other" (cars, signs, lobbies) stays out of the reel when possible. */
@@ -352,7 +354,7 @@ export const projectPatchSchema = z.object({
   hookAngle: hookAngleSchema.optional(),
   product: patchOf(productSchema).optional(),
   assets: z
-    .array(z.object({ id: z.string(), label: z.string().max(30).optional(), videoPrompt: z.string().max(600).optional(), final: z.boolean().optional() }))
+    .array(z.object({ id: z.string(), label: z.string().max(30).optional(), videoPrompt: z.string().max(600).optional(), final: z.boolean().optional(), people: z.enum(["none", "pov", "family"]).optional() }))
     .max(MAX_ASSETS)
     .optional(),
   scenes: z.array(sceneSchema).max(16).optional(),
@@ -382,6 +384,10 @@ export const settingsSchema = z.object({
   defaultCommentKeyword: z.string().max(10).default("숙소"),
   linkPageTitle: z.string().max(40).default("여행 숙소 큐레이션"),
   linkPageBio: z.string().max(120).default("영상 속 숙소 예약 링크를 모아뒀어요"),
+  /** 우리 가족: reference photo (DATA_DIR-relative), who is in it, and the mother's sleeves for first-person hand shots. */
+  familyPhotoFile: z.string().optional(),
+  familyMembers: z.string().max(120).default(""),
+  momSleeves: z.string().max(80).default(""),
   /** Last uploaded channel logo (DATA_DIR-relative); new projects start with a copy of it. */
   brandLogoFile: z.string().optional(),
   /** Reel collection (Meta Business Discovery): other channels' reel views for 오늘 터진 릴스. */

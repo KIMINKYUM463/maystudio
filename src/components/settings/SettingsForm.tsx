@@ -79,6 +79,31 @@ export function SettingsForm() {
   const [reelStatus, setReelStatus] = useState<ReelStatus | null>(null);
   const [reelBusy, setReelBusy] = useState<"connect" | "collect" | null>(null);
 
+  const [familyBusy, setFamilyBusy] = useState(false);
+
+  async function familyPhoto(file: File | null) {
+    setFamilyBusy(true);
+    try {
+      let res: Response;
+      if (file) {
+        const body = new FormData();
+        body.set("file", file);
+        res = await fetch("/api/settings/family", { method: "POST", body });
+      } else {
+        res = await fetch("/api/settings/family", { method: "DELETE" });
+      }
+      const data = (await res.json()) as { settings?: MaskedSettings; error?: string };
+      if (!res.ok || !data.settings) throw new Error(data.error || "가족 사진을 저장하지 못했어요.");
+      setSaved(data.settings);
+      setForm((f) => (f ? { ...f, familyPhotoFile: data.settings!.familyPhotoFile } : f));
+      toast.success(file ? "가족 사진을 저장했어요. 숙소마다 계속 이 사진을 써요." : "가족 사진을 지웠어요.");
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setFamilyBusy(false);
+    }
+  }
+
   function adopt(settings: MaskedSettings) {
     setSaved(settings);
     setForm(plainPart(settings));
@@ -321,6 +346,57 @@ export function SettingsForm() {
               {reelStatus.lastError ? <span className="mt-1 block text-danger">{reelStatus.lastError}</span> : null}
             </p>
           ) : null}
+        </div>
+      </Card>
+
+      <Card>
+        <SectionTitle
+          title="우리 가족"
+          description="한 번 올려 두면 모든 숙소에서 계속 써요. 사진 카드의 「사람」을 「우리 가족」으로 두면 이 가족이 그 장면에 들어가요(카메라 보고 웃어도 돼요)."
+        />
+        <div className="grid gap-4 sm:grid-cols-[160px_1fr]">
+          <div className="flex flex-col gap-2">
+            {form.familyPhotoFile ? (
+              // eslint-disable-next-line @next/next/no-img-element -- our own settings API
+              <img
+                src={`/api/settings/family?v=${encodeURIComponent(form.familyPhotoFile)}`}
+                alt="가족 기준 사진"
+                className="aspect-square w-full rounded-xl border border-line object-cover"
+              />
+            ) : (
+              <div className="flex aspect-square w-full items-center justify-center rounded-xl border border-dashed border-line text-xs text-muted">
+                가족 사진 없음
+              </div>
+            )}
+            <label className="cursor-pointer rounded-lg border border-line bg-surface px-3 py-1.5 text-center text-xs font-semibold hover:border-faint">
+              {familyBusy ? "저장 중…" : form.familyPhotoFile ? "사진 바꾸기" : "가족 사진 올리기"}
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="hidden"
+                disabled={familyBusy}
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = "";
+                  if (f) void familyPhoto(f);
+                }}
+              />
+            </label>
+            {form.familyPhotoFile ? (
+              <button type="button" onClick={() => void familyPhoto(null)} disabled={familyBusy} className="text-xs text-muted hover:text-fg hover:underline">
+                사진 지우기
+              </button>
+            ) : null}
+          </div>
+          <div className="flex flex-col gap-4">
+            <Field label="가족 구성" hint="사진 속 가족을 짧게. 예: 엄마, 아빠, 7살 딸(빨간 곱창밴드), 5살 아들(동그란 안경)" htmlFor="familyMembers">
+              <input id="familyMembers" className={inputClass} maxLength={120} placeholder="엄마, 아빠, 7살 딸, 5살 아들" {...text("familyMembers")} />
+            </Field>
+            <Field label="엄마 소매" hint="1인칭 컷에서 컵·숟가락 등을 든 손에 보이는 옷. 예: 오트밀색 니트 가디건" htmlFor="momSleeves">
+              <input id="momSleeves" className={inputClass} maxLength={80} placeholder="오트밀색 니트 가디건" {...text("momSleeves")} />
+            </Field>
+            <p className="text-xs text-muted">가족 사진은 이미지를 만들 때만 AI에 같이 보내요. 가족·소매 글은 아래 「저장하기」를 눌러야 저장돼요.</p>
+          </div>
         </div>
       </Card>
 

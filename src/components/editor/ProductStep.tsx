@@ -12,7 +12,7 @@ import { planMediaUpload } from "@/lib/media-pair";
 import { animateTargets, type PhotoGroup } from "@/lib/photo-groups";
 import { quoteFromNotes } from "@/lib/review-quote";
 import { CLIP_COST_USD, DEFAULT_REPLICATE_MODEL, KRW_PER_USD, SEASON_IMAGE_COST_USD } from "@/lib/replicate-models";
-import { buildSeasonPrompt, resolveSeason, SEASON_LABELS } from "@/lib/script/season-prompts";
+import { buildSeasonPrompt, defaultPeople, resolveSeason, SEASON_LABELS, type PeopleMode } from "@/lib/script/season-prompts";
 import { replicateReady, visionReady } from "@/lib/settings-view";
 import { CATEGORIES, MAX_ASSETS, SEASONS, type Category, type Product, type Project, type Season } from "@/lib/types";
 import { ANIMATE_POLL_MS, animatePath, AssetVideoClip, VIDEO_ACCEPT, waitForAnimate, type AnimateResult } from "./AssetVideoClip";
@@ -172,7 +172,11 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
         const people = labelHasPeople(asset.label);
         const prompt =
           kind === "image"
-            ? buildSeasonPrompt(season, lineOf(asset.id))
+            ? buildSeasonPrompt(season, lineOf(asset.id), {
+                people: asset.people ?? defaultPeople(asset.label),
+                familyMembers: settings?.familyMembers,
+                momSleeves: settings?.momSleeves,
+              })
             : asset.videoPrompt
               ? finalVideoPrompt(asset.videoPrompt, people)
               : buildVideoPrompt(detectPromptType(asset.label, asset.group), people);
@@ -559,7 +563,17 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                 />
                 대본에 맞는 무료 풍경 컷 넣기
               </label>
-              {canReplicate ? (
+              {assets.length > 0 ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setPicked(picked.size === assets.length ? new Set() : new Set(assets.map((a) => a.id)))}
+                  className="rounded-full border border-line bg-surface px-3 py-1 text-xs font-semibold text-fg transition hover:border-faint disabled:opacity-50"
+                >
+                  {picked.size === assets.length ? "선택 해제" : `전체 선택 (${assets.length}장)`}
+                </button>
+              ) : null}
+              {canSeason ? (
                 <label
                   className="flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-xs font-semibold text-fg"
                   title="사진을 AI 영상으로 만들기 전에, 이 계절 느낌을 입힌 9:16 이미지로 먼저 바꿔요."
@@ -818,6 +832,23 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                         {facing === asset.id ? "되돌리는 중…" : "모자이크 취소"}
                       </button>
                     ) : null}
+                    <label className="flex items-center gap-2 text-xs font-semibold text-muted" title="AI 이미지에 누가 나오는지: 장소만 · 엄마가 폰으로 찍은 1인칭 · 우리 가족(설정의 가족 사진)">
+                      사람
+                      <select
+                        aria-label={`${asset.label} 사람`}
+                        className="flex-1 rounded-md border border-line bg-surface px-2 py-1 text-xs text-fg"
+                        value={asset.people ?? defaultPeople(asset.label)}
+                        onChange={(e) =>
+                          editor.change("assets", (list) =>
+                            list.map((a) => (a.id === asset.id ? { ...a, people: e.target.value as PeopleMode } : a)),
+                          )
+                        }
+                      >
+                        <option value="none">없음 (장소만)</option>
+                        <option value="pov">1인칭 (엄마 폰 촬영)</option>
+                        <option value="family">우리 가족{settings?.familyPhotoFile ? "" : " (설정에 사진 없음)"}</option>
+                      </select>
+                    </label>
                     {canSeason && !asset.videoFile && !asset.animateJobId ? (
                       <div className="flex items-center gap-2">
                         <Button

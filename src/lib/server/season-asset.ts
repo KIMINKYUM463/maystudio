@@ -12,7 +12,8 @@ import {
   imageDataUri,
   outputFileUrl,
 } from "./replicate";
-import { getProject, getSettings, newId, projectFilePath, updateProject } from "./store";
+import { defaultPeople } from "../script/season-prompts";
+import { getProject, getSettings, newId, projectFilePath, resolveDataPath, updateProject } from "./store";
 
 export type SeasonStatus = "starting" | "processing" | "succeeded" | "failed";
 export type SeasonResult = { project: Project; status: SeasonStatus; error?: string };
@@ -58,12 +59,13 @@ async function crop916(bytes: Buffer): Promise<Buffer> {
 /** Season image model on the Gemini API (same one our Google Cloud runs used for most cuts: nb21). */
 export const GEMINI_SEASON_MODEL = process.env.MAYSTUDIO_SEASON_MODEL ?? "gemini-nano-banana-2.1";
 
-async function geminiSeasonImage(key: string, jpeg: Buffer, prompt: string): Promise<Buffer> {
+async function geminiSeasonImage(key: string, jpeg: Buffer, prompt: string, family: Buffer | null = null): Promise<Buffer> {
+  const familyPart = family ? [{ inlineData: { mimeType: "image/jpeg", data: (await sharp(family).rotate().jpeg({ quality: 90 }).toBuffer()).toString("base64") } }] : [];
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_SEASON_MODEL}:generateContent`, {
     method: "POST",
     headers: { "x-goog-api-key": key, "content-type": "application/json" },
     body: JSON.stringify({
-      contents: [{ parts: [{ inlineData: { mimeType: "image/jpeg", data: jpeg.toString("base64") } }, { text: prompt }] }],
+      contents: [{ parts: [{ inlineData: { mimeType: "image/jpeg", data: jpeg.toString("base64") } }, ...familyPart, { text: prompt }] }],
       generationConfig: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: "9:16" } },
     }),
   });
@@ -89,13 +91,21 @@ export async function startSeasonImage(id: string, assetId: string): Promise<Sea
   // Always repaint from the photo before any earlier season image, so seasons can be switched cleanly.
   const source = asset.preSeasonFile ?? asset.file;
   const bytes = await crop916(await fs.readFile(projectFilePath(id, source)));
-  const prompt = buildSeasonPrompt(season, sceneLineFor(project, assetId));
+  const people = asset.people ?? defaultPeople(asset.label);
+  const familyPhoto =
+    people === "family" && settings.familyPhotoFile ? await fs.readFile(resolveDataPath(settings.familyPhotoFile)).catch(() => null) : null;
+  const prompt = buildSeasonPrompt(season, sceneLineFor(project, assetId), {
+    people,
+    familyMembers: settings.familyMembers,
+    momSleeves: settings.momSleeves,
+    hasFamilyPhoto: Boolean(familyPhoto),
+  });
   // Gemini key first: Nano Banana 2.1 straight from Google (about 48원, newer than Replicate's nano-banana at 55원).
   if (settings.geminiKey.trim()) {
     const jobId = `gemini-${newId()}`;
     await setJob(id, assetId, jobId);
     try {
-      const image = await geminiSeasonImage(settings.geminiKey.trim(), bytes, prompt);
+      const image = await geminiSeasonImage(settings.geminiKey.trim(), bytes, prompt, familyPhoto);
       return { project: await attachSeasonImage(id, assetId, jobId, image), status: "succeeded" };
     } catch (error) {
       await setJob(id, assetId, undefined);
@@ -106,6 +116,7 @@ export async function startSeasonImage(id: string, assetId: string): Promise<Sea
     settings,
     imageDataUri(bytes, "photo.jpg"),
     prompt,
+    familyPhoto ? [imageDataUri(familyPhoto, settings.familyPhotoFile ?? "family.jpg")] : [],
   );
   return { project: await setJob(id, assetId, prediction.id), status: "starting" };
 }

@@ -34,7 +34,31 @@ const SEASON_LOOKS: Record<ConcreteSeason, string> = {
  * Instruction for an image-edit model (nano-banana): repaint the season, keep the place exactly as it is.
  * The scene line only sets the mood; it must never add buildings, signs or objects the stay does not have.
  */
-export function buildSeasonPrompt(season: ConcreteSeason, sceneLine = ""): string {
+export type PeopleMode = "none" | "pov" | "family";
+export type PeopleOptions = { people?: PeopleMode; familyMembers?: string; momSleeves?: string; hasFamilyPhoto?: boolean };
+
+/** 우리 방식(1인칭 폰 촬영·가족): who appears in the picture and how (메이 2026-12-10, 가족은 카메라 보고 웃어도 됨). */
+export function peopleLines(opts: PeopleOptions = {}): string[] {
+  const sleeves = opts.momSleeves?.trim();
+  const indoor = "If this is indoors, everyone is barefoot or in socks or slippers, never shoes.";
+  if (opts.people === "pov")
+    return [
+      "Make it an ordinary smartphone photo the mother took herself: first-person POV at eye level, handheld, slightly imperfect casual framing.",
+      `NO people. NO hands or arms, unless she is clearly holding or using something the scene is about (a cup, spoon, door handle, fishing rod); then exactly one normal-size hand${sleeves ? ` in her sleeve: ${sleeves}` : ""}.`,
+      indoor,
+    ];
+  if (opts.people === "family")
+    return [
+      opts.hasFamilyPhoto
+        ? `Add our family from the second attached photo${opts.familyMembers?.trim() ? ` (${opts.familyMembers.trim()})` : ""} naturally into this place, enjoying it. Keep each person's face, hair, glasses, hair ties and body exactly like in the second photo; do not change who they are.`
+        : `Add a Korean family${opts.familyMembers?.trim() ? ` (${opts.familyMembers.trim()})` : ""} naturally into this place, enjoying it.`,
+      "Like a photo the mother took of them on her phone: candid, mid-action. They may look at the camera and smile. Real body proportions, the place stays exactly the same around them.",
+      indoor,
+    ];
+  return ["NO people, NO hands."];
+}
+
+export function buildSeasonPrompt(season: ConcreteSeason, sceneLine = "", opts: PeopleOptions = {}): string {
   const line = sceneLine.trim().slice(0, 120);
   return [
     "Redraw this exact photo of a travel accommodation as the same place in another season. It is already cropped to vertical 9:16: keep this exact framing and camera angle, taken from the same spot.",
@@ -43,9 +67,15 @@ export function buildSeasonPrompt(season: ConcreteSeason, sceneLine = ""): strin
     "Keep the same time of day and the same lighting as the photo (a night photo stays night with the same lamps on); only the seasonal details change.",
     // A first test turned a ski slope into rice paddies; the stay's surroundings must never be invented.
     "Keep the surrounding landscape the same too: same mountains, slopes, sea, lawns and terrain. Do not add fields, crops, water or plants that are not in the photo; only recolor what is there.",
-    "Natural, sharp detail like a real photo. No text, no logos, no watermarks, no borders, no visible faces.",
+    ...peopleLines(opts),
+    `Natural, sharp detail like a real photo. No text, no logos, no watermarks, no borders${opts.people === "family" ? "" : ", no visible faces"}.`,
     line ? `The reel line over this shot (mood only, do not write it): "${line}".` : "",
   ]
     .filter(Boolean)
     .join(" ");
+}
+
+/** Starting choice per photo: scenery shots stay empty, everything else is the mother's first-person phone shot. */
+export function defaultPeople(label = ""): PeopleMode {
+  return /전경|외관|야경|항공|풍경|주변|입구|로비|주차|관광|공사/.test(label) ? "none" : "pov";
 }
