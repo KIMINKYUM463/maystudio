@@ -61,6 +61,6 @@ describe("project defaults", () => {
   });
   it("cleared defaults (null) fall back to the built-in start", () => {
     const project = createEmptyProject("x", "2026-11-21T00:00:00.000Z", { projectDefaults: null });
-    expect(project.style.bgmTrack).toBe("calm");
+    expect(project.style.bgmTrack).toBe("none");
   });
 });
