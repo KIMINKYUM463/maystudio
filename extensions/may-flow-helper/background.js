@@ -100,6 +100,7 @@ async function handleBatch(jobs, sender) {
     clipUrl: typeof j.clipUrl === "string" && j.clipUrl.startsWith("/api/projects/") ? j.clipUrl : "",
     imageDataUrl: j.imageDataUrl,
     prompt: typeof j.prompt === "string" ? j.prompt : "",
+    kind: j.kind === "image" ? "image" : "video",
     status: "queued",
   }))
   let batch = await getBatch()

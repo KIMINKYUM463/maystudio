@@ -300,6 +300,14 @@
   const PLAY_RE = /동영상 열기|open video|play_circle/i
   const resultThumbs = () => findButtons(PLAY_RE)
 
+  // 이미지 모드: Flow가 만든 큰 사진(<img>)을 찾는다. 작은 아이콘·썸네일은 뺀다
+  const bigImages = () => [...document.querySelectorAll("img")].filter((i) => i.naturalWidth >= 512 && (i.currentSrc || i.src))
+  const currentImageKeys = () => bigImages().map((i) => srcKey(i.currentSrc || i.src))
+  function newImage(baseline) {
+    const seen = new Set(baseline)
+    return bigImages().find((i) => !seen.has(srcKey(i.currentSrc || i.src))) || null
+  }
+
   function newVideo(baseline) {
     const seen = new Set(baseline)
     return [...document.querySelectorAll("video")].find((v) => {
@@ -454,12 +462,16 @@
         openedViewer = false
         await closeViewer()
       }
-      const baseline = currentVideoKeys()
+      const isImage = job.kind === "image"
+      const baseline = isImage ? currentImageKeys() : currentVideoKeys()
       const thumbBefore = resultThumbs().length
-      const message =
-        `Use only the most recently uploaded image in this project (the photo I uploaded just now) as the starting frame ` +
-        `and generate exactly 1 video in vertical 9:16 portrait. ` +
-        `Do not ask me any questions, just start generating. Video prompt: ${job.prompt.replace(/\s+/g, " ")}`
+      const message = isImage
+        ? `Use only the most recently uploaded image in this project (the photo I uploaded just now) as the reference ` +
+          `and generate exactly 1 image (a still picture, not a video) in vertical 9:16 portrait. ` +
+          `Do not ask me any questions, just start generating. Image prompt: ${job.prompt.replace(/\s+/g, " ")}`
+        : `Use only the most recently uploaded image in this project (the photo I uploaded just now) as the starting frame ` +
+          `and generate exactly 1 video in vertical 9:16 portrait. ` +
+          `Do not ask me any questions, just start generating. Video prompt: ${job.prompt.replace(/\s+/g, " ")}`
       if (!(await fillChat(message)) || !(await submitChat())) {
         diagnose("send")
         await update(job, { error: "보내기 버튼을 못 눌렀어요. Flow 대화창의 → 를 직접 누르면 이어서 진행해요." })
@@ -472,7 +484,7 @@
         }
       }
       await update(job, { status: "running", sentAt: Date.now(), baseline, thumbBaseline: thumbBefore, error: "" })
-      log(`${index + 1}번 "${job.label}" 영상을 만드는 중`)
+      log(`${index + 1}번 "${job.label}" ${isImage ? "이미지" : "영상"}를 만드는 중`)
     }
 
     while (true) {
@@ -489,8 +501,9 @@
         log(`${index + 1}번: Flow가 질문을 했어요. Flow 대화창에서 직접 답해 주면 이어서 기다려요.`)
       }
       const others = ((await state()).batch?.jobs || []).filter((j) => j.jobId !== job.jobId).flatMap((j) => j.claimed || [])
-      let video = newVideo([...(job.baseline || []), ...others])
-      if (!video) {
+      const isImage = job.kind === "image"
+      let video = isImage ? newImage([...(job.baseline || []), ...others]) : newVideo([...(job.baseline || []), ...others])
+      if (!video && !isImage) {
         // 새 결과 썸네일이 생겼으면 마우스를 올려 영상을 불러온다
         const thumbs = resultThumbs()
         // 예전 버전에서 넘어온 작업은 기준 개수가 없다 → 처음부터 차례로 올려 보고, 다른 사진이 가져간 영상은 건너뛴다
@@ -524,7 +537,7 @@
         try {
           await deliver(video, job)
           await update(job, { status: "done", error: "" })
-          log(`${index + 1}번 "${job.label}" 영상을 메이로 보냈어요.`)
+          log(`${index + 1}번 "${job.label}" ${isImage ? "이미지" : "영상"}를 메이로 보냈어요.`)
           if (openedViewer) {
             openedViewer = false
             await closeViewer()

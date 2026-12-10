@@ -13,6 +13,8 @@ export type FlowJob = {
   clipUrl: string;
   imageDataUrl: string;
   prompt: string;
+  /** "image": Flow makes a still picture instead of a clip; it comes back through onVideo as an image file. */
+  kind?: "video" | "image";
   onVideo: (file: File) => void;
   /** Flow gave up on this photo (timeout, no video found) after the job was accepted. */
   onError: (message: string) => void;
@@ -69,7 +71,9 @@ function onMessage(event: MessageEvent) {
   }
   if (data.type === "video-result" && data.videoBuffer) {
     waiting.delete(data.jobId);
-    entry.job.onVideo(new File([data.videoBuffer], `flow_${data.jobId}.mp4`, { type: data.mime || "video/mp4" }));
+    const mime = data.mime || "video/mp4";
+    const ext = mime.startsWith("image/") ? (mime.split("/")[1] || "jpg").replace("jpeg", "jpg") : "mp4";
+    entry.job.onVideo(new File([data.videoBuffer], `flow_${data.jobId}.${ext}`, { type: mime }));
   }
 }
 
@@ -122,6 +126,7 @@ export function sendToFlow(jobs: FlowJob[]): Promise<void> {
       clipUrl: job.clipUrl,
       imageDataUrl: job.imageDataUrl,
       prompt: job.prompt,
+      kind: job.kind ?? "video",
       aspect: "9:16",
     })),
   });

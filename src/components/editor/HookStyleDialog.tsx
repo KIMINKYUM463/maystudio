@@ -99,7 +99,6 @@ export function HookStyleDialog({
           <section className="overflow-y-auto p-6" aria-live="polite">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <p className="text-xs font-semibold text-accent">{guide.source}</p>
                 <h3 className="mt-1 font-display text-2xl font-extrabold tracking-[-0.02em]">{label.label}</h3>
               </div>
               <button

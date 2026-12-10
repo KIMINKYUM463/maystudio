@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type DragEvent, type
 import { toast } from "@/components/toast";
 import { Button, Card, Field, inputClass, SectionTitle, cx } from "@/components/ui";
 import { api, errorMessage, projectFileUrl } from "@/lib/client/api";
-import { FLOW_CLIP_EVENT, flowHelperReady, sendToFlow, subscribeFlowHelper } from "@/lib/client/flow-helper";
+import { FLOW_CLIP_EVENT, flowHelperReady, imageDataUrl, sendToFlow, subscribeFlowHelper } from "@/lib/client/flow-helper";
 import { videoPoster } from "@/lib/client/video-poster";
 import { planMediaUpload } from "@/lib/media-pair";
 import { animateTargets, type PhotoGroup } from "@/lib/photo-groups";
@@ -17,6 +17,10 @@ import { activeClip, CATEGORIES, MAX_ASSETS, SEASONS, type Asset, type Category,
 import { ClipZoom, ExpandIcon } from "./BigPreview";
 import { ANIMATE_POLL_MS, animatePath, AssetVideoClip, flowJobFor, VIDEO_ACCEPT, waitForAnimate, type AnimateResult } from "./AssetVideoClip";
 import type { StepProps } from "./useProjectEditor";
+
+/** Flow image mode: same place, sharper and 9:16, nothing invented (the reel must show the real stay). */
+const FLOW_IMAGE_PROMPT =
+  "Recreate this exact place as a high-quality photorealistic vertical 9:16 travel photo. Keep the same building, room, layout, furniture and view; only make it sharper, cleaner and better lit, like a professional hotel photo. Do not add people, text, logos or anything that is not in the photo.";
 
 type SeasonResult = { project: Project; status: "starting" | "processing" | "succeeded" | "failed"; error?: string };
 
@@ -115,7 +119,7 @@ export function ProductStep({ project, editor, settings }: StepProps) {
   const { product, assets } = project;
   const canReplicate = replicateReady(settings);
   /** Students make clips with Flow only; Replicate (paid per clip) stays for the owner. */
-  const canAnimate = canReplicate && !STUDENT;
+  const canAnimate = canReplicate;
 
   const setProduct = (patch: Partial<Product>) => editor.change("product", (p) => ({ ...p, ...patch }));
 
@@ -281,6 +285,41 @@ export function ProductStep({ project, editor, settings }: StepProps) {
       toast.error(errorMessage(error));
     } finally {
       setFacing(null);
+    }
+  }
+
+  /** Flow makes a sharper 9:16 picture of each photo; each one is added as a new candidate photo. */
+  async function flowImagesAll(targets: typeof assets) {
+    setSendingFlow(true);
+    try {
+      const jobs = await Promise.all(
+        targets.map(async (asset) => {
+          const name = asset.label || "사진";
+          return {
+            label: name,
+            // shortcut: an image that arrives after this page reloaded is dropped (no clip card to attach it to).
+            clipUrl: "",
+            imageDataUrl: await imageDataUrl(projectFileUrl(project.id, asset.file)),
+            prompt: FLOW_IMAGE_PROMPT,
+            kind: "image" as const,
+            onVideo: (file: File) => {
+              const form = new FormData();
+              form.append("files", file);
+              void postAssets(form)
+                .then(() => toast.success(`${name}: Flow 고품질 이미지를 후보 사진에 넣었어요.`))
+                .catch((error) => toast.error(`${name}: ${errorMessage(error)}`));
+            },
+            onError: (message: string) => toast.error(`${name}: ${message}`),
+          };
+        }),
+      );
+      await sendToFlow(jobs);
+      toast.success(`${targets.length}장을 Flow 도우미에 넣었어요. Flow에서 새 프로젝트를 만든 뒤 도우미의 ‘영상 만들기 시작’을 눌러 주세요. 이 탭은 닫지 마세요.`);
+      setChecked(new Set());
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setSendingFlow(false);
     }
   }
 
@@ -850,6 +889,17 @@ export function ProductStep({ project, editor, settings }: StepProps) {
                   선택한 사진 {checkedStills.length}장 Google Flow로 영상 만들기
                 </Button>
               ) : null}
+              {flowReady && checkedStills.length > 0 ? (
+                <Button
+                  size="sm"
+                  onClick={() => void flowImagesAll(checkedStills)}
+                  loading={sendingFlow}
+                  disabled={uploading || busy}
+                  title="Google Flow에서 같은 장소를 더 선명한 9:16 사진으로 다시 만들어 후보 사진에 넣어요. 그 사진을 싼 AI 영상으로 움직이면 돼요."
+                >
+                  선택한 사진 {checkedStills.length}장 Flow로 고품질 이미지 만들기
+                </Button>
+              ) : null}
               {canAnimate && checkedStills.length > 0 ? (
                 <Button
                   size="sm"
@@ -859,10 +909,10 @@ export function ProductStep({ project, editor, settings }: StepProps) {
                   disabled={uploading}
                   title={`한 장에 약 $${clipCost} (약 ${Math.round(clipCost * KRW_PER_USD)}원) · Replicate 요금`}
                 >
-                  ② 선택한 사진 {checkedStills.length}장 AI 영상으로 · 약 {Math.round(checkedStills.length * clipCost * KRW_PER_USD).toLocaleString("ko-KR")}원
+                  ② 선택한 사진 {checkedStills.length}장 싼 AI 영상으로(Replicate) · 약 {Math.round(checkedStills.length * clipCost * KRW_PER_USD).toLocaleString("ko-KR")}원
                 </Button>
               ) : null}
-              {canAnimate && checkedAssets.length === 0 && animateTargets(assets).length > 0 ? (
+              {canAnimate && !STUDENT && checkedAssets.length === 0 && animateTargets(assets).length > 0 ? (
                 <Button size="sm" onClick={() => void animateAll()} loading={batching} disabled={uploading}>
                   {assets.some((a) => a.group)
                     ? `물놀이·시그니처 ${animateTargets(assets).length}장 AI 영상으로`
