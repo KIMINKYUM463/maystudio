@@ -7,7 +7,7 @@ import { buttonClass, cx, Spinner } from "@/components/ui";
 import { api, errorMessage, projectFileUrl } from "@/lib/client/api";
 import { speechSeconds } from "@/lib/script/subtitles";
 import { COVER_FONTS, type CoverTemplate, type Project, type Scene } from "@/lib/types";
-import { FPS, transitionFramesFor, type VideoProps } from "@/lib/video/props";
+import { clipSecFromFile, FPS, transitionFramesFor, type VideoProps } from "@/lib/video/props";
 import { BigPreview, ExpandIcon } from "./BigPreview";
 import { CopyStep } from "./CopyStep";
 import type { EditorPlayerHandle } from "./EditorPlayer";
@@ -321,6 +321,19 @@ export function VideoEditorDialog({
                               }
                               className="mt-2 w-full resize-none rounded-xl border border-line bg-surface-2 px-3 py-2 text-sm leading-relaxed outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
                             />
+                            {[scene.assetId, ...scene.extraAssetIds].map((aid, k) => {
+                              const asset = aid ? project.assets.find((a) => a.id === aid && a.videoFile) : undefined;
+                              return asset ? (
+                                <ClipTrim
+                                  key={`${aid}-${k}`}
+                                  src={projectFileUrl(project.id, asset.videoFile!)}
+                                  clipSec={clipSecFromFile(asset.videoFile) ?? 4}
+                                  endSec={asset.clipEndSec || 0}
+                                  label={`컷 ${k + 1}${asset.label ? ` · ${asset.label}` : ""}`}
+                                  onChange={(sec) => editor.change("assets", (list) => list.map((a) => (a.id === asset.id ? { ...a, clipEndSec: sec } : a)))}
+                                />
+                              ) : null;
+                            })}
                           </div>
                         </div>
                       );
@@ -523,5 +536,69 @@ export function VideoEditorDialog({
         </div>
       </div>
     </dialog>
+  );
+}
+
+/**
+ * 「여기까지만 쓰기」 (메이 2026-12-11): an AI clip that warps halfway is used only up to the chosen second. The little player
+ * jumps to that second so the last frame kept is visible; past it the video holds that frame instead of playing on.
+ */
+function ClipTrim({ src, clipSec, endSec, label, onChange }: { src: string; clipSec: number; endSec: number; label: string; onChange: (sec: number) => void }) {
+  const video = useRef<HTMLVideoElement>(null);
+  const value = endSec > 0 ? Math.min(endSec, clipSec) : clipSec;
+  const show = (sec: number) => {
+    const v = video.current;
+    if (v) {
+      v.pause();
+      v.currentTime = Math.max(0, Math.min(sec, clipSec) - 0.05);
+    }
+  };
+  const playKept = () => {
+    const v = video.current;
+    if (!v) return;
+    v.currentTime = 0;
+    void v.play();
+    const stop = () => {
+      if (v.currentTime >= value - 0.05) {
+        v.pause();
+        v.removeEventListener("timeupdate", stop);
+      }
+    };
+    v.addEventListener("timeupdate", stop);
+  };
+  return (
+    <div className="mt-2 flex items-center gap-3 rounded-xl border border-line bg-surface-2 p-2">
+      <video ref={video} src={src} muted playsInline preload="metadata" className="h-20 w-[45px] shrink-0 rounded-md bg-black object-cover" />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2 text-[11px] font-semibold text-muted">
+          <span className="truncate">{label}</span>
+          <span className="tabular ml-auto text-fg">{endSec > 0 ? `${value.toFixed(1)}초까지만 쓰기` : `끝까지 (${clipSec.toFixed(1)}초)`}</span>
+        </div>
+        <input
+          type="range"
+          aria-label={`${label} 여기까지만 쓰기`}
+          min={1}
+          max={clipSec}
+          step={0.1}
+          value={value}
+          onChange={(e) => {
+            const sec = Number(e.target.value);
+            show(sec);
+            onChange(sec >= clipSec - 0.05 ? 0 : sec);
+          }}
+          className="mt-1 w-full accent-[var(--color-accent)]"
+        />
+        <div className="flex gap-2 text-[11px]">
+          <button type="button" onClick={playKept} className="rounded-full border border-line px-2 py-0.5 font-semibold text-fg hover:border-accent">
+            ▶ 쓰는 구간 보기
+          </button>
+          {endSec > 0 ? (
+            <button type="button" onClick={() => onChange(0)} className="rounded-full border border-line px-2 py-0.5 font-semibold text-muted hover:text-fg">
+              끝까지 쓰기
+            </button>
+          ) : null}
+        </div>
+      </div>
+    </div>
   );
 }

@@ -19,7 +19,7 @@ export function transitionFramesFor(template: TemplateId): number {
 const NARRATION_TAIL_SEC = 0.08;
 
 /** One cut inside a scene: the photo, plus its AI clip when one was uploaded. */
-export type VideoShot = { imageSrc: string; videoSrc: string | null; videoSec?: number };
+export type VideoShot = { imageSrc: string; videoSrc: string | null; videoSec?: number; /** 「여기까지만 쓰기」 */ endSec?: number };
 
 /** The clip length saved in its file name by saveVideoClip ("…-clip-xxxx-d4.03.mp4"). */
 export function clipSecFromFile(file: string | undefined): number | undefined {
@@ -85,7 +85,7 @@ export function buildVideoProps(project: Project, resolveFile: (file: string) =>
     const shots = [scene.assetId, ...scene.extraAssetIds].flatMap((assetId) => {
       const asset = assetId ? assetsById.get(assetId) : undefined;
       if (!asset) return [];
-      return [{ imageSrc: resolveFile(asset.file), videoSrc: asset.videoFile ? resolveFile(asset.videoFile) : null, videoSec: clipSecFromFile(asset.videoFile) }];
+      return [{ imageSrc: resolveFile(asset.file), videoSrc: asset.videoFile ? resolveFile(asset.videoFile) : null, videoSec: clipSecFromFile(asset.videoFile), endSec: asset.videoFile && asset.clipEndSec ? asset.clipEndSec : undefined }];
     });
     return {
       id: scene.id,

@@ -41,7 +41,7 @@ async function setJob(id: string, assetId: string, seasonJobId: string | undefin
  * Asked to "extend" a wide photo to 9:16, it invented the missing top and bottom — a new roof and sky over the
  * open-air bath (메이 12/10, 청송 노천탕 겨울). Same as our rule: 원본 9:16으로 자르고 빛·계절만.
  */
-async function crop916(bytes: Buffer): Promise<Buffer> {
+export async function crop916(bytes: Buffer): Promise<Buffer> {
   const meta = await sharp(bytes).metadata();
   const w = meta.width ?? 0;
   const h = meta.height ?? 0;

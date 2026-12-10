@@ -204,6 +204,8 @@ export const assetSchema = z.object({
   reviewNote: z.string().max(300).optional(),
   /** How many times this photo was remade through 검수 (card shows 「다시 만듦 v2」). */
   revision: z.number().int().min(0).optional(),
+  /** 「여기까지만 쓰기」: the clip is used only up to this second (0/empty = whole clip); reset when a new clip arrives. */
+  clipEndSec: z.number().min(0).max(30).optional(),
   /** In-flight Replicate prediction id; server-managed, never taken from PATCH. */
   animateJobId: z.string().optional(),
   /** AI photo group (water/signature/room/other); "other" (cars, signs, lobbies) stays out of the reel when possible. */
@@ -370,7 +372,7 @@ export const projectPatchSchema = z.object({
   hookAngle: hookAngleSchema.optional(),
   product: patchOf(productSchema).optional(),
   assets: z
-    .array(z.object({ id: z.string(), label: z.string().max(30).optional(), videoPrompt: z.string().max(600).optional(), final: z.boolean().optional(), people: z.enum(["none", "pov", "family"]).optional(), review: z.enum(["ok", "image", "video", "drop"]).optional(), reviewFixes: z.array(z.string().max(30)).max(12).optional(), reviewNote: z.string().max(300).optional(), revision: z.number().int().min(0).optional() }))
+    .array(z.object({ id: z.string(), label: z.string().max(30).optional(), videoPrompt: z.string().max(600).optional(), final: z.boolean().optional(), people: z.enum(["none", "pov", "family"]).optional(), review: z.enum(["ok", "image", "video", "drop"]).optional(), reviewFixes: z.array(z.string().max(30)).max(12).optional(), reviewNote: z.string().max(300).optional(), revision: z.number().int().min(0).optional(), clipEndSec: z.number().min(0).max(30).optional() }))
     .max(MAX_ASSETS)
     .optional(),
   scenes: z.array(sceneSchema).max(16).optional(),

@@ -1,5 +1,5 @@
 import React from "react";
-import { AbsoluteFill, Img, interpolate, OffthreadVideo, Sequence, spring, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, Freeze, Img, interpolate, OffthreadVideo, Sequence, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import type { TimedChunk } from "../lib/script/subtitles";
 import type { CameraMove, Style } from "../lib/types";
 import type { VideoProduct, VideoShot } from "../lib/video/props";
@@ -83,24 +83,46 @@ export const CLIP_LEAD_TRIM_SEC = 0.5;
 /** Clips we make are 4s unless the file says otherwise; never play faster than this (메이 12/10: 최대 2배속). */
 const DEFAULT_CLIP_SEC = 4;
 const MAX_CLIP_SPEED = 2;
+const MIN_CLIP_SPEED = 1;
 
 const Shot: React.FC<MediaProps & { shot: VideoShot }> = ({ shot, ...media }) => {
   const { fps } = useVideoConfig();
   // Show the whole camera move: speed the clip up so what's left after the lead trim fits the cut (1x~2x).
-  const usable = (shot.videoSec ?? DEFAULT_CLIP_SEC) - CLIP_LEAD_TRIM_SEC;
+  // 「여기까지만 쓰기」 (메이 12/11): a clip that warps halfway is used only up to endSec. Too short for the cut → no slow-motion (메이: 0.7배속 너무 느림),
+  // then it holds its last good frame (reads as the camera stopping) instead of playing into the broken part.
+  const clipSec = shot.videoSec ?? DEFAULT_CLIP_SEC;
+  const endSec = shot.endSec ? Math.min(shot.endSec, clipSec) : clipSec;
+  const lead = shot.endSec && endSec < CLIP_LEAD_TRIM_SEC + 1 ? 0 : CLIP_LEAD_TRIM_SEC;
+  const usable = Math.max(0.2, endSec - lead);
   const cutSec = media.durationInFrames / fps;
-  const rate = Math.min(MAX_CLIP_SPEED, Math.max(1, usable / Math.max(0.1, cutSec)));
+  const rate = Math.min(MAX_CLIP_SPEED, Math.max(shot.endSec ? MIN_CLIP_SPEED : 1, usable / Math.max(0.1, cutSec)));
+  const playFrames = Math.max(1, Math.floor((usable / rate) * fps));
+  const hold = Boolean(shot.endSec) && playFrames < media.durationInFrames;
+  const video = (
+    <OffthreadVideo
+      src={shot.videoSrc ?? ""}
+      trimBefore={Math.round(lead * fps)}
+      playbackRate={rate}
+      muted
+      style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", filter: GRADE.clip }}
+    />
+  );
   return (
     <AbsoluteFill>
       <CameraImage src={shot.imageSrc} {...media} intensity={shot.videoSrc ? 0 : media.intensity} />
       {shot.videoSrc ? (
-        <OffthreadVideo
-          src={shot.videoSrc}
-          trimBefore={Math.round(CLIP_LEAD_TRIM_SEC * fps)}
-          playbackRate={rate}
-          muted
-          style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", filter: GRADE.clip }}
-        />
+        hold ? (
+          <>
+            <Sequence durationInFrames={playFrames} layout="none">
+              {video}
+            </Sequence>
+            <Sequence from={playFrames} layout="none">
+              <Freeze frame={playFrames - 1}>{video}</Freeze>
+            </Sequence>
+          </>
+        ) : (
+          video
+        )
       ) : null}
       <AbsoluteFill style={{ background: GRADE.vignette }} />
     </AbsoluteFill>

@@ -1,3 +1,4 @@
+import { crop916 } from "./season-asset";
 import { promises as fs } from "node:fs";
 import { buildVideoPrompt, detectPromptType, finalVideoPrompt, labelHasPeople, type PromptTypeId } from "../script/video-prompts";
 import type { Project } from "../types";
@@ -48,7 +49,7 @@ async function attachClip(id: string, assetId: string, jobId: string, buffer: Bu
         ...p,
         assets: p.assets.map((a) =>
           a.id === assetId
-            ? { ...a, videoFile, animateJobId: undefined, ...(a.review === "video" || a.review === "image" ? { review: "ok" as const, reviewFixes: [], reviewNote: "", revision: (a.revision ?? 1) + 1 } : {}) }
+            ? { ...a, videoFile, animateJobId: undefined, clipEndSec: undefined, ...(a.review === "video" || a.review === "image" ? { review: "ok" as const, reviewFixes: [], reviewNote: "", revision: (a.revision ?? 1) + 1 } : {}) }
             : a,
         ),
       };
@@ -88,7 +89,10 @@ export async function startAssetAnimate(
   }
   const prompt = fix ? `${base} Fix from review: ${fix}` : base;
   const bytes = await fs.readFile(projectFilePath(id, asset.file));
-  const prediction = await createI2vPrediction(settings, imageDataUri(bytes, asset.file), prompt);
+  // Seedance follows the photo's own shape and ignores aspect_ratio: a 4:3 listing photo came back as a 1664×1248 landscape
+  // clip (메이 2026-12-11). Every model gets a 9:16 still, so every clip is vertical.
+  const vertical = await crop916(bytes).catch(() => bytes);
+  const prediction = await createI2vPrediction(settings, imageDataUri(vertical, vertical === bytes ? asset.file : "still.jpg"), prompt);
   return { project: await setJob(id, assetId, prediction.id), status: "starting" };
 }
 
