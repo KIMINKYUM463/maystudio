@@ -30,22 +30,31 @@ export async function findMapStayLive(name: string): Promise<MapStay | undefined
   return (await getMapStays()).find((s) => s.name === name);
 }
 
-let mapCache: { at: number; hotels: unknown[] } | null = null;
+let mapCache: { at: number; hotels: unknown[]; hot: unknown } | null = null;
 
 /** Today's raw map rows (the account-free student version) for the 숙소 지도 tab; null without the key or when the map is down. */
 export async function getMapHotels(): Promise<unknown[] | null> {
+  return (await getMapPage())?.hotels ?? null;
+}
+
+/** Today's "오늘 터진 릴스" from the map (rebuilt each morning and after lunch). */
+export async function getMapHot(): Promise<unknown> {
+  return (await getMapPage())?.hot ?? null;
+}
+
+async function getMapPage(): Promise<{ hotels: unknown[]; hot: unknown } | null> {
   const key = process.env.MAYMAP_STUDIO_KEY;
   if (!key) return null;
-  if (mapCache && Date.now() - mapCache.at < TTL_MS) return mapCache.hotels;
+  if (mapCache && Date.now() - mapCache.at < TTL_MS) return mapCache;
   try {
     const res = await fetch(`${MAP_URL}/api/studio-map?format=map`, { headers: { "x-studio-key": key }, signal: AbortSignal.timeout(10_000) });
     if (!res.ok) throw new Error(`map ${res.status}`);
-    const data = (await res.json()) as { hotels?: unknown[] };
+    const data = (await res.json()) as { hotels?: unknown[]; hot?: unknown };
     if (!Array.isArray(data.hotels) || data.hotels.length === 0) throw new Error("empty map");
-    mapCache = { at: Date.now(), hotels: data.hotels };
-    return data.hotels;
+    mapCache = { at: Date.now(), hotels: data.hotels, hot: data.hot ?? null };
+    return mapCache;
   } catch (error) {
     console.error("[travel-map] live map unavailable, using the bundled page", error);
-    return mapCache?.hotels ?? null;
+    return mapCache ?? null;
   }
 }

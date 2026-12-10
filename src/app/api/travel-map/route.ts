@@ -1,6 +1,6 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import { getMapHotels } from "@/lib/server/stay-map-live";
+import { getMapHot, getMapHotels } from "@/lib/server/stay-map-live";
 
 /** End of the JSON array that starts at `start` (skips brackets inside strings). */
 function arrayEnd(text: string, start: number): number {
@@ -34,6 +34,15 @@ export async function GET(): Promise<Response> {
     const start = at + marker.length;
     const end = arrayEnd(html, start);
     if (end > start) html = html.slice(0, start) + JSON.stringify(hotels) + html.slice(end);
+  }
+  // 오늘 터진 릴스: the page's own HOT block was from November; swap in today's
+  const hot = await getMapHot();
+  const hotMarker = "let HOT = ";
+  const hotAt = html.indexOf(hotMarker);
+  if (hot && hotAt >= 0) {
+    const start = hotAt + hotMarker.length;
+    const end = arrayEnd(html, start);
+    if (end > start) html = html.slice(0, start) + JSON.stringify(hot) + html.slice(end);
   }
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
 }
