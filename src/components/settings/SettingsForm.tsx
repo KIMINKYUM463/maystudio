@@ -412,12 +412,6 @@ export function SettingsForm() {
             <input id="instagramHandle" className={inputClass} maxLength={30} placeholder="@my_travel" {...text("instagramHandle")} />
           </Field>
           <p className="self-end text-xs text-muted">댓글 키워드는 숙소마다 대본의 핵심 소구점으로 자동으로 정해져요(예: 온천·바다·캠핑). 훅·대본 단계에서 바꿀 수 있어요.</p>
-          <Field label="링크 페이지 제목" htmlFor="linkPageTitle">
-            <input id="linkPageTitle" className={inputClass} maxLength={40} {...text("linkPageTitle")} />
-          </Field>
-          <Field label="링크 페이지 소개" htmlFor="linkPageBio">
-            <input id="linkPageBio" className={inputClass} maxLength={120} {...text("linkPageBio")} />
-          </Field>
         </div>
       </Card>
 
