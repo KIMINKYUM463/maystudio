@@ -180,7 +180,8 @@ const CtaScene: React.FC<SceneProps> = ({ scene, style, theme }) => {
 };
 
 /** Bold shorts: heavy gothic with a black outline, dead centre, 2~6 characters at a time. */
-const BOLD_SUBTITLES = { font: FONT.display, size: 120, centerY: 0.5, stroke: 18, maxChars: 6 };
+// 메이 12/10 「굵은 고딕 말자막은 사이즈를 좀 더 작게」: 120 → 100 (outline 18 → 15, one more letter per phrase).
+const BOLD_SUBTITLES = { font: FONT.display, size: 100, centerY: 0.5, stroke: 15, maxChars: 7 };
 
 const SubtitleScene: React.FC<SceneProps> = ({ scene, theme, style }) => {
   const bold = style.subtitleStyle === "bold";
