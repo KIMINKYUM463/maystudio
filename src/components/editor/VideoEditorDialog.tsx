@@ -215,7 +215,7 @@ export function VideoEditorDialog({
                 <button
                   type="button"
                   aria-label={playing ? "일시정지" : "재생"}
-                  onClick={() => player.current?.toggle()}
+                  onClick={(e) => player.current?.toggle(e)}
                   className="flex size-9 items-center justify-center rounded-full bg-accent text-white"
                 >
                   {playing ? "❚❚" : "▶"}
