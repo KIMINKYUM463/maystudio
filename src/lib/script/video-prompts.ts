@@ -105,7 +105,8 @@ export function buildVideoPrompt(type: PromptTypeId, withPeople: boolean): strin
 }
 
 const PHOTO_GUARD =
-  "One continuous shot from the very first frame, no cuts. Keep the photo exactly as it is: same layout, shapes and colours; straight lines stay straight; no added people, buildings, objects or text.";
+  // 메이 12/10 「왜 이렇게 흔들려」: smooth gimbal-like camera, never a walking bob or handheld wobble.
+  "One continuous shot from the very first frame, no cuts. Smooth, steady camera like a gimbal or dolly: no shaking, no bobbing, no wobble. Keep the photo exactly as it is: same layout, shapes and colours; straight lines stay straight; no added people, buildings, objects or text.";
 
 /** The prompt sent to Flow / Replicate for a photo with an AI-written motion line (asset.videoPrompt) + 메이's guard line. */
 export function finalVideoPrompt(motion: string, withPeople = false): string {

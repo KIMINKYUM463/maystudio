@@ -358,9 +358,8 @@
     let item = null
     for (let i = 0; i < 12 && !item; i++) {
       await sleep(400)
-      // 2K 업스케일 먼저 (메이 12/10: 1K는 영상으로 만들면 흐림), 없으면 1K 원본
-      const items = [...document.querySelectorAll('[role="menuitem"], button, li')].filter((e) => isVisible(e))
-      item = items.find((e) => /^2K/i.test((e.textContent || "").trim())) || items.find((e) => /^1K\s*원본|original/i.test((e.textContent || "").trim())) || null
+      // 1K 원본만 (메이 12/10: 2K·4K 업스케일은 크레딧이 들 수 있음)
+      item = [...document.querySelectorAll('[role="menuitem"], button, li')].find((e) => isVisible(e) && /^1K\s*원본|original/i.test((e.textContent || "").trim())) || null
     }
     if (!item) return null
     await trustedClick(item)
@@ -384,7 +383,7 @@
     if (isImage) {
       const original = await originalImageBytes(video).catch(() => null)
       if (original && original.bytes.length >= MIN_IMAGE_BYTES) {
-        log("고화질(2K)로 받았어요.")
+        log("원본 크기(1K)로 받았어요.")
         return sendBytes(job, original.bytes, original.mime)
       }
       log("원본을 못 받아서 화면의 이미지로 보내요.")
