@@ -228,9 +228,11 @@ export function buildCaption({ product, style, assets, scenes }: CopySource, hoo
 }
 
 export function buildPinnedComment(keyword: string, template: TemplateId = "emotional"): string {
+  // 메이 2026-12-11 문구 그대로. 키워드가 있으면 첫 줄만 그 키워드로.
+  const follow = "⚠️팔로우를 하셔야 DM 오류가 없더라구요 😂";
   return template === "review" || !keyword
-    ? "📌 숙소 정보는 아무 댓글이나 남겨주시면 DM으로 보내드려요! 팔로우하셔야 DM이 잘 가요 (광고·제휴 링크 포함)"
-    : `📌 숙소 정보는 댓글에 '${keyword}' 남기면 DM으로 보내드려요! (광고·제휴 링크 포함)`;
+    ? `📌 숙소 정보는 아무 댓글이나 남겨주시면 DM으로 보내드려요!\n${follow}`
+    : `📌 숙소 정보는 댓글에 '${keyword}' 남겨주시면 DM으로 보내드려요!\n${follow}`;
 }
 
 /** DM 자동 응답 (메이 12/10 문구 그대로). Non-Coupang stays keep the same shape with a general disclosure. */
