@@ -43,7 +43,8 @@ export function StayPicker({ projectId, editor, onDone }: { projectId: string; e
   const [step, setStep] = useState(0);
   const [shown, setShown] = useState(0);
   const [tick, setTick] = useState(0);
-  const [tab, setTab] = useState<Tab>("ai");
+  // "AI 추천" tab removed (메이 2026-12-10); the list opens on the reaction ranking.
+  const [tab, setTab] = useState<Tab>("ranking");
 
   useEffect(() => {
     api<{ stays: CatalogEntry[] }>("/api/catalog")
@@ -95,7 +96,6 @@ export function StayPicker({ projectId, editor, onDone }: { projectId: string; e
 
   const MAP_STAYS = useMapStays();
   const tabs: { id: Tab; label: string; count?: string }[] = [
-    { id: "ai", label: "AI 추천", count: stays?.length ? `${stays.length}곳` : undefined },
     { id: "ranking", label: "반응 랭킹", count: `${MAP_STAYS.length}곳` },
     { id: "map", label: "숙소 지도" },
     { id: "hot", label: "🔥 오늘 터진 릴스" },
