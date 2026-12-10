@@ -181,6 +181,7 @@ export const productSchema = z.object({
 });
 
 export const MAX_ASSETS = 20;
+export const MAX_SPARE_ASSETS = 60;
 export const MAX_SCENE_SHOTS = 6;
 
 export const assetSchema = z.object({
@@ -349,6 +350,8 @@ export const projectSchema = z.object({
   hookAngle: hookAngleSchema.default("condition"),
   product: productSchema,
   assets: z.array(assetSchema).max(MAX_ASSETS),
+  /** 안 고른 사진: listing photos the AI left out (kept on disk so they can be swapped in). */
+  spareAssets: z.array(assetSchema).max(MAX_SPARE_ASSETS).default([]),
   scenes: z.array(sceneSchema).max(16),
   style: styleSchema,
   voice: voiceSchema,

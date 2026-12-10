@@ -6,7 +6,7 @@ import { visionReady } from "@/lib/server/photo-classify";
 import { pickBestPhotos } from "@/lib/server/photo-pick";
 import { pickRoomByReference } from "@/lib/server/room-pick";
 import { applyRoomChoice } from "@/lib/import-parser";
-import { MAX_ASSETS } from "@/lib/types";
+import { MAX_ASSETS, MAX_SPARE_ASSETS } from "@/lib/types";
 import { z } from "zod";
 import { getMapStays } from "@/lib/server/stay-map-live";
 
@@ -52,7 +52,8 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
   const listingImages = [...(result.roomImages ?? []), ...result.images];
   const smartPick = withImages && visionReady(settings) && listingSlots > 0 && (listingImages.length > listingSlots || Boolean(result.roomImages?.length));
   const downloaded = withImages ? await downloadImages(id, listingImages, smartPick ? listingImages.length : listingSlots) : [];
-  const listing = smartPick ? await pickBestPhotos(id, downloaded, listingSlots, settings) : downloaded;
+  const picked = smartPick ? await pickBestPhotos(id, downloaded, listingSlots, settings) : { kept: downloaded, spare: [] };
+  const listing = picked.kept;
   const reviews = reviewWanted
     ? (await downloadImages(id, result.reviewImages!, slots - listing.length)).map((a) => ({ ...a, fromReview: true }))
     : [];
@@ -77,6 +78,7 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
     title: p.title === "새 여행 숏폼" && result.product.name ? result.product.name : p.title,
     product: { ...p.product, ...filled },
     assets: [...p.assets, ...assets],
+    spareAssets: [...picked.spare, ...(p.spareAssets ?? [])].slice(0, MAX_SPARE_ASSETS),
   }));
   // Listing photos often show models: mosaic their faces right away (needs a Gemini/OpenAI key; never blocks the import).
   let blurred = 0;

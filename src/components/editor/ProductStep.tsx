@@ -1081,6 +1081,21 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
             </ul>
           )}
         </div>
+        {(project.spareAssets ?? []).length > 0 ? (
+          <SpareTray
+            project={project}
+            busy={busy}
+            onZoom={setZoom}
+            onSwap={async (spareId, replaceId) => {
+              try {
+                await editor.run(() => api<{ project: Project }>(`/api/projects/${project.id}/spare`, { method: "POST", json: { spareId, replaceId } }));
+                toast.success(replaceId ? "사진을 바꿨어요. 그 사진을 쓰던 장면에도 새 사진이 들어가요." : "사진을 넣었어요.");
+              } catch (error) {
+                toast.error(errorMessage(error));
+              }
+            }}
+          />
+        ) : null}
         {/* 최종 장면: photos sent down with "↓ 최종에 넣기" — the script uses only these. */}
         <div className="mt-6 rounded-2xl border-2 border-dashed border-accent/30 bg-accent/[0.03] p-4">
           <h3 className="text-sm font-bold">
@@ -1130,5 +1145,79 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
       ) : null}
       <MediaZoom item={zoom} onClose={() => setZoom(null)} />
     </div>
+  );
+}
+
+/**
+ * 안 고른 사진 (메이 2026-12-11): listing photos the AI left out. Each can fill an empty slot or take the place of a chosen
+ * photo (and of that photo in every scene); the photo it replaces comes down here, so nothing is lost.
+ */
+function SpareTray({
+  project,
+  busy,
+  onZoom,
+  onSwap,
+}: {
+  project: Project;
+  busy: boolean;
+  onZoom: (item: ZoomItem) => void;
+  onSwap: (spareId: string, replaceId?: string) => Promise<void>;
+}) {
+  const spare = project.spareAssets ?? [];
+  const full = project.assets.length >= MAX_ASSETS;
+  const [target, setTarget] = useState<Record<string, string>>({});
+  const [working, setWorking] = useState<string | null>(null);
+  return (
+    <details className="mt-4 rounded-2xl border border-line bg-surface-2 p-4">
+      <summary className="cursor-pointer text-sm font-bold">
+        안 고른 사진 <span className="text-accent">{spare.length}</span>장
+        <span className="ml-2 text-xs font-normal text-muted">AI가 20장에서 뺀 쿠팡 사진이에요. 마음에 드는 사진으로 바꿔 넣을 수 있어요.</span>
+      </summary>
+      <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-6">
+        {spare.map((asset) => {
+          const src = projectFileUrl(project.id, asset.file);
+          const choice = target[asset.id] ?? (full ? "" : "add");
+          return (
+            <li key={asset.id} className="overflow-hidden rounded-xl border border-line bg-surface">
+              <button
+                type="button"
+                onClick={() => onZoom({ label: asset.label || "사진", image: src })}
+                className="block aspect-[4/5] w-full bg-surface-3 bg-cover bg-center"
+                style={{ backgroundImage: `url(${src})` }}
+                aria-label={`${asset.label || "사진"} 크게 보기`}
+              />
+              <div className="space-y-1.5 p-2">
+                <p className="truncate text-xs font-semibold">{asset.label || "사진"}</p>
+                <select
+                  aria-label={`${asset.label || "사진"} 넣을 자리`}
+                  value={choice}
+                  onChange={(e) => setTarget((t) => ({ ...t, [asset.id]: e.target.value }))}
+                  className="w-full rounded-lg border border-line bg-surface px-1.5 py-1 text-xs"
+                >
+                  {full ? <option value="">바꿀 사진 고르기</option> : <option value="add">빈 자리에 넣기</option>}
+                  {project.assets.map((a, i) => (
+                    <option key={a.id} value={a.id}>
+                      {i + 1}번 {a.label || "사진"}와 바꾸기
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  disabled={busy || !choice || working !== null}
+                  onClick={async () => {
+                    setWorking(asset.id);
+                    await onSwap(asset.id, choice === "add" ? undefined : choice);
+                    setWorking(null);
+                  }}
+                  className="w-full rounded-lg bg-accent px-2 py-1 text-xs font-bold text-white disabled:opacity-40"
+                >
+                  {working === asset.id ? "넣는 중…" : "넣기"}
+                </button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </details>
   );
 }

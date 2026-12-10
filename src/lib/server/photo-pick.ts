@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import sharp from "sharp";
 import { applyPhotoClasses } from "../photo-groups";
-import type { Asset, Project, Settings } from "../types";
+import { MAX_SPARE_ASSETS, type Asset, type Project, type Settings } from "../types";
 import { classifyPhotos } from "./photo-classify";
 import { projectFilePath } from "./store";
 
@@ -10,10 +10,10 @@ import { projectFilePath } from "./store";
  * Here every listing photo is downloaded, the AI names and ranks them (water → signature → room → other, best first),
  * near-duplicates are dropped, and only the best `limit` stay. The rest are deleted from disk.
  */
-export async function pickBestPhotos(projectId: string, assets: Asset[], limit: number, settings: Settings): Promise<Asset[]> {
+export async function pickBestPhotos(projectId: string, assets: Asset[], limit: number, settings: Settings): Promise<{ kept: Asset[]; spare: Asset[] }> {
   // With the priciest room's own photos (label "객실: …"), other rooms' shots are left out (메이 2026-12-10).
   const roomOnly = assets.some((a) => a.label.startsWith("객실: "));
-  if (assets.length <= limit && !roomOnly) return assets;
+  if (assets.length <= limit && !roomOnly) return { kept: assets, spare: [] };
   let ranked = assets;
   try {
     const classes = await classifyPhotos({ id: projectId, assets } as unknown as Project, settings);
@@ -66,14 +66,17 @@ export async function pickBestPhotos(projectId: string, assets: Asset[], limit: 
   }
   // Keep the AI's order (best first) for the photo strip.
   kept.sort((a, b) => ranked.indexOf(a) - ranked.indexOf(b));
+  // 안 고른 사진 (메이 2026-12-11): the rest stay on disk, best first, so they can be swapped in; only the overflow is deleted.
   const keepIds = new Set(kept.map((a) => a.id));
+  const rest = ranked.filter((a) => !keepIds.has(a.id));
+  const spare = rest.slice(0, MAX_SPARE_ASSETS);
   await Promise.all(
-    assets
-      .filter((a) => !keepIds.has(a.id))
+    rest
+      .slice(MAX_SPARE_ASSETS)
       .flatMap((a) => [a.file, a.videoFile].filter((f): f is string => Boolean(f)))
       .map((file) => fs.rm(projectFilePath(projectId, file), { force: true })),
   );
-  return kept;
+  return { kept, spare };
 }
 
 /** 8×8 grayscale average hash: equal-looking photos (re-uploads, slight crops) differ in only a few bits. */
