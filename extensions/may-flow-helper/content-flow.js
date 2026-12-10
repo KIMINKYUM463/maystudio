@@ -76,14 +76,27 @@
   async function trustedClick(el) {
     const att = await trusted({ type: "trusted-attach" })
     if (att?.fresh) await sleep(700)
-    for (let i = 0; i < 3; i++) {
-      const c = center(el)
-      const hit = document.elementFromPoint(c.x, c.y)
-      if (hit && (hit === el || el.contains(hit) || hit.contains(el))) return trusted({ type: "trusted-click", ...c })
-      await sleep(300)
+    // 메이 12/11: 질문이 뜨면 대화창이 스르륵 스크롤돼서, 잰 자리와 누른 자리 사이에 한 줄이 밀려 「거부」가 눌렸다
+    // → 버튼이 0.4초 동안 움직이지 않을 때까지 기다리고, 위치는 누르는 그 순간 디버거 쪽에서 다시 잰다
+    let last = null
+    for (let i = 0; i < 15; i++) {
+      const r = el.getBoundingClientRect()
+      if (last && Math.abs(r.top - last.top) < 1 && Math.abs(r.left - last.left) < 1) break
+      last = r
+      await sleep(400)
     }
-    return null // 자리가 안 맞으면 누르지 않는다(부르는 쪽이 el.click()으로 대신 누름)
+    const c = center(el)
+    const hit = document.elementFromPoint(c.x, c.y)
+    if (!(hit && (hit === el || el.contains(hit) || hit.contains(el)))) return null
+    const tag = Math.random().toString(36).slice(2)
+    el.setAttribute("data-may-click", tag)
+    try {
+      return await trusted({ type: "trusted-click", sel: `[data-may-click="${tag}"]`, ...c })
+    } finally {
+      el.removeAttribute("data-may-click")
+    }
   }
+
 
   // Flow 입력칸은 자체 편집기라 화면 글자만 바꾸면(execCommand) 내부는 빈칸으로 남는다 →
   // 사람이 붙여넣을 때와 같은 paste·beforeinput 신호로 넣는다
@@ -467,9 +480,19 @@
 
   // ---- 크레딧 승인 ----
   const oldApprovals = new WeakSet()
-  const approvalNodes = () =>
-    [...document.querySelectorAll('button, [role="button"], [role="option"], [role="menuitem"], [role="menuitemradio"], [role="radio"], li')]
-      .filter((e) => isVisible(e) && enabled(e) && e.getAttribute("aria-checked") !== "true" && e.getAttribute("aria-selected") !== "true")
+  // Flow의 크레딧 질문 선택지(승인·항상 승인·거부)는 button이 아닌 일반 칸이다 (메이 12/11 진단: 버튼 목록에 없음)
+  // → 글자로 찾고, 누를 수 있는 가장 가까운 칸을 고른다
+  const approvalNodes = () => {
+    const out = new Set()
+    for (const e of document.querySelectorAll('button, [role="button"], [role="option"], [role="menuitem"], [role="menuitemradio"], [role="radio"], li, div, span')) {
+      if (!isVisible(e) || !enabled(e) || e.getAttribute("aria-checked") === "true" || e.getAttribute("aria-selected") === "true") continue
+      const t = shownText(e)
+      if (t.length > 20) continue
+      if (!APPROVE_ALWAYS_RE.test(t) && !APPROVE_RE.test(t) && !/^(거부|reject|deny)$/i.test(t)) continue
+      out.add(e) // 글자 칸 자체를 누른다(누르면 선택지 줄로 전달됨). 같은 줄의 큰 칸·작은 칸이 다 잡히면 pick이 가장 작은 칸을 고른다
+    }
+    return [...out]
+  }
   const rememberApprovals = () => approvalNodes().forEach((e) => oldApprovals.add(e))
 
   async function clickApproval() {

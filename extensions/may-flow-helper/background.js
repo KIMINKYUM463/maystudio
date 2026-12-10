@@ -34,8 +34,20 @@ async function trustedInput(tabId, msg) {
   if (msg.type === "trusted-hover") {
     await cdp(tabId, "Input.dispatchMouseEvent", { type: "mouseMoved", x: msg.x * zoom, y: msg.y * zoom })
   } else if (msg.type === "trusted-click") {
-    const x = msg.x * zoom
-    const y = msg.y * zoom
+    let { x: cx, y: cy } = msg
+    if (msg.sel) {
+      // 누르기 직전에 버튼 위치를 다시 잰다(스크롤로 밀렸어도 그 버튼 한가운데를 누름). 버튼이 안 보이면 누르지 않는다
+      const r = await cdp(tabId, "Runtime.evaluate", {
+        returnByValue: true,
+        expression: `(() => { const e = document.querySelector(${JSON.stringify(msg.sel)}); if (!e) return null; const b = e.getBoundingClientRect(); const x = b.left + b.width / 2, y = b.top + b.height / 2; const h = document.elementFromPoint(x, y); return h && (h === e || e.contains(h) || h.contains(e)) ? { x, y } : null })()`,
+      })
+      const v = r?.result?.value
+      if (!v) return { ok: false, error: "target moved" }
+      cx = v.x
+      cy = v.y
+    }
+    const x = cx * zoom
+    const y = cy * zoom
     await cdp(tabId, "Input.dispatchMouseEvent", { type: "mouseMoved", x, y })
     await cdp(tabId, "Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 })
     await cdp(tabId, "Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", buttons: 0, clickCount: 1 })
