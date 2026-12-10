@@ -894,7 +894,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
           순서를 바꾼 뒤에는 대본을 다시 만들어야 장면에 반영돼요. 사진만 있으면 천천히 확대·이동하는 효과가 들어가고, 영상이
           있으면 그 영상이 재생돼요.{" "}
           {canReplicate ? (
-            "각 사진의 ‘AI 영상으로 만들기’나 위 ‘물놀이·시그니처 AI 영상으로’를 누르면 돼요. 한 장 만들 때마다 AI 영상 요금이 조금씩 나가요."
+            "각 사진의 ‘AI 영상으로 만들기’나 위 ‘시그니처 사진 AI 영상으로’를 누르면 돼요. 한 장 만들 때마다 AI 영상 요금이 조금씩 나가요."
           ) : (
             <>
               <button type="button" onClick={openSettings} className="text-accent underline-offset-2 hover:underline">
