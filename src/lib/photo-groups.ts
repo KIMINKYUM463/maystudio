@@ -41,7 +41,9 @@ export function applyPhotoClasses(assets: Asset[], classes: PhotoClass[]): Asset
     .map(({ asset, i }) => {
       const c = byIndex.get(i);
       if (!c) return asset;
-      return { ...asset, group: c.group, label: isGenericLabel(asset.label) ? c.label.slice(0, 30) : asset.label };
+      // A room-gallery shot that is really food or a cup ("객실: 스위트" on toast) takes the AI's name and group.
+      const misfiledRoomShot = asset.label.startsWith("객실: ") && c.group !== "room";
+      return { ...asset, group: c.group, label: isGenericLabel(asset.label) || misfiledRoomShot ? c.label.slice(0, 30) : asset.label };
     });
 }
 

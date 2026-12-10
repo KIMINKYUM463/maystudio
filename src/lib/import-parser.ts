@@ -249,7 +249,7 @@ type CoupangData = {
 const MAX_COUPANG_IMAGES = 40;
 
 /** Facilities every hotel lists that sell nothing (and made a hook like "장애인 편의가 방안에 있어요"). */
-const DULL_FEATURES = /주차장|엘리베이터|인터넷|wifi|세탁|편의점|장애인|수하물|짐\s*보관|흡연|금연|소화기|cctv|프런트|프론트|24시간|컨시어지|룸서비스|모닝콜|다리미|우산|휠체어/i;
+const DULL_FEATURES = /주차장|엘리베이터|인터넷|wi-?fi|와이파이|세탁|편의점|장애인|수하물|짐\s*보관|흡연|금연|소화기|cctv|프런트|프론트|24시간|컨시어지|룸서비스|모닝콜|다리미|우산|휠체어/i;
 
 /** "을지로입구역 100m · 명동 거리 240m": stations and sights within a short walk (Coupang's nearby list). */
 function walkAccess(places: Array<{ name?: string; distance?: string }> = []): string {

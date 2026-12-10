@@ -31,7 +31,9 @@ export async function pickBestPhotos(projectId: string, assets: Asset[], limit: 
     if (kept.length >= limit) break;
     if (roomOnly && asset.group === "room" && !asset.label.startsWith("객실: ")) continue;
     const cap = asset.group ? CAP[asset.group] : undefined;
-    if (cap !== undefined && (used[asset.group!] ?? 0) >= cap && !asset.label.startsWith("객실: ")) continue;
+    if (cap !== undefined && (used[asset.group!] ?? 0) >= cap && !(asset.group === "room" && asset.label.startsWith("객실: "))) continue;
+    // Cups, cutlery and other close-ups that sell nothing (scored 1~2) stay out.
+    if (asset.group === "other" && /컵|잔|소품|어메니티|식기|수건|타월/.test(asset.label)) continue;
     const hash = await averageHash(projectFilePath(projectId, asset.file)).catch(() => null);
     if (hash !== null && hashes.some((h) => hamming(h, hash) <= 6)) continue; // same shot uploaded twice
     kept.push(asset);
