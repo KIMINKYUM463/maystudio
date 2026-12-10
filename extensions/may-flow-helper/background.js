@@ -276,7 +276,7 @@ function withStayDates(url, addDays = 7) {
 }
 
 async function fetchPage(url) {
-  if (!/^https:\/\/([a-z0-9-]+\.)*coupang\.com\//i.test(String(url))) throw new Error("쿠팡 주소만 가져올 수 있어요.")
+  if (!/^https:\/\/([a-z0-9-]+\.)*(coupang|yeogi)\.com\//i.test(String(url))) throw new Error("쿠팡·여기어때 주소만 가져올 수 있어요.")
   let result = await fetchPageOnce(withStayDates(url))
   // 인기 숙소는 날짜마다 다 차 있을 때가 많다(드립앤드롭: 12/16·17·24 매진, 21 있음) → 날짜를 바꿔 최대 3번 더
   if (/\/tp\/products\//.test(url) && !/checkIn=/.test(url)) {
@@ -353,7 +353,8 @@ async function fetchPageOnce(url) {
       const [{ result }] = await chrome.scripting.executeScript({
         target: { tabId: tab.id },
         func: () => {
-          const product = !!document.querySelector("#travel-detail-product-data, meta[property='og:title']")
+          // 쿠팡: 상품 데이터 / 여기어때: Next.js 페이지 데이터(__NEXT_DATA__)
+          const product = !!document.querySelector("#travel-detail-product-data, #__NEXT_DATA__, meta[property='og:title']")
           const isStay = /\/tp\/products\//.test(location.pathname)
           const rooms = document.querySelectorAll(".lodging-room-result li.lodging-room").length
           const noRooms = /이용가능한 객실이 없어요/.test(document.body?.innerText || "")

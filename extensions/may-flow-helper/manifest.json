@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "메이 Flow 도우미",
-  "version": "0.4.4",
+  "version": "0.4.5",
   "description": "메이 스튜디오에서 고른 사진을 Google Flow에서 영상으로 만들어 보내고, 쿠팡 숙소 사진도 가져와 줍니다.",
   "icons": {
     "16": "icons/icon16.png",
@@ -41,6 +41,7 @@
     "https://www.mayaistudio.com/*",
     "https://maystudio-web.vercel.app/*",
     "https://*.coupang.com/*",
+    "https://*.yeogi.com/*",
     "https://*.coupangcdn.com/*"
   ],
   "background": {

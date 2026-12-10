@@ -107,8 +107,11 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
     setImporting(true);
     try {
       // 쿠팡 숙소는 도우미가 내 브라우저에서 열어 객실·가격까지 읽어 온다(없으면 서버가 직접 가져옴 → 가격 빈칸)
-      const helperPage = /coupang\.com\/tp\/products\//.test(url) ? await fetchPageWithHelper(url.trim()) : null;
-      if (/coupang\.com\/tp\/products\//.test(url) && !helperPage) toast.info("메이 Flow 도우미가 없어서 객실·가격 없이 가져와요.");
+      // 쿠팡(객실·가격)·여기어때(서버 접속이 막힘)는 도우미가 내 브라우저에서 열어 읽어 온다
+      const viaHelper = /coupang\.com\/tp\/products\/|yeogi\.com\/domestic-accommodations\//.test(url);
+      const helperPage = viaHelper ? await fetchPageWithHelper(url.trim()) : null;
+      if (viaHelper && !helperPage)
+        toast.info(/yeogi\.com/.test(url) ? "여기어때는 메이 Flow 도우미가 있어야 가져올 수 있어요. 도우미를 설치·새로고침해 주세요." : "메이 Flow 도우미가 없어서 객실·가격 없이 가져와요.");
       const { imported } = await editor.run(() =>
         api<{
           project: Project;
@@ -397,7 +400,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
       <Card>
         <SectionTitle
           title="상품 링크로 자동 채우기"
-          description="쿠팡 트래블 숙소 주소를 넣으면 원본 사진(최대 20장)·편의시설·평점·베스트 리뷰까지 가져와요. 마이리얼트립·아고다·여기어때 등도 돼요."
+          description="쿠팡 트래블·여기어때 숙소 주소를 넣으면 사진·객실·가격·편의시설·평점까지 가져와요. 메이 Flow 도우미가 켜져 있어야 객실·가격까지 들어와요."
         />
         <div className="flex flex-col gap-3 sm:flex-row">
           <input

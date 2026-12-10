@@ -96,6 +96,16 @@ function absolutize(url: string, base: string): string | null {
 /** Extracts product info from site-specific data, then OG tags and schema.org JSON-LD. */
 export function parseProductHtml(html: string, pageUrl: string): ImportResult {
   const $ = load(html);
+  // 여기어때: everything is in Next.js page data (the 메이 Flow 도우미 reads the page in the user's browser; the server is blocked)
+  const next = $("#__NEXT_DATA__").text();
+  if (next && /yeogi\.com|goodchoice\.kr/.test(pageUrl)) {
+    try {
+      const info = JSON.parse(next)?.props?.pageProps?.accommodationInfo;
+      if (info?.meta?.name) return parseYeogi(info, pageUrl);
+    } catch {
+      // fall through to the generic parser
+    }
+  }
   const coupang = $("#travel-detail-product-data").text();
   if (coupang) {
     try {
@@ -439,4 +449,89 @@ export function assertPublicHttpUrl(raw: string): URL {
   if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("http(s) 주소만 가능합니다.");
   if (PRIVATE_HOST.test(url.hostname)) throw new Error("내부 네트워크 주소는 가져올 수 없습니다.");
   return url;
+}
+
+type YeogiImage = { image?: string; title?: string };
+type YeogiRoom = {
+  name?: string;
+  newImages?: YeogiImage[];
+  images?: YeogiImage[];
+  stay?: { price?: { salePrice?: number; discountPrice?: number }; additional?: { maxPersonalCount?: number; basePersonalCount?: number } };
+  additional?: { maxPersonalCount?: number; basePersonalCount?: number };
+};
+type YeogiInfo = {
+  meta: { name: string; grade?: string; address?: string; review?: { rate?: number; count?: number }; newImages?: YeogiImage[]; images?: YeogiImage[] };
+  breadcrumbAddress?: { siDo?: string; siGunGu?: string };
+  lowestPrice?: { lowestPrice?: number };
+  integratedFacilityInfo?: { popularItems?: Array<{ name?: string }> };
+  traffic?: { contents?: string[] };
+  details?: Array<{ title?: string; contents?: string[] }>;
+  manager?: { comment?: string };
+  rooms?: YeogiRoom[];
+};
+
+const YEOGI_TYPES: Array<[RegExp, string]> = [
+  [/풀빌라/, "풀빌라"], [/펜션/, "펜션"], [/리조트|콘도/, "리조트"], [/호텔/, "호텔"], [/글램핑|캠핑|카라반/, "글램핑"],
+  [/한옥/, "한옥"], [/료칸/, "료칸"], [/게스트/, "게스트하우스"], [/모텔/, "모텔"],
+];
+const stripHtml = (t: string) => t.replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+
+/** 여기어때 숙소 page (Next.js data): facts, price, photos, and every room type as a room option (2026-12-10). */
+export function parseYeogi(info: YeogiInfo, pageUrl: string): ImportResult {
+  const m = info.meta;
+  const imgUrl = (i?: YeogiImage) => (i?.image ? absolutize(i.image.startsWith("//") ? `https:${i.image}` : i.image, pageUrl) : null);
+  const images = (m.newImages?.length ? m.newImages : m.images ?? []).flatMap((i) => {
+    const url = imgUrl(i);
+    return url ? [{ url, label: str(i.title).replace(/대표 사진/, "").slice(0, 30) }] : [];
+  });
+  // Room types: "[SONO Water-ful 2인] 패밀리(…)" is the same room with a package → one option per base name and first photo.
+  const seen = new Set<string>();
+  const roomOptions: RoomOption[] = (info.rooms ?? []).flatMap((r) => {
+    const name = str(r.name).replace(/^\[[^\]]*\]\s*/, "").trim();
+    const pics = (r.newImages?.length ? r.newImages : r.images ?? []).flatMap((i) => {
+      const url = imgUrl(i);
+      return url ? [{ url, label: `${ROOM_LABEL_PREFIX}${name.slice(0, 24)}` }] : [];
+    });
+    if (!name || !pics.length || seen.has(name) || seen.has(pics[0].url)) return [];
+    seen.add(name);
+    seen.add(pics[0].url);
+    const add = r.stay?.additional ?? r.additional;
+    const price = Number(r.stay?.price?.salePrice ?? r.stay?.price?.discountPrice ?? 0);
+    const people = add?.maxPersonalCount ? `기준 ${add.basePersonalCount ?? "-"}인 / 최대 ${add.maxPersonalCount}인` : "";
+    return [{ name, price, detail: [name, people].filter(Boolean).join(" · "), images: pics.slice(0, 10) }];
+  }).slice(0, 8);
+  const cheapest = (info.rooms ?? [])
+    .map((r) => ({ price: Number(r.stay?.price?.salePrice ?? 0), max: Number((r.stay?.additional ?? r.additional)?.maxPersonalCount ?? 0) }))
+    .filter((r) => r.price > 0)
+    .sort((a, b) => a.price - b.price)[0];
+  const low = info.lowestPrice?.lowestPrice ?? cheapest?.price;
+  const perHead = cheapest && cheapest.max >= 2 ? `${cheapest.max}인이면 1인 ${formatWon(Math.round(cheapest.price / cheapest.max))}` : "";
+  const features = (info.integratedFacilityInfo?.popularItems ?? [])
+    .map((f) => str(f.name))
+    .filter((f) => f && !DULL_FEATURES.test(f))
+    .slice(0, 6);
+  const details = (info.details ?? [])
+    .filter((d) => /부대시설|이용 안내|조식|취사/.test(str(d.title)))
+    .map((d) => `${d.title}: ${(d.contents ?? []).map(stripHtml).join(" ")}`);
+  const notes = [stripHtml(str(info.manager?.comment)), ...details].filter(Boolean).join("\n").slice(0, 2000);
+  const rate = m.review?.rate;
+  const region = [info.breadcrumbAddress?.siDo, info.breadcrumbAddress?.siGunGu].filter(Boolean).join(" ") || shortAddress(str(m.address));
+  return {
+    product: {
+      name: str(m.name).slice(0, 80),
+      category: "stay",
+      stayType: YEOGI_TYPES.find(([re]) => re.test(`${m.grade ?? ""} ${m.name}`))?.[1] ?? "",
+      region: region.slice(0, 40),
+      access: str(info.traffic?.contents?.[0]).slice(0, 40),
+      priceText: low ? [`1박 ${formatWon(low)}~`, perHead].filter(Boolean).join(" · ").slice(0, 40) : "",
+      // 10-point score → the 5-point scale the script rules use (평점 4.8 이상만 말함)
+      rating: rate ? (rate / 2).toFixed(1) : "",
+      features,
+      notes,
+      sourceUrl: pageUrl,
+      platform: "yeogi",
+    },
+    images: images.slice(0, MAX_COUPANG_IMAGES),
+    roomOptions,
+  };
 }
