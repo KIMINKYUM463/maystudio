@@ -4,18 +4,22 @@ import { useEffect, useRef, useState } from "react";
 import { cx, Spinner } from "@/components/ui";
 import { ttsReady, type MaskedSettings } from "@/lib/settings-view";
 import { ELEVENLABS_VOICES, FISHAUDIO_VOICES, GEMINI_VOICES, OPENAI_VOICES, TYPECAST_VOICES, type Voice } from "@/lib/types";
-import { VoiceAvatar } from "./VoiceAvatar";
 
 type Provider = Exclude<Voice["provider"], "none">;
 type Character = { id: string; name: string; tone: string; gender: "female" | "male" };
 
-const PROVIDERS: { id: Provider; label: string; note: string }[] = [
+const PROVIDERS: { id: Provider; label: string; note: string; free?: boolean }[] = [
   { id: "typecast", label: "Typecast", note: "한국어 쇼츠 전용 목소리" },
   { id: "gemini", label: "Gemini", note: "말투를 문장으로 지시" },
   { id: "elevenlabs", label: "ElevenLabs", note: "가장 자연스러운 감정" },
-  { id: "fishaudio", label: "Fish Audio", note: "무료 모델 · ID로 다른 목소리도" },
+  { id: "fishaudio", label: "Fish Audio", note: "한국어 목소리가 많아요", free: true },
   { id: "openai", label: "OpenAI", note: "또렷한 기본 목소리" },
 ];
+/** Providers where any voice ID can be pasted ("다른 목소리 쓰기"). */
+const CUSTOM_ID: Partial<Record<Provider, string>> = {
+  fishaudio: "fish.audio 목소리 주소 끝의 ID (32자)",
+  elevenlabs: "ElevenLabs 보이스 라이브러리에서 복사한 Voice ID",
+};
 
 const OPENAI_CHARACTERS: Character[] = OPENAI_VOICES.map((v) => ({
   id: v,
@@ -48,6 +52,8 @@ export function VoicePickerDialog({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const audio = useRef<HTMLAudioElement | null>(null);
+  const [gender, setGender] = useState<"all" | "female" | "male">("all");
+  const [customId, setCustomId] = useState("");
   const [provider, setProvider] = useState<Provider>(voice.provider === "none" ? "typecast" : voice.provider);
   const [playing, setPlaying] = useState<string | null>(null);
   const [loading, setLoading] = useState<string | null>(null);
@@ -104,98 +110,167 @@ export function VoicePickerDialog({
       <div className="flex max-h-[88dvh] flex-col">
         <header className="flex items-start justify-between gap-4 border-b border-line bg-surface px-6 py-5">
           <div>
-            <h2 id="voice-picker-title" className="font-display text-2xl font-extrabold tracking-[-0.02em]">
-              나레이션 목소리 고르기
+            <h2 id="voice-picker-title" className="font-display text-3xl font-extrabold tracking-[-0.02em]">
+              나레이션 목소리
             </h2>
-            <p className="mt-1 text-sm text-muted">▶를 누르면 같은 대본을 그 목소리로 읽어줘요. 처음 한 번만 만들고 그 뒤로는 바로 들려요.</p>
+            <p className="mt-1 text-sm text-muted">모든 목소리가 같은 문장을 읽어요. 들어 보고 숙소 분위기에 맞는 목소리를 고르세요.</p>
           </div>
           <button type="button" aria-label="닫기" onClick={() => ref.current?.close()} className="flex size-9 items-center justify-center rounded-lg text-muted hover:bg-surface-2 hover:text-fg">
             ✕
           </button>
         </header>
 
-        <nav className="flex gap-2 overflow-x-auto border-b border-line bg-surface px-6 py-3" role="tablist">
-          {PROVIDERS.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              role="tab"
-              aria-selected={provider === p.id}
-              onClick={() => {
-                stop();
-                setProvider(p.id);
-              }}
-              className={cx(
-                "flex shrink-0 flex-col items-start rounded-xl border px-3.5 py-2 text-left transition",
-                provider === p.id ? "border-accent bg-accent/10" : "border-line hover:border-faint",
-              )}
-            >
-              <span className="flex items-center gap-1.5 text-sm font-bold">
-                {p.label}
-                <span className={cx("size-1.5 rounded-full", ttsReady(settings, p.id) ? "bg-success" : "bg-faint")} />
-              </span>
-              <span className="text-[11px] text-muted">{p.note}</span>
-            </button>
-          ))}
-        </nav>
-
-        <div className="overflow-y-auto p-6">
-          {!keyReady ? (
-            <p className="mb-4 rounded-xl bg-warning/10 px-3 py-2 text-sm text-warning">이 목소리를 쓰려면 설정(톱니바퀴)에서 API 키를 넣어주세요.</p>
-          ) : null}
-          {error ? <p className="mb-4 rounded-xl bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p> : null}
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {list.map((c) => {
-              const selected = voice.provider === provider && (voice.voiceId || CHARACTERS[provider][0].id) === c.id;
+        <div className="grid min-h-0 flex-1 md:grid-cols-[220px_1fr]">
+          <nav className="flex gap-2 overflow-x-auto border-b border-line bg-surface-2 p-3 md:flex-col md:overflow-y-auto md:border-r md:border-b-0" role="tablist" aria-label="목소리 회사">
+            {PROVIDERS.map((p) => {
+              const ready = ttsReady(settings, p.id);
               return (
-                <div
-                  key={c.id}
+                <button
+                  key={p.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={provider === p.id}
+                  onClick={() => {
+                    stop();
+                    setProvider(p.id);
+                    setGender("all");
+                  }}
                   className={cx(
-                    "flex flex-col items-center rounded-2xl border bg-surface p-4 text-center transition",
-                    selected ? "border-accent ring-2 ring-accent/25" : "border-line hover:border-faint",
+                    "relative flex shrink-0 flex-col items-start rounded-2xl px-4 py-3 text-left transition",
+                    provider === p.id ? "bg-surface shadow-[var(--shadow-card)] ring-2 ring-accent" : "hover:bg-surface/70",
                   )}
                 >
-                  <div className="relative">
-                    <VoiceAvatar seed={c.id} gender={c.gender} size={84} />
-                    {playing === c.id ? (
-                      <span className="absolute -right-1 -bottom-1 flex h-6 items-end gap-[2px] rounded-full bg-accent px-1.5 pb-1.5">
-                        {[0, 1, 2].map((k) => (
-                          <span key={k} className="ai-wave w-[3px] rounded-full bg-white" style={{ animationDelay: `${k * 120}ms` }} />
-                        ))}
-                      </span>
-                    ) : null}
-                  </div>
-                  <p className="mt-3 text-base font-bold">{c.name}</p>
-                  <p className="mt-0.5 text-xs text-muted">{c.tone}</p>
-                  <div className="mt-3 flex w-full gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => void preview(c)}
-                      disabled={!keyReady}
-                      className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-line py-1.5 text-xs font-semibold hover:border-accent disabled:opacity-40"
-                    >
-                      {loading === c.id ? <Spinner className="size-3" /> : playing === c.id ? "■ 정지" : "▶ 들어보기"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onPick({ provider, voiceId: c.id });
-                        ref.current?.close();
-                      }}
-                      className={cx(
-                        "flex-1 rounded-lg py-1.5 text-xs font-bold",
-                        selected ? "bg-success/10 text-success" : "bg-accent text-white hover:bg-accent-strong",
-                      )}
-                    >
-                      {selected ? "사용 중" : "선택"}
-                    </button>
-                  </div>
-                </div>
+                  <span className="flex items-center gap-1.5 text-base font-bold">
+                    {p.label}
+                    {p.free ? <span className="rounded-md bg-success/15 px-1.5 py-0.5 text-[11px] font-bold text-success">무료</span> : null}
+                  </span>
+                  <span className="mt-0.5 text-xs text-muted">{p.note}</span>
+                  <span className={cx("mt-1.5 text-xs font-bold", ready ? "text-success" : "text-faint")}>{ready ? "키 연결됨" : "키 없음"}</span>
+                  {voice.provider === p.id ? <span className="absolute top-3.5 right-3 size-2.5 rounded-full bg-accent" aria-label="지금 쓰는 목소리" /> : null}
+                </button>
               );
             })}
+          </nav>
+
+          <div className="overflow-y-auto p-5">
+            <div className="mb-4 flex items-center gap-2">
+              {(["all", "female", "male"] as const)
+                .filter((g) => g === "all" || list.some((c) => c.gender === g))
+                .map((g) => (
+                  <button
+                    key={g}
+                    type="button"
+                    onClick={() => setGender(g)}
+                    className={cx("rounded-full px-4 py-1.5 text-sm font-semibold", gender === g ? "bg-fg text-bg" : "bg-surface-2 text-muted hover:text-fg")}
+                  >
+                    {g === "all" ? "전체" : g === "female" ? "여성" : "남성"}
+                  </button>
+                ))}
+              <span className="ml-auto text-xs text-faint">처음 들을 때만 몇 초 걸려요</span>
+            </div>
+            {!keyReady ? (
+              <p className="mb-4 rounded-xl bg-warning/10 px-3 py-2 text-sm text-warning">이 목소리를 쓰려면 설정(톱니바퀴)에서 API 키를 넣어주세요.</p>
+            ) : null}
+            {error ? <p className="mb-4 rounded-xl bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p> : null}
+            <ul className="flex flex-col gap-3">
+              {list
+                .filter((c) => gender === "all" || c.gender === gender)
+                .map((c) => {
+                  const selected = voice.provider === provider && (voice.voiceId || CHARACTERS[provider][0].id) === c.id;
+                  return (
+                    <li
+                      key={c.id}
+                      className={cx(
+                        "flex items-center gap-4 rounded-2xl border bg-surface px-4 py-3 transition",
+                        selected ? "border-accent ring-1 ring-accent/30" : "border-line",
+                      )}
+                    >
+                      <button
+                        type="button"
+                        aria-label={`${c.name} 들어보기`}
+                        onClick={() => void preview(c)}
+                        disabled={!keyReady}
+                        className="flex size-12 shrink-0 items-center justify-center rounded-full bg-fg text-bg disabled:opacity-40"
+                      >
+                        {loading === c.id ? <Spinner className="size-4" /> : playing === c.id ? "■" : "▶"}
+                      </button>
+                      <div className="w-36 shrink-0">
+                        <p className="text-base font-bold">{c.name}</p>
+                        <p className="text-xs text-muted">{c.tone}</p>
+                      </div>
+                      <Waveform seed={c.id} active={playing === c.id || selected} />
+                      {selected ? (
+                        <span className="shrink-0 rounded-xl bg-success/10 px-4 py-2 text-sm font-bold text-success">✓ 사용 중</span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onPick({ provider, voiceId: c.id });
+                            ref.current?.close();
+                          }}
+                          className="shrink-0 rounded-xl border border-line px-4 py-2 text-sm font-bold hover:border-accent"
+                        >
+                          이 목소리 쓰기
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+            </ul>
+            {CUSTOM_ID[provider] ? (
+              <form
+                className="mt-4 rounded-2xl border border-dashed border-line p-4"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const id = customId.trim();
+                  if (!id) return;
+                  onPick({ provider, voiceId: id });
+                  setCustomId("");
+                  ref.current?.close();
+                }}
+              >
+                <p className="text-sm font-bold">다른 목소리 쓰기</p>
+                <div className="mt-2 flex gap-2">
+                  <input
+                    className="min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 py-2 text-sm"
+                    placeholder={CUSTOM_ID[provider]}
+                    value={customId}
+                    maxLength={60}
+                    onChange={(e) => setCustomId(e.target.value)}
+                  />
+                  <button type="submit" className="shrink-0 rounded-xl bg-fg px-4 py-2 text-sm font-bold text-bg disabled:opacity-40" disabled={!customId.trim()}>
+                    이 ID 쓰기
+                  </button>
+                </div>
+              </form>
+            ) : null}
           </div>
         </div>
       </div>
     </dialog>
+  );
+}
+
+/** Bar heights from a voice id: the same pattern per voice. */
+function barHeights(seed: string): number[] {
+  let h = 0;
+  for (const ch of seed) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const out: number[] = [];
+  for (let i = 0; i < 36; i++) {
+    h = (h * 1103515245 + 12345) >>> 0;
+    out.push(i % 5 === 0 ? 6 : 6 + (h % 26));
+  }
+  return out;
+}
+
+/** Decorative sound bars; coloured when playing or in use. */
+function Waveform({ seed, active }: { seed: string; active: boolean }) {
+  const bars = barHeights(seed);
+  return (
+    <div aria-hidden className="hidden h-10 min-w-0 flex-1 items-center gap-[3px] overflow-hidden sm:flex">
+      {bars.map((b, i) => (
+        <span key={i} className={cx("w-[5px] shrink-0 rounded-full", active ? "bg-accent/40" : "bg-line")} style={{ height: b }} />
+      ))}
+    </div>
   );
 }

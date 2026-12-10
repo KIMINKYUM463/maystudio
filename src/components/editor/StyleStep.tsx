@@ -761,17 +761,21 @@ export function StyleStep({
           {voice.provider !== "none" ? (
             <>
               <div className="grid gap-4 sm:grid-cols-2">
-                {voice.provider === "elevenlabs" ? (
+                {voice.provider === "elevenlabs" || voice.provider === "fishaudio" ? (
                   <Field
-                    label="Voice ID (선택)"
-                    hint="ElevenLabs 보이스 라이브러리에서 복사한 ID (비우면 기본 목소리)"
+                    label={voice.provider === "fishaudio" ? "목소리 ID" : "Voice ID (선택)"}
+                    hint={
+                      voice.provider === "fishaudio"
+                        ? "fish.audio 에서 마음에 드는 목소리를 열고, 주소 끝의 ID(영문·숫자 32자)를 붙여 넣으세요"
+                        : "ElevenLabs 보이스 라이브러리에서 복사한 ID (비우면 기본 목소리)"
+                    }
                     htmlFor="voiceId"
                   >
                     <input
                       id="voiceId"
                       className={inputClass}
                       maxLength={60}
-                      placeholder={ELEVENLABS_DEFAULT_VOICE}
+                      placeholder={voice.provider === "fishaudio" ? FISHAUDIO_VOICES[0].id : ELEVENLABS_DEFAULT_VOICE}
                       value={voice.voiceId}
                       onChange={(e) =>
                         setVoice({ voiceId: e.target.value.trim() })
