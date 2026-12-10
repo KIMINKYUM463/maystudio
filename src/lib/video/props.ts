@@ -16,7 +16,7 @@ export function transitionFramesFor(template: TemplateId): number {
 }
 /** Silence kept after a narration line so it is not cut by the next transition. */
 /** Breath after each line; TTS edge silence is trimmed at generation, so this is the whole gap. */
-const NARRATION_TAIL_SEC = 0.2;
+const NARRATION_TAIL_SEC = 0.08;
 
 /** One cut inside a scene: the photo, plus its AI clip when one was uploaded. */
 export type VideoShot = { imageSrc: string; videoSrc: string | null; videoSec?: number };
@@ -65,9 +65,13 @@ export type CarouselProps = VideoProps & { slideIndex: number };
 export const CAROUSEL_TEXT_SLIDES = 3;
 export const CAROUSEL_MAX_SLIDES = 6;
 
-export function sceneDurationSec(scene: Scene, useAudio: boolean): number {
-  const audio = useAudio && scene.audioFile ? (scene.audioDurationSec ?? 0) + NARRATION_TAIL_SEC : 0;
-  return Math.max(scene.durationSec, audio);
+/**
+ * With narration, a scene lasts exactly as long as its voice plus the sentence gap — the script's planned length
+ * used to win when longer and left dead air after the line (메이 12/10 「무음 구간 남은 곳도 있고」).
+ */
+export function sceneDurationSec(scene: Scene, useAudio: boolean, gapSec = NARRATION_TAIL_SEC): number {
+  if (useAudio && scene.audioFile && scene.audioDurationSec) return Math.max(0.5, scene.audioDurationSec + gapSec);
+  return scene.durationSec;
 }
 
 /**
@@ -91,7 +95,7 @@ export function buildVideoProps(project: Project, resolveFile: (file: string) =>
       subCaption: scene.subCaption,
       narration: scene.narration,
       camera: scene.camera,
-      durationInFrames: Math.round(sceneDurationSec(scene, useAudio) * FPS),
+      durationInFrames: Math.round(sceneDurationSec(scene, useAudio, project.style.sentenceGapSec ?? NARRATION_TAIL_SEC) * FPS),
       audioSrc: useAudio && scene.audioFile ? resolveFile(scene.audioFile) : null,
       wordStarts: useAudio && scene.audioFile ? scene.wordStarts : undefined,
     };

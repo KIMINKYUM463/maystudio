@@ -253,6 +253,8 @@ export const styleSchema = z.object({
   /** Whoosh on scene changes, an impact on the hook, a ding on the closing line. */
   sfx: z.boolean().default(false),
   sfxVolume: z.number().min(0).max(1).default(0.5),
+  /** Silence after each spoken sentence, in seconds (메이 12/10: 무음 구간 줄이기). */
+  sentenceGapSec: z.number().min(0).max(0.8).default(0.08),
   /** Flash, location tag, number highlight, progress bar, save sticker. */
   motion: z.boolean().default(false),
   cutPace: z.enum(["fast", "normal", "slow"]).default("normal"),

@@ -1,6 +1,6 @@
 import { parseBuffer } from "music-metadata";
 import { ELEVENLABS_DEFAULT_VOICE, FISHAUDIO_VOICES, GEMINI_VOICES, TYPECAST_VOICES, type Project, type Settings, type Voice } from "../types";
-import { joinRanges, trimSpeechSilence } from "./audio-trim";
+import { detectSilences, joinRanges, trimSpeechSilence } from "./audio-trim";
 import { deleteProjectFile, detectAudioExt, saveAudioFile } from "./assets";
 
 async function fetchAudio(url: string, init: RequestInit): Promise<Buffer> {
@@ -143,10 +143,9 @@ export async function audioDurationSec(buffer: Buffer): Promise<number> {
   return Math.round(duration * 100) / 100;
 }
 
-/** 무음 삭제: pauses inside a sentence longer than this are shortened to KEEP_PAUSE_SEC; EDGE_SEC is kept at each end. */
+/** 무음 삭제: pauses inside a sentence longer than this are shortened to KEEP_PAUSE_SEC; sentence edges snap to real silence. */
 const MAX_PAUSE_SEC = 0.25;
 const KEEP_PAUSE_SEC = 0.12;
-const EDGE_SEC = 0.04;
 
 type Alignment = { characters: string[]; character_start_times_seconds: number[]; character_end_times_seconds: number[] };
 
@@ -183,20 +182,34 @@ async function narrateElevenLabsOneTake(project: Project, settings: Settings): P
   const starts = al.character_start_times_seconds;
   const ends = al.character_end_times_seconds;
   const tempo = project.voice.speed || 1;
+  // Character timings are approximate (a syllable's tail often rings past its "end"), so every cut is moved onto
+  // real silence found in the audio; without silence nearby, generous margins keep the word whole.
+  const silences = await detectSilences(take, total);
+  const snapEnd = (t: number) => {
+    const s = silences.find((x) => x.start >= t - 0.05 && x.start <= t + 0.35);
+    return s ? Math.min(s.end, s.start + 0.04) : t + 0.12;
+  };
+  const snapStart = (t: number) => {
+    const s = [...silences].reverse().find((x) => x.end <= t + 0.05 && x.end >= t - 0.35);
+    return s ? Math.max(s.start, s.end - 0.04) : Math.max(0, t - 0.08);
+  };
   const scenes = project.scenes.map((s) => ({ ...s, audioFile: undefined as string | undefined, audioDurationSec: undefined as number | undefined, wordStarts: undefined as number[] | undefined }));
   for (const part of parts) {
     // 무음 삭제 (메이 12/10): drop the silence before and after the sentence, and shorten every pause inside it
     // longer than MAX_PAUSE to KEEP_PAUSE. Word timings are moved by what was removed before them.
     const ranges: Array<{ start: number; end: number }> = [];
-    let rangeStart = Math.max(0, starts[part.from] - EDGE_SEC);
+    let rangeStart = snapStart(starts[part.from]);
     for (let c = part.from + 1; c < part.to; c++) {
       const gap = starts[c] - ends[c - 1];
       if (gap > MAX_PAUSE_SEC) {
-        ranges.push({ start: rangeStart, end: ends[c - 1] + KEEP_PAUSE_SEC / 2 });
-        rangeStart = starts[c] - KEEP_PAUSE_SEC / 2;
+        const end = Math.max(snapEnd(ends[c - 1]), ends[c - 1] + KEEP_PAUSE_SEC / 2);
+        const next = Math.min(snapStart(starts[c]), starts[c] - KEEP_PAUSE_SEC / 2);
+        if (next - end < 0.08) continue; // the real pause is short: keep it whole
+        ranges.push({ start: rangeStart, end });
+        rangeStart = next;
       }
     }
-    ranges.push({ start: rangeStart, end: Math.min(total, ends[part.to - 1] + EDGE_SEC * 2) });
+    ranges.push({ start: rangeStart, end: Math.min(total, snapEnd(ends[part.to - 1])) });
     const shift = (t: number) => {
       let removed = ranges[0].start;
       for (let r = 1; r < ranges.length && ranges[r].start <= t; r++) removed += ranges[r].start - ranges[r - 1].end;

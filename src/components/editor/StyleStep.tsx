@@ -808,6 +808,27 @@ export function StyleStep({
                     }
                   />
                 </Field>
+                <Field label={`문장 사이 쉼 ${(style.sentenceGapSec ?? 0.08).toFixed(2)}초`} hint="문장이 끝나고 다음 문장까지 비는 시간이에요. 다시 만들지 않아도 바로 반영돼요.">
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="range"
+                      min={0}
+                      max={0.6}
+                      step={0.02}
+                      className="flex-1"
+                      aria-label="문장 사이 쉼"
+                      value={style.sentenceGapSec ?? 0.08}
+                      onChange={(e) => setStyle({ sentenceGapSec: Number(e.target.value) })}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setStyle({ sentenceGapSec: 0.02 })}
+                      className="shrink-0 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-semibold hover:border-faint"
+                    >
+                      무음 구간 줄이기
+                    </button>
+                  </div>
+                </Field>
               </div>
               {!voiceKeyReady ? (
                 <p className="text-sm text-warning">

@@ -99,7 +99,11 @@ export async function joinRanges(buffer: Buffer, ranges: Array<{ start: number; 
   const output = path.join(dir, "out.mp3");
   try {
     await fs.writeFile(input, buffer);
-    const parts = ranges.map((r, i) => `[0:a]atrim=start=${r.start.toFixed(3)}:end=${r.end.toFixed(3)},asetpts=PTS-STARTPTS[a${i}]`);
+    // 12ms fade at every cut so joins never click (메이 12/10 「TTS 끊은 부분이 깨끗하게 잘리지 않았어」).
+    const parts = ranges.map((r, i) => {
+      const len = Math.max(0.03, r.end - r.start);
+      return `[0:a]atrim=start=${r.start.toFixed(3)}:end=${r.end.toFixed(3)},asetpts=PTS-STARTPTS,afade=t=in:d=0.012,afade=t=out:st=${(len - 0.012).toFixed(3)}:d=0.012[a${i}]`;
+    });
     const joined = `${ranges.map((_, i) => `[a${i}]`).join("")}concat=n=${ranges.length}:v=0:a=1[j]`;
     const pace = Math.abs(tempo - 1) > 0.01 ? `;[j]atempo=${Math.min(2, Math.max(0.5, tempo)).toFixed(2)}[out]` : "";
     await promisify(execFile)(
@@ -108,6 +112,24 @@ export async function joinRanges(buffer: Buffer, ranges: Array<{ start: number; 
       { timeout: 60_000 },
     );
     return await fs.readFile(output);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+/** Silences in a take (ffmpeg silencedetect), for snapping cut points onto real quiet instead of guessed timings. */
+export async function detectSilences(buffer: Buffer, duration: number, noiseDb = -38, minSec = 0.04): Promise<Silence[]> {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "maystudio-sil-"));
+  const input = path.join(dir, "in.mp3");
+  try {
+    await fs.writeFile(input, buffer);
+    const r = await promisify(execFile)(FFMPEG, ["-hide_banner", "-i", input, "-af", `silencedetect=noise=${noiseDb}dB:d=${minSec}`, "-f", "null", "-"], {
+      timeout: 60_000,
+      maxBuffer: 8 << 20,
+    });
+    return parseSilences(`${r.stdout}${r.stderr}`, duration);
+  } catch {
+    return [];
   } finally {
     await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
   }
