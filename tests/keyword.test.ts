@@ -25,9 +25,10 @@ describe("any comment when there is no keyword", () => {
 
 import { withoutPlaceTags } from "@/lib/script/copy";
 describe("no place names in hashtags", () => {
-  it("drops region and province tags", () => {
+  it("drops county and stay-name tags, keeps province tags", () => {
     const tags = ["경상북도숙소", "청송군리조트", "경상북도여행", "숙소추천", "감성숙소", "경북여행", "청송여행"];
-    expect(withoutPlaceTags(tags, { region: "경북 청송군", name: "소노벨 청송" })).toEqual(["숙소추천", "감성숙소"]);
+    // Province-level tags stay (her own captions use #강원도여행); the county and the stay name go.
+    expect(withoutPlaceTags(tags, { region: "경북 청송군", name: "소노벨 청송" })).toEqual(["경상북도숙소", "경상북도여행", "숙소추천", "감성숙소", "경북여행"]);
   });
 });
 

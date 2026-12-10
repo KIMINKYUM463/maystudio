@@ -64,9 +64,13 @@ export function placeWords(product: Pick<Product, "region" | "name">): string[] 
   return [...words];
 }
 
-/** 지명 비공개 (메이 규칙): drops hashtags that carry the stay's region or name. */
+/**
+ * 지명 비공개 (메이 규칙): drops hashtags with the city/county or the stay name. Province-level 권역 tags
+ * (#강원도여행, #경북여행) stay, as in her own captions.
+ */
 export function withoutPlaceTags(tags: string[], product: Pick<Product, "region" | "name">): string[] {
-  const words = placeWords(product);
+  const provinces = new Set(Object.entries(PROVINCES).flatMap(([short, longs]) => [short, ...longs]));
+  const words = placeWords(product).filter((w) => !provinces.has(w));
   return tags.filter((t) => !words.some((w) => t.includes(w)));
 }
 

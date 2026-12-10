@@ -5,7 +5,8 @@ import { useState } from "react";
 import { CopyButton } from "@/components/CopyButton";
 import { toast } from "@/components/toast";
 import { Button, Card, inputClass, SectionTitle } from "@/components/ui";
-import { shortLinkUrl } from "@/lib/client/api";
+import { api, errorMessage, shortLinkUrl } from "@/lib/client/api";
+import type { Project } from "@/lib/types";
 import {
   buildCopy,
   COUPANG_DISCLOSURE,
@@ -57,6 +58,20 @@ export function CopyStep({ project, editor }: StepProps) {
 
   const isReview = project.style.template === "review";
 
+  const [writing, setWriting] = useState(false);
+  async function writeWithAi() {
+    if (copy.caption && !confirm("직접 고친 문구가 새 캡션으로 바뀌어요. 계속할까요?")) return;
+    setWriting(true);
+    try {
+      await editor.run(() => api<{ project: Project }>(`/api/projects/${project.id}/caption`, { method: "POST" }));
+      toast.success("우리 형식으로 캡션을 새로 썼어요.");
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setWriting(false);
+    }
+  }
+
   function rebuild() {
     if (copy.caption && !confirm("직접 고친 문구가 새 문구로 바뀌어요. 계속할까요?")) return;
     const hook = hookLineFor(project.scenes, project.style.template) || product.name;
@@ -71,13 +86,16 @@ export function CopyStep({ project, editor }: StepProps) {
           title="릴스 캡션"
           description={
             isReview
-              ? `벤치마크 구성: [광고] 훅 → 후기 이야기 → ✔️ 체크리스트 → 추천 → 📌 아무 댓글 DM → ❤️ 프로필링크 ${copy.linkNumber ?? "N"}번 → 대가성 문구 → 해시태그`
+              ? `구성: 💙 훅 → 요약 → ✔ 3줄 → 📌 아무 댓글 · ⚠️ 팔로우 · ❤️ 프로필링크 ${copy.linkNumber ?? "N"}번 → 마무리 → 대가성 문구 → 해시태그 7개`
               : "첫 줄은 대가성 문구, 마지막 줄은 댓글 키워드 안내예요. 숙소 이름은 DM에서만 알려줘야 '여기 어디예요?' 댓글이 달려요."
           }
           action={
             <div className="flex gap-2">
+              <Button size="sm" variant="primary" onClick={() => void writeWithAi()} loading={writing}>
+                AI로 캡션 쓰기
+              </Button>
               <Button size="sm" onClick={rebuild}>
-                다시 만들기
+                기본 틀로
               </Button>
               <CopyButton text={copy.caption} label="캡션 복사" />
             </div>

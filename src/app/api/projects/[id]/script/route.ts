@@ -9,6 +9,7 @@ import { addScenery, removeOldScenery } from "@/lib/server/scenery";
 import { matchShotsByVision } from "@/lib/server/shot-match";
 import { writePhotoPrompts } from "@/lib/server/photo-prompts";
 import { writeCoverText } from "@/lib/server/cover-text";
+import { writeCaption } from "@/lib/server/caption-text";
 import { getProject, getSettings, nextLinkNumber, saveProject } from "@/lib/server/store";
 import { clearNarration } from "@/lib/server/tts";
 import { hookAngleSchema } from "@/lib/types";
@@ -96,7 +97,19 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
   }
   if (!ownKeyword) keyword = pickKeyword(scenes.map((s) => s.narration || s.caption).join(" "));
   const copy = buildCopy({ ...project, assets, scenes }, hookLineFor(scenes, project.style.template), keyword);
-  if (aiHashtags.length) {
+  // 릴스 캡션: our format (💙 훅 / 요약 / ✔ 3줄 / 📌⚠️❤️ / 마무리 / 대가성 / 태그), written by AI from the script.
+  let aiCaption: { caption: string; hashtags: string[] } | null = null;
+  if (source === "ai") {
+    try {
+      aiCaption = await writeCaption({ ...project, copy: { ...project.copy, linkNumber } }, scenes, settings);
+    } catch (error) {
+      console.error("[caption]", error);
+    }
+  }
+  if (aiCaption) {
+    copy.caption = aiCaption.caption;
+    copy.hashtags = aiCaption.hashtags;
+  } else if (aiHashtags.length) {
     copy.caption = copy.caption.replace(copy.hashtags.map((t) => `#${t}`).join(" "), aiHashtags.map((t) => `#${t}`).join(" "));
     copy.hashtags = aiHashtags;
   }
