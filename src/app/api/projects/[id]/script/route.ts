@@ -2,7 +2,7 @@ import { buildCopy, hookLineFor, withoutPlaceTags } from "@/lib/script/copy";
 import { applyTextOverrides } from "@/lib/script/generator";
 import { AUTO_KEYWORDS, pickKeyword } from "@/lib/script/keyword";
 import { refitReviewShots, scriptFor, shotSecFor } from "@/lib/script/review";
-import { readJsonBody, route } from "@/lib/server/http";
+import { BadRequestError, readJsonBody, route } from "@/lib/server/http";
 import { blurNewFaces } from "@/lib/server/face-blur";
 import { hasLlm, rewriteWithLlm } from "@/lib/server/llm";
 import { addScenery, removeOldScenery } from "@/lib/server/scenery";
@@ -26,6 +26,11 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
   const { id } = await params;
   const body = bodySchema.parse(await readJsonBody(request));
   const [current, settings] = await Promise.all([getProject(id), getSettings()]);
+  // No selling points at all → the AI would invent a generic stay (메이 2026-12-11, 인스케이프 양양 빈 프로젝트에 자쿠지·바비큐).
+  const p0 = current.product;
+  if (!p0.features.some((f) => f.trim()) && !p0.notes.trim() && !p0.refScript.trim()) {
+    throw new BadRequestError("숙소 소구점을 넣어주세요");
+  }
   // A keyword the user typed stays; otherwise each reel gets its own from the script (picked below).
   const ownKeyword = AUTO_KEYWORDS.has(current.copy.commentKeyword.trim()) ? "" : current.copy.commentKeyword.trim();
   let keyword = ownKeyword;
