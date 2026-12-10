@@ -472,13 +472,13 @@
       .filter((e) => isVisible(e) && enabled(e) && e.getAttribute("aria-checked") !== "true" && e.getAttribute("aria-selected") !== "true")
   const rememberApprovals = () => approvalNodes().forEach((e) => oldApprovals.add(e))
 
-  function clickApproval() {
+  async function clickApproval() {
     const nodes = approvalNodes().filter((e) => !oldApprovals.has(e))
     const pick = (re) => nodes.filter((e) => re.test(shownText(e))).sort((a, b) => a.getBoundingClientRect().width - b.getBoundingClientRect().width)[0]
     const btn = pick(APPROVE_ALWAYS_RE) || pick(APPROVE_RE)
     if (!btn) return false
     log(`크레딧 승인: "${shownText(btn)}"`)
-    trustedClick(btn).then((ok) => ok || btn.click())
+    if (!(await trustedClick(btn))) btn.click()
     nodes.forEach((e) => oldApprovals.add(e)) // 같은 질문의 다른 선택지(승인·거부)는 다시 누르지 않는다
     return true
   }
@@ -539,12 +539,17 @@
     return !(el && (el === box || box.contains(el) || el.contains(box)))
   }
   const CLOSE_RE = /^(닫기|close|뒤로|back)|arrow_back|^close$|닫기 close/i
+  // 크레딧 질문(승인·항상 승인·거부)이 떠 있는가 — 이때 Esc·닫기를 누르면 「거부」가 된다 (메이 12/11)
+  const approvalShown = () => approvalNodes().filter((e) => !oldApprovals.has(e)).some((e) => APPROVE_ALWAYS_RE.test(shownText(e)) || APPROVE_RE.test(shownText(e)))
+  const REJECT_RE = /거부|거절|reject|deny|decline|cancel|취소/i
   async function closeViewer() {
+    if (approvalShown()) return
     await trusted({ type: "trusted-key", key: "escape" })
     await sleep(800)
     for (let i = 0; i < 3 && chatCovered(); i++) {
       // 대화 패널을 닫는 '닫기 right_panel_close'·'프롬프트 지우기'는 누르지 않는다
-      const btn = findButtons(CLOSE_RE).filter((b) => !/right_panel|프롬프트|prompt/i.test(labelOf(b))).pop()
+      if (approvalShown()) break
+      const btn = findButtons(CLOSE_RE).filter((b) => !/right_panel|프롬프트|prompt/i.test(labelOf(b)) && !REJECT_RE.test(labelOf(b) + " " + shownText(b))).pop()
       if (!btn) break
       if (!(await trustedClick(btn))) (btn).click()
       await sleep(800)
@@ -627,7 +632,16 @@
         continue
       }
       if (!(await state()).batch?.generating) return // 초기화·멈추기
-      if (clickApproval()) job.approvedAt = Date.now()
+      if (await clickApproval()) {
+        job.approvedAt = Date.now()
+        await sleep(3000)
+        continue
+      }
+      if (approvalShown()) {
+        // 질문이 아직 떠 있으면 다른 동작(썸네일 열기·Esc)을 하지 않고 기다린다
+        await sleep(POLL_MS)
+        continue
+      }
       // Flow 생성 실패(「문제가 발생했습니다. 다시 시도해 주세요」+「계속」) → 두 번까지 「계속」을 눌러 다시 시도,
       // 그래도 안 되면 이 사진만 실패로 넘기고 다음 사진으로 (메이 12/10)
       if (/문제가 발생했습니다|Something went wrong|오류가 발생했습니다/.test(lastChatReply())) {
