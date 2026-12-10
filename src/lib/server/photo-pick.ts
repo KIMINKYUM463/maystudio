@@ -11,7 +11,9 @@ import { projectFilePath } from "./store";
  * near-duplicates are dropped, and only the best `limit` stay. The rest are deleted from disk.
  */
 export async function pickBestPhotos(projectId: string, assets: Asset[], limit: number, settings: Settings): Promise<Asset[]> {
-  if (assets.length <= limit) return assets;
+  // With the priciest room's own photos (label "객실: …"), other rooms' shots are left out (메이 2026-12-10).
+  const roomOnly = assets.some((a) => a.label.startsWith("객실: "));
+  if (assets.length <= limit && !roomOnly) return assets;
   let ranked = assets;
   try {
     const classes = await classifyPhotos({ id: projectId, assets } as unknown as Project, settings);
@@ -27,8 +29,9 @@ export async function pickBestPhotos(projectId: string, assets: Asset[], limit: 
   const used: Record<string, number> = {};
   for (const asset of ranked) {
     if (kept.length >= limit) break;
+    if (roomOnly && asset.group === "room" && !asset.label.startsWith("객실: ")) continue;
     const cap = asset.group ? CAP[asset.group] : undefined;
-    if (cap !== undefined && (used[asset.group!] ?? 0) >= cap) continue;
+    if (cap !== undefined && (used[asset.group!] ?? 0) >= cap && !asset.label.startsWith("객실: ")) continue;
     const hash = await averageHash(projectFilePath(projectId, asset.file)).catch(() => null);
     if (hash !== null && hashes.some((h) => hamming(h, hash) <= 6)) continue; // same shot uploaded twice
     kept.push(asset);

@@ -30,3 +30,20 @@ describe("coupang rooms", () => {
     expect(shortAddress("서울특별시 중구 명동3길 44")).toBe("서울 중구");
   });
 });
+
+describe("priciest room photos (from the helper)", () => {
+  it("adds the room's photos, drops their listing copies, and notes size/amenities", async () => {
+    const { withPriciestRoom } = await import("@/lib/import-parser");
+    const html = `<script id="may-room-photos" type="application/json">${JSON.stringify({
+      name: "B (싱글베드 4개)",
+      price: 218219,
+      photos: ["https://image.coupangcdn.com/image/C00924717/aaa.jpg", "https://image.coupangcdn.com/image/C00924717/bbb.jpeg"],
+      detail: "객실 - 18.0㎡(5평) 전기포트, 냉장고",
+    })}</script>`;
+    const base = { product: { notes: "베스트 리뷰" }, images: [{ url: "https://image.coupangcdn.com/image/C00924717/aaa.jpg", label: "부대시설" }, { url: "https://image.coupangcdn.com/image/x/ccc.jpg", label: "전경" }] };
+    const r = withPriciestRoom(base, load(html), "https://trip.coupang.com/tp/products/1");
+    expect(r.roomImages?.map((i) => i.label)).toEqual(["객실: B (싱글베드 4개)", "객실: B (싱글베드 4개)"]);
+    expect(r.images.map((i) => i.url.split("/").pop())).toEqual(["ccc.jpg"]);
+    expect(r.product.notes?.startsWith("대표 객실: 객실 - 18.0㎡")).toBe(true);
+  });
+});

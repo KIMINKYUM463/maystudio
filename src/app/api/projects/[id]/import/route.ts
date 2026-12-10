@@ -41,8 +41,9 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
   const listingSlots = slots - reviewWanted;
   const settings = await getSettings();
   // With an AI key: take every listing photo, let the AI rank them, keep the best (not just the first 20 on the page).
-  const smartPick = withImages && visionReady(settings) && result.images.length > listingSlots && listingSlots > 0;
-  const downloaded = withImages ? await downloadImages(id, result.images, smartPick ? result.images.length : listingSlots) : [];
+  const listingImages = [...(result.roomImages ?? []), ...result.images];
+  const smartPick = withImages && visionReady(settings) && listingSlots > 0 && (listingImages.length > listingSlots || Boolean(result.roomImages?.length));
+  const downloaded = withImages ? await downloadImages(id, listingImages, smartPick ? listingImages.length : listingSlots) : [];
   const listing = smartPick ? await pickBestPhotos(id, downloaded, listingSlots, settings) : downloaded;
   const reviews = reviewWanted
     ? (await downloadImages(id, result.reviewImages!, slots - listing.length)).map((a) => ({ ...a, fromReview: true }))

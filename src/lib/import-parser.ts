@@ -9,6 +9,8 @@ export type ImportResult = {
   images: ImportedImage[];
   /** Photos guests attached to the listing's best review (Coupang embeds them in the page). */
   reviewImages?: ImportedImage[];
+  /** The priciest room's own photos (메이 Flow 도우미 opens its photo window); then only this room's shots are kept. */
+  roomImages?: ImportedImage[];
 };
 
 const PLATFORM_HOSTS: Array<[RegExp, Platform]> = [
@@ -95,7 +97,7 @@ export function parseProductHtml(html: string, pageUrl: string): ImportResult {
   const coupang = $("#travel-detail-product-data").text();
   if (coupang) {
     try {
-      return withCoupangRooms(parseCoupangTravel(JSON.parse(coupang), pageUrl), coupangRooms($));
+      return withPriciestRoom(withCoupangRooms(parseCoupangTravel(JSON.parse(coupang), pageUrl), coupangRooms($)), $, pageUrl);
     } catch {
       // Fall through to the generic parser if Coupang changes its data shape.
     }
@@ -271,6 +273,36 @@ export function coupangRooms($: ReturnType<typeof load>): CoupangRoom[] {
       const beds = facts.find((f) => /침대|베드/.test(f)) ?? "";
       return [{ name: name.slice(0, 40), maxPeople, beds, price: Math.min(...prices) }];
     });
+}
+
+export const ROOM_LABEL_PREFIX = "객실: ";
+
+/** #may-room-photos (added by the helper): the priciest room's name, photos and facts (size, amenities). */
+export function withPriciestRoom(result: ImportResult, $: ReturnType<typeof load>, pageUrl: string): ImportResult {
+  const raw = $("#may-room-photos").text();
+  if (!raw) return result;
+  try {
+    const room = JSON.parse(raw) as { name?: string; photos?: string[]; detail?: string };
+    const label = `${ROOM_LABEL_PREFIX}${str(room.name).slice(0, 24)}`;
+    const roomImages = (room.photos ?? []).flatMap((p) => {
+      const url = absolutize(coupangOriginalImage(p), pageUrl);
+      return url ? [{ url, label }] : [];
+    });
+    if (!roomImages.length) return result;
+    const keys = new Set(roomImages.map((i) => i.url.split("?")[0].split("/").pop()));
+    return {
+      ...result,
+      // The same shots are often in the listing gallery too: keep one copy (the room's).
+      images: result.images.filter((i) => !keys.has(i.url.split("?")[0].split("/").pop())),
+      roomImages,
+      product: {
+        ...result.product,
+        notes: [room.detail ? `대표 객실: ${room.detail}` : "", result.product.notes].filter(Boolean).join("\n").slice(0, 2000),
+      },
+    };
+  } catch {
+    return result;
+  }
 }
 
 /** Cheapest room → 판매가 ("1박 16만 9천원~ · 4인이면 1인 4만 2천원"), and the room facts the script may sell ("최대 4인 · 싱글침대 4개"). */
