@@ -201,7 +201,7 @@ const SubtitleScene: React.FC<SceneProps> = ({ scene, theme, style }) => {
         size={font.size}
         centerY={MAY_SUBTITLE.centerY}
         stroke={MAY_SUBTITLE.stroke}
-        may={{ weight: font.weight, letterSpacing: MAY_SUBTITLE.letterSpacing, shadow: MAY_SUBTITLE.shadow, strokeColor: MAY_SUBTITLE.strokeColor }}
+        may={{ weight: font.weight, letterSpacing: font.letterSpacing ?? MAY_SUBTITLE.letterSpacing, shadow: MAY_SUBTITLE.shadow, strokeColor: MAY_SUBTITLE.strokeColor }}
       />
     );
   }
