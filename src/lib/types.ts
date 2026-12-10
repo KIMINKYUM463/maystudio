@@ -252,7 +252,7 @@ export const styleSchema = z.object({
   sfx: z.boolean().default(false),
   sfxVolume: z.number().min(0).max(1).default(0.5),
   /** Flash, location tag, number highlight, progress bar, save sticker. */
-  motion: z.boolean().default(true),
+  motion: z.boolean().default(false),
   cutPace: z.enum(["fast", "normal", "slow"]).default("normal"),
   /** Picked subtitle/caption font ("auto" = the template's own). */
   font: z.enum(["auto", ...FONT_CHOICE_IDS]).default("auto"),
