@@ -96,6 +96,14 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
   const [facing, setFacing] = useState<string | null>(null);
   /** Photos ticked for one batch of AI clips. */
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  // 대본에 매칭된 사진 (메이 2026-12-11 「일일이 확인해서 골라야 해?」): every photo a scene uses, in script order.
+  const scriptPhotoIds = [
+    ...new Set(
+      project.scenes
+        .flatMap((sc) => [sc.assetId, ...(sc.extraAssetIds ?? [])])
+        .filter((aid): aid is string => Boolean(aid && project.assets.some((a) => a.id === aid && !a.scenery))),
+    ),
+  ];
   const [zoom, setZoom] = useState<ZoomItem | null>(null);
   const [classifying, setClassifying] = useState(false);
   const [dragOver, setDragOver] = useState(false);
@@ -628,6 +636,17 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                     </Button>
                   ) : null}
                 </>
+              ) : null}
+              {scriptPhotoIds.length > 0 ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  title="대본 장면에 들어간 사진만 골라요. 이대로 Flow·AI 영상 만들기를 누르면 돼요."
+                  onClick={() => setPicked(new Set(scriptPhotoIds))}
+                  className="rounded-full border border-accent/40 bg-accent/10 px-3 py-1 text-xs font-bold text-accent transition hover:bg-accent/15 disabled:opacity-50"
+                >
+                  대본에 쓰인 사진 선택 ({scriptPhotoIds.length}장)
+                </button>
               ) : null}
               {assets.length > 0 ? (
                 <button
