@@ -59,3 +59,12 @@ describe("subtitle phrases keep word pairs together", () => {
     }
   });
 });
+
+import { undoubled } from "@/lib/settings-view";
+describe("api key pasted twice", () => {
+  it("keeps one copy", () => {
+    const k = "sk_" + "a1b2c3d4e5".repeat(4);
+    expect(undoubled(k + k)).toBe(k);
+    expect(undoubled(k)).toBe(k);
+  });
+});

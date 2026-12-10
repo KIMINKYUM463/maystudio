@@ -55,11 +55,17 @@ export function replicateReady(settings: MaskedSettings | null): boolean {
 }
 
 /** Secrets: undefined or an echoed mask keeps the stored key; "" clears it. */
+/** A key pasted twice in a row ("sk_abc…sk_abc…") becomes one; the service rejects the doubled one as invalid (메이 12/10). */
+export function undoubled(key: string): string {
+  const half = key.length / 2;
+  return key.length >= 20 && Number.isInteger(half) && key.slice(0, half) === key.slice(half) ? key.slice(0, half) : key;
+}
+
 export function mergeSettings(current: Settings, patch: Partial<Settings>): Settings {
   const next: Settings = { ...current, ...patch };
   for (const key of SECRET_SETTING_KEYS) {
     const value = patch[key];
-    next[key] = value === undefined || value.includes(MASK) ? current[key] : value.trim();
+    next[key] = value === undefined || value.includes(MASK) ? current[key] : undoubled(value.trim());
   }
   return next;
 }
