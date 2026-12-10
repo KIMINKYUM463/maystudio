@@ -327,7 +327,7 @@ export const Subtitles: React.FC<{
   /** Motion graphics on: numbers in the accent colour and a quick pop as each phrase appears. */
   accent?: string;
   /** 메이 스타일: exact CSS values (weight, letter-spacing, black outline + glow, no band, one line). */
-  may?: { weight: number; letterSpacing: number; shadow: string };
+  may?: { weight: number; letterSpacing: number; shadow: string; strokeColor?: string };
 }> = ({ chunks, font, size, centerY, stroke = 0, accent, may }) => {
   const frame = useCurrentFrame();
   const current = chunks.find((c) => frame >= c.from && frame < c.from + c.durationInFrames);
@@ -361,7 +361,7 @@ export const Subtitles: React.FC<{
           textAlign: "center",
           wordBreak: "keep-all",
           // Stroke is centred on the outline, so 28px draws 14px outside once paint-order puts it behind the fill.
-          WebkitTextStroke: may ? `${stroke}px #000` : stroke ? `${stroke}px #111` : "3px rgba(0,0,0,0.55)",
+          WebkitTextStroke: may ? `${stroke}px ${may.strokeColor ?? "#000"}` : stroke ? `${stroke}px #111` : "3px rgba(0,0,0,0.55)",
           paintOrder: "stroke fill",
           textShadow: may
             ? may.shadow
