@@ -1,0 +1,399 @@
+// 메이 Flow 도우미 — 서비스 워커
+// 메이 스튜디오에서 받은 사진 묶음(batch)을 쌓아 두고, 패널 버튼(영상 만들기 시작)을 Flow 탭에 전한다.
+// 완성 영상은 메이 스튜디오 탭으로 조각내 넘긴다.
+
+const FLOW_URL = "https://flow.google.com/"
+const FLOW_MATCH = "https://flow.google.com/*" // Flow moved from labs.google/fx/tools/flow (308) in late 2026
+const MAX_LOGS = 80
+const CHUNK = 3 * 256 * 1024 // 3의 배수여야 base64 조각을 이어 붙여도 깨지지 않는다
+
+// ---- 진짜 입력(디버거): Flow 는 스크립트가 만든 클릭·입력을 무시해서, 크롬 디버거로 사람과 같은 입력을 보낸다 ----
+const attached = new Set()
+chrome.debugger.onDetach.addListener((source) => attached.delete(source.tabId))
+
+async function cdp(tabId, method, params) {
+  if (!attached.has(tabId)) {
+    try {
+      await chrome.debugger.attach({ tabId }, "1.3")
+    } catch (err) {
+      if (!/already attached/i.test(String(err?.message || err))) throw err
+    }
+    attached.add(tabId)
+  }
+  return chrome.debugger.sendCommand({ tabId }, method, params)
+}
+
+async function releaseDebugger(tabId) {
+  if (tabId == null) return
+  attached.delete(tabId)
+  await chrome.debugger.detach({ tabId }).catch(() => {})
+}
+
+async function trustedInput(tabId, msg) {
+  const zoom = await chrome.tabs.getZoom(tabId).catch(() => 1)
+  if (msg.type === "trusted-hover") {
+    await cdp(tabId, "Input.dispatchMouseEvent", { type: "mouseMoved", x: msg.x * zoom, y: msg.y * zoom })
+  } else if (msg.type === "trusted-click") {
+    const x = msg.x * zoom
+    const y = msg.y * zoom
+    await cdp(tabId, "Input.dispatchMouseEvent", { type: "mouseMoved", x, y })
+    await cdp(tabId, "Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 })
+    await cdp(tabId, "Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", buttons: 0, clickCount: 1 })
+  } else if (msg.type === "trusted-text") {
+    await cdp(tabId, "Input.insertText", { text: msg.text })
+  } else if (msg.type === "trusted-key") {
+    const keys = {
+      selectAll: { key: "a", code: "KeyA", windowsVirtualKeyCode: 65, modifiers: 2 },
+      backspace: { key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 },
+      escape: { key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 },
+      enter: { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" },
+    }
+    const k = keys[msg.key]
+    if (!k) throw new Error("모르는 키")
+    await cdp(tabId, "Input.dispatchKeyEvent", { type: k.text ? "keyDown" : "rawKeyDown", ...k })
+    await cdp(tabId, "Input.dispatchKeyEvent", { type: "keyUp", ...k, text: undefined })
+  }
+  return { ok: true }
+}
+
+chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {})
+
+async function log(text) {
+  const line = `${new Date().toLocaleTimeString("ko-KR", { hour12: false })}  ${text}`
+  const { logs = [] } = await chrome.storage.session.get("logs")
+  logs.push(line)
+  await chrome.storage.session.set({ logs: logs.slice(-MAX_LOGS) })
+}
+
+const getBatch = async () => (await chrome.storage.local.get("batch")).batch || null
+const setBatch = (batch) => chrome.storage.local.set({ batch })
+const PENDING = ["queued", "uploaded", "running"]
+const pendingJobs = (batch) => (batch?.jobs || []).filter((j) => PENDING.includes(j.status))
+
+async function flowTabs() {
+  const tabs = await chrome.tabs.query({ url: FLOW_MATCH })
+  return tabs.sort((x, y) => Number(y.active) - Number(x.active) || (y.lastAccessed || 0) - (x.lastAccessed || 0))
+}
+
+async function openOrFocusFlow() {
+  let [tab] = await flowTabs()
+  if (tab) {
+    await chrome.tabs.update(tab.id, { active: true })
+    await chrome.windows.update(tab.windowId, { focused: true })
+  } else {
+    tab = await chrome.tabs.create({ url: FLOW_URL, active: true })
+  }
+  chrome.sidePanel.open({ windowId: tab.windowId }).catch(() => {})
+  return tab
+}
+
+async function handleBatch(jobs, sender) {
+  if (!Array.isArray(jobs) || jobs.length === 0) throw new Error("보낼 사진이 없어요.")
+  for (const j of jobs) {
+    if (typeof j?.jobId !== "string" || typeof j.imageDataUrl !== "string" || !j.imageDataUrl.startsWith("data:image/")) {
+      throw new Error("작업 정보가 올바르지 않아요.")
+    }
+  }
+  const fresh = jobs.map((j) => ({
+    jobId: j.jobId,
+    label: String(j.label || "사진").slice(0, 40),
+    clipUrl: typeof j.clipUrl === "string" && j.clipUrl.startsWith("/api/projects/") ? j.clipUrl : "",
+    imageDataUrl: j.imageDataUrl,
+    prompt: typeof j.prompt === "string" ? j.prompt : "",
+    status: "queued",
+  }))
+  let batch = await getBatch()
+  if (batch && pendingJobs(batch).length > 0) batch.jobs.push(...fresh) // 아직 남은 작업 뒤에 이어 붙인다
+  else batch = { flowTabId: null, generating: false, jobs: fresh }
+  batch.appTabId = sender.tab?.id ?? batch.appTabId ?? null
+  await setBatch(batch)
+  await log(`사진 ${fresh.length}장을 받았어요. Flow에서 새 프로젝트를 만든 뒤 도우미의 '영상 만들기 시작'을 눌러 주세요.`)
+  await openOrFocusFlow()
+  return { ok: true }
+}
+
+/** 패널 버튼 → 지금 보고 있는 Flow 탭에서 실행 */
+async function panelAction(action) {
+  const batch = await getBatch()
+  // 이미 올린 사진이 실패했으면 '영상 만들기 시작'을 다시 누를 때 그 사진부터 다시 한다
+  // 다시 누르면: 요청까지 갔던 사진은 새로 만들지 않고 영상 찾기만, 요청 전에 실패한 사진은 요청부터
+  if (action === "generate")
+    for (const j of batch?.jobs || []) {
+      if (j.status === "failed" && j.sentAt) Object.assign(j, { status: "running", error: "" })
+      else if (j.status === "failed" && j.fileName) Object.assign(j, { status: "uploaded", error: "" })
+      else if (j.status === "failed") Object.assign(j, { status: "queued", error: "" })
+    }
+  if (!batch || pendingJobs(batch).length === 0) return { ok: false, error: "남은 사진이 없어요. 메이 스튜디오에서 먼저 보내 주세요." }
+  const [tab] = await flowTabs()
+  if (!tab) {
+    await openOrFocusFlow()
+    return { ok: false, error: "Flow 탭을 열었어요. 새 프로젝트를 만든 뒤 다시 눌러 주세요." }
+  }
+  batch.flowTabId = tab.id
+  if (action === "generate") batch.generating = true
+  await setBatch(batch)
+  await chrome.tabs.update(tab.id, { active: true })
+  try {
+    // 확장을 새로고침하기 전에 열린 Flow 탭에는 도우미가 없다 → 그 자리에서 붙인다
+    await chrome.tabs.sendMessage(tab.id, { type: "ping-flow" }).catch(() =>
+      chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content-flow.js"] })
+    )
+    await chrome.tabs.sendMessage(tab.id, { type: action })
+  } catch {
+    return { ok: false, error: "Flow 화면과 연결되지 않았어요. Flow 탭을 새로고침한 뒤 다시 눌러 주세요." }
+  }
+  return { ok: true }
+}
+
+async function updateJob(jobId, patch) {
+  const batch = await getBatch()
+  const job = batch?.jobs.find((j) => j.jobId === jobId)
+  if (!job) return
+  Object.assign(job, patch)
+  await setBatch(batch)
+  if (patch.status === "failed" && batch.appTabId != null) {
+    await chrome.tabs.sendMessage(batch.appTabId, { type: "job-failed", jobId, error: patch.error }).catch(() => {})
+  }
+  if ((patch.status === "done" || patch.status === "failed") && pendingJobs(batch).length === 0) {
+    batch.generating = false
+    await setBatch(batch)
+    await releaseDebugger(batch.flowTabId)
+    const ok = batch.jobs.filter((j) => j.status === "done").length
+    await log(`모두 끝났어요. 성공 ${ok}개 / 전체 ${batch.jobs.length}개`)
+  }
+}
+
+// 앱 화면이 새로고침돼 작업을 잊었어도 영상이 그 카드에 붙도록 주소를 같이 보낸다
+function jobInfo(batch, jobId) {
+  const job = batch.jobs.find((j) => j.jobId === jobId)
+  return { clipUrl: job?.clipUrl || "", label: job?.label || "" }
+}
+
+async function sendBytesToApp(jobId, bytes, mime) {
+  const batch = await getBatch()
+  if (batch?.appTabId == null) throw new Error("메이 스튜디오 탭을 찾지 못했어요. 앱에서 다시 보내 주세요.")
+  const total = Math.max(1, Math.ceil(bytes.length / CHUNK))
+  for (let i = 0; i < total; i++) {
+    const part = bytes.subarray(i * CHUNK, (i + 1) * CHUNK)
+    let bin = ""
+    for (let j = 0; j < part.length; j += 0x8000) bin += String.fromCharCode.apply(null, part.subarray(j, j + 0x8000))
+    await chrome.tabs.sendMessage(batch.appTabId, { type: "video-chunk", jobId, index: i, total, mime, b64: btoa(bin), ...jobInfo(batch, jobId) })
+  }
+}
+
+// 브라우저가 페이지 대신 받아 오게 한다(DevTools 와 같은 방식): 다른 구글 서버의 영상도 로그인 쿠키로 받아진다
+async function cdpLoad(tabId, url) {
+  const { frameTree } = await cdp(tabId, "Page.getFrameTree")
+  const { resource } = await cdp(tabId, "Network.loadNetworkResource", {
+    frameId: frameTree.frame.id,
+    url,
+    options: { disableCache: false, includeCredentials: true },
+  })
+  if (!resource?.success || !resource.stream) {
+    throw new Error(`영상 받기 실패 (${resource?.httpStatusCode || resource?.netErrorName || "알 수 없음"})`)
+  }
+  const parts = []
+  let size = 0
+  for (;;) {
+    const r = await cdp(tabId, "IO.read", { handle: resource.stream, size: 1 << 20 })
+    const bytes = r.base64Encoded ? Uint8Array.from(atob(r.data), (c) => c.charCodeAt(0)) : new TextEncoder().encode(r.data)
+    parts.push(bytes)
+    size += bytes.length
+    if (r.eof) break
+  }
+  await cdp(tabId, "IO.close", { handle: resource.stream }).catch(() => {})
+  const all = new Uint8Array(size)
+  let at = 0
+  for (const p of parts) {
+    all.set(p, at)
+    at += p.length
+  }
+  return all
+}
+
+// 페이지에서 CORS 로 못 받은 영상: ① 확장 권한으로 ② 그래도 안 되면 브라우저(디버거)로 받는다
+async function fetchVideo(jobId, url, tabId) {
+  let bytes = null
+  let mime = "video/mp4"
+  let firstError = ""
+  try {
+    const res = await fetch(url, { credentials: "include" })
+    if (!res.ok) throw new Error(`영상 받기 실패 (${res.status})`)
+    const blob = await res.blob()
+    bytes = new Uint8Array(await blob.arrayBuffer())
+    mime = blob.type || mime
+  } catch (err) {
+    firstError = String(err?.message || err)
+  }
+  if (!bytes || bytes.length < 50 * 1024) {
+    try {
+      bytes = await cdpLoad(tabId, url)
+    } catch (err) {
+      throw new Error(`${firstError || "작은 파일"} / ${err?.message || err}`)
+    }
+  }
+  await sendBytesToApp(jobId, bytes, mime)
+  return { ok: true, size: bytes.length }
+}
+
+// ---- 쿠팡 가져오기(웹사이트판): 쿠팡은 다른 사이트의 직접 요청을 막아서, 뒤쪽 탭으로 열어 읽는다 ----
+const PAGE_TIMEOUT_MS = 30_000
+
+function waitTabLoaded(tabId) {
+  return new Promise((resolve) => {
+    const done = () => {
+      chrome.tabs.onUpdated.removeListener(listener)
+      resolve()
+    }
+    const listener = (id, info) => id === tabId && info.status === "complete" && done()
+    chrome.tabs.onUpdated.addListener(listener)
+    chrome.tabs.get(tabId).then((t) => t.status === "complete" && done(), done)
+  })
+}
+
+/**
+ * 쿠팡 숙소는 날짜가 있어야 객실·가격 목록이 화면에 뜬다(2026-12-10). 날짜가 없는 주소면 1주 뒤 평일 1박·성인 2명을 붙인다.
+ * 성인 4명으로 넣으면 4인실이 다 차 있을 때 "이용가능한 객실이 없어요"만 나와서 2명으로 조회한다(최대 인원은 객실 정보로 읽는다).
+ */
+function withStayDates(url, addDays = 7) {
+  try {
+    const u = new URL(url)
+    if (!/\/tp\/products\//.test(u.pathname) || u.searchParams.get("checkIn")) return url
+    const d = new Date(Date.now() + addDays * 86400000)
+    while (d.getDay() === 5 || d.getDay() === 6) d.setDate(d.getDate() + 1) // 금·토 1박은 비싸서 피한다
+    const ymd = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`
+    const out = new Date(d.getTime() + 86400000)
+    u.searchParams.set("checkIn", ymd(d))
+    u.searchParams.set("checkOut", ymd(out))
+    u.searchParams.set("numberOfAdults", "2")
+    return u.toString()
+  } catch {
+    return url
+  }
+}
+
+async function fetchPage(url) {
+  if (!/^https:\/\/([a-z0-9-]+\.)*coupang\.com\//i.test(String(url))) throw new Error("쿠팡 주소만 가져올 수 있어요.")
+  let result = await fetchPageOnce(withStayDates(url))
+  // 인기 숙소는 날짜마다 다 차 있을 때가 많다(드립앤드롭: 12/16·17·24 매진, 21 있음) → 날짜를 바꿔 최대 3번 더
+  if (/\/tp\/products\//.test(url) && !/checkIn=/.test(url)) {
+    for (const days of [11, 15, 22]) {
+      if (!result.ok || result.rooms) break
+      const again = await fetchPageOnce(withStayDates(url, days))
+      if (again.ok) result = again.rooms ? again : result
+    }
+  }
+  return { ok: result.ok, html: result.html, url: result.url }
+}
+
+async function fetchPageOnce(url) {
+  const tab = await chrome.tabs.create({ url, active: false })
+  try {
+    const deadline = Date.now() + PAGE_TIMEOUT_MS
+    await waitTabLoaded(tab.id)
+    // 보안 확인 화면이 먼저 뜨면 상품 데이터가 나올 때까지 조금 기다린다
+    while (true) {
+      const [{ result }] = await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        func: () => {
+          const product = !!document.querySelector("#travel-detail-product-data, meta[property='og:title']")
+          const isStay = /\/tp\/products\//.test(location.pathname)
+          const rooms = document.querySelectorAll(".lodging-room-result li.lodging-room").length
+          const noRooms = /이용가능한 객실이 없어요/.test(document.body?.innerText || "")
+          return {
+            // 숙소 상품이면 객실 목록(또는 "객실 없음")이 뜰 때까지 기다린다
+            ready: product && (!isStay || rooms > 0 || noRooms),
+            rooms,
+            html: document.documentElement.outerHTML,
+            url: location.href,
+          }
+        },
+      })
+      if (result.ready || Date.now() > deadline) return { ok: true, html: result.html, url: result.url, rooms: result.rooms }
+      await new Promise((r) => setTimeout(r, 1000))
+    }
+  } finally {
+    chrome.tabs.remove(tab.id).catch(() => {})
+  }
+}
+
+async function fetchImage(url) {
+  if (!/^https:\/\/([a-z0-9-]+\.)*(coupang|coupangcdn)\.com\//i.test(String(url))) throw new Error("쿠팡 사진만 가져올 수 있어요.")
+  const res = await fetch(url)
+  if (!res.ok) throw new Error(`사진을 받지 못했어요 (${res.status}).`)
+  const bytes = new Uint8Array(await res.arrayBuffer())
+  let bin = ""
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return { ok: true, b64: btoa(bin), mime: res.headers.get("content-type") || "image/jpeg" }
+}
+
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  const run = async () => {
+    switch (msg?.type) {
+      case "flow-batch":
+        return handleBatch(msg.jobs, sender)
+      case "driver-state": {
+        const batch = await getBatch()
+        return { ok: true, driver: !!batch && sender.tab?.id === batch.flowTabId, batch }
+      }
+      case "generate":
+        return panelAction(msg.type)
+      case "trusted-hover":
+      case "trusted-click":
+      case "trusted-text":
+      case "trusted-key":
+        return trustedInput(sender.tab.id, msg)
+      case "generation-finished": {
+        await releaseDebugger(sender.tab?.id)
+        const batch = await getBatch()
+        if (batch) await setBatch({ ...batch, generating: false })
+        return { ok: true }
+      }
+      case "job-update":
+        await updateJob(msg.jobId, msg.patch || {})
+        return { ok: true }
+      case "video-chunk": {
+        const batch = await getBatch()
+        if (batch?.appTabId == null) throw new Error("메이 스튜디오 탭을 찾지 못했어요.")
+        return chrome.tabs.sendMessage(batch.appTabId, { ...msg, ...jobInfo(batch, msg.jobId) })
+      }
+      case "fetch-video":
+        return fetchVideo(msg.jobId, msg.url, sender.tab.id)
+      case "log":
+        await log(String(msg.text || ""))
+        return { ok: true }
+      case "page-fetch":
+        return fetchPage(msg.url)
+      case "image-fetch":
+        return fetchImage(msg.url)
+      case "open-flow":
+        await openOrFocusFlow()
+        return { ok: true }
+      default:
+        return undefined
+    }
+  }
+  run()
+    .then((res) => sendResponse(res ?? { ok: true }))
+    .catch((err) => {
+      void log(`오류: ${err?.message || err}`)
+      sendResponse({ ok: false, error: String(err?.message || err) })
+    })
+  return true
+})
+
+chrome.tabs.onRemoved.addListener(async (tabId) => {
+  const batch = await getBatch()
+  if (batch?.generating && batch.flowTabId === tabId) {
+    await setBatch({ ...batch, generating: false })
+    await log("Flow 탭이 닫혀서 멈췄어요. Flow 프로젝트를 다시 열고 '영상 만들기 시작'을 누르면 이어서 합니다.")
+  }
+})
+
+// 확장을 설치·새로고침하면 열려 있는 메이 화면에 다리 스크립트를 다시 넣는다(화면 새로고침 없이 바로 쓰게)
+chrome.runtime.onInstalled.addListener(async () => {
+  const tabs = await chrome.tabs.query({ url: chrome.runtime.getManifest().content_scripts[1].matches })
+  for (const tab of tabs) {
+    chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content-app.js"] }).catch(() => {})
+  }
+})

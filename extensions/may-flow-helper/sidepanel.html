@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>메이 Flow 도우미</title>
+  <link rel="stylesheet" href="sidepanel.css" />
+</head>
+<body>
+  <header>
+    <img src="icons/icon48.png" alt="" width="28" height="28" />
+    <div>
+      <h1>메이 Flow 도우미</h1>
+      <p class="sub">사진을 Flow에 올리고, 한 장씩 영상으로 만들어 메이로 보내요</p>
+    </div>
+  </header>
+
+  <section id="empty" class="card">
+    <p>메이 스튜디오에서 사진을 고르고 <b>Google Flow로 영상 만들기</b>를 누르면 사진과 프롬프트가 여기에 쌓여요.</p>
+    <button id="openFlow" class="btn" type="button">Flow 열기</button>
+  </section>
+
+  <section id="batch" class="card" hidden>
+    <div class="row between">
+      <strong>사진 목록 <span id="summary" class="pill"></span></strong>
+      <button id="reset" class="btn small" type="button">초기화</button>
+    </div>
+    <ol id="jobs"></ol>
+    <ol class="steps">
+      <li>Flow에서 <b>새 프로젝트</b>를 만들어요</li>
+      <li><button id="generate" class="btn primary" type="button">영상 만들기 시작</button> 사진을 한 장씩 올려 영상을 만들고, 나오는 대로 메이로 보내요</li>
+    </ol>
+    <p class="hint">영상 생성 중에는 메이 스튜디오 탭과 Flow 탭을 닫지 마세요. 크레딧 승인은 도우미가 대신 눌러요.</p>
+  </section>
+
+  <section class="card">
+    <div class="row between">
+      <strong>진행 기록</strong>
+      <span><button id="copyDiag" class="link" type="button">진단 복사</button> · <button id="clearLog" class="link" type="button">지우기</button></span>
+    </div>
+    <ol id="log"></ol>
+  </section>
+
+  <p class="notice">Flow 크레딧 승인은 도우미가 대신 눌러요. 보안 확인이 나오면 Flow에서 직접 완료해 주세요. Google 이용약관을 확인하고 사용하세요.</p>
+
+  <script src="sidepanel.js"></script>
+</body>
+</html>

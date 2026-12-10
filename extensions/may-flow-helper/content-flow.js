@@ -1,0 +1,593 @@
+// 메이 Flow 도우미 — Google Flow 페이지 콘텐츠 스크립트
+// 패널의 '영상 만들기 시작': 한 장씩 사진 올리기 → 대화창에 요청 → 크레딧 승인 → 새 영상이 나오면 메이로 보내기 → 다음 장.
+// Flow 화면 구조는 공개 규격이 없어 자주 바뀐다 → 모든 탐색은 추측(heuristic)이다. 막히면 시간 초과로 그 사진만 실패 처리하고 진단을 남긴다.
+// 보안 확인(reCAPTCHA 등)은 절대 건드리지 않는다: 보이면 멈추고 사용자에게 맡긴다.
+;(function () {
+  // 확장을 새로고침하면 옛 스크립트는 연결이 끊긴 채 남는다 → 살아 있는 것이 있을 때만 건너뛴다
+  if (window.__mayFlowAlive?.()) return
+  window.__mayFlowAlive = () => {
+    try {
+      return !!chrome.runtime?.id
+    } catch {
+      return false
+    }
+  }
+
+  const JOB_TIMEOUT_MS = 12 * 60 * 1000
+  const POLL_MS = 3000
+  const MIN_VIDEO_BYTES = 50 * 1024
+
+  const log = (text) => chrome.runtime.sendMessage({ type: "log", text }).catch(() => {})
+  const send = (msg) => chrome.runtime.sendMessage(msg).catch(() => null)
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+  const CHAT_RE = /무엇을 만들|what do you want|prompt|프롬프트|describe|메시지|message/i
+  const UPLOAD_RE = /업로드|upload|add image|이미지 추가/i
+  const SEND_RE = /^(send|보내기|제출|submit|전송)$|arrow_forward|arrow_upward|send/i
+  const APPROVE_ALWAYS_RE = /^(프로젝트에서 항상 승인|always approve.*|approve always.*)$/i
+  const APPROVE_RE = /^(승인|approve|확인)$/i
+  const CHALLENGE_TEXT_RE = /unusual traffic|verify (that )?you('| a)re (a )?human|i'?m not a robot|로봇이 아닙니다|비정상적인 트래픽|본인 확인/i
+
+  const isVisible = (el) => {
+    if (!el || !el.isConnected) return false
+    const r = el.getBoundingClientRect()
+    const s = getComputedStyle(el)
+    return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none"
+  }
+  const labelOf = (el) =>
+    [el.getAttribute("aria-label"), el.getAttribute("placeholder"), el.getAttribute("title"), el.getAttribute("data-placeholder"), el.textContent]
+      .filter(Boolean)
+      .join(" ")
+      .trim()
+      .slice(0, 200)
+  // 아이콘 글꼴 이름(check, close …)을 떼어 낸 보이는 글자
+  const shownText = (el) => (el.innerText || el.textContent || "").replace(/^[a-z_]{3,}\s+/, "").trim()
+  const enabled = (b) => !b.disabled && b.getAttribute("aria-disabled") !== "true"
+
+  function challengeVisible() {
+    const frames = document.querySelectorAll('iframe[src*="recaptcha"], iframe[title*="reCAPTCHA" i], iframe[src*="challenge"]')
+    if ([...frames].some(isVisible)) return true
+    return CHALLENGE_TEXT_RE.test((document.body?.innerText || "").slice(0, 20000))
+  }
+
+  function findButtons(re, root = document) {
+    return [...root.querySelectorAll('button, [role="button"], a')].filter((b) => isVisible(b) && enabled(b) && re.test(labelOf(b)))
+  }
+
+  // ---- 대화창 ----
+  function chatBox() {
+    const all = [...document.querySelectorAll('textarea, [contenteditable="true"], [role="textbox"]')].filter(isVisible)
+    return all.find((el) => CHAT_RE.test(labelOf(el)) || CHAT_RE.test(el.parentElement?.textContent || "")) ||
+      all.sort((a, b) => b.getBoundingClientRect().bottom - a.getBoundingClientRect().bottom)[0] || null
+  }
+
+  // 디버거로 보내는 진짜 입력. 실패하면 null (그땐 스크립트 입력으로 시도)
+  async function trusted(msg) {
+    const res = await send(msg)
+    return res?.ok ? res : null
+  }
+  const center = (el) => {
+    const r = el.getBoundingClientRect()
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+  }
+  const trustedClick = (el) => trusted({ type: "trusted-click", ...center(el) })
+
+  // Flow 입력칸은 자체 편집기라 화면 글자만 바꾸면(execCommand) 내부는 빈칸으로 남는다 →
+  // 사람이 붙여넣을 때와 같은 paste·beforeinput 신호로 넣는다
+  async function fillChat(text) {
+    const box = chatBox()
+    if (!box) return false
+    box.focus()
+    if (box.tagName === "TEXTAREA") {
+      // React 가 값 변경을 인식하도록 기본 setter 로 넣는다
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(box, text)
+      box.dispatchEvent(new Event("input", { bubbles: true }))
+      return true
+    }
+    const selectAll = () => {
+      const range = document.createRange()
+      range.selectNodeContents(box)
+      const sel = window.getSelection()
+      sel.removeAllRanges()
+      sel.addRange(range)
+    }
+    const has = () => chatText(chatBox() || box).includes(text.slice(0, 40))
+    // ① 진짜 입력: 입력칸을 눌러 커서를 둔 뒤 글자 넣기.
+    // 키 입력은 커서가 입력칸 안에 있을 때만 보낸다 — 밖에서 Ctrl+A·지우기를 누르면 Flow 사진이 선택돼 휴지통으로 간다
+    const focused = () => {
+      const a = document.activeElement
+      return !!a && (a === box || box.contains(a))
+    }
+    if (await trustedClick(box)) {
+      await sleep(300)
+      if (!focused()) box.focus()
+      if (!focused()) {
+        log("입력칸에 커서를 두지 못했어요. Flow 화면에 다른 창이 열려 있으면 닫아 주세요.")
+        return false
+      }
+      if (chatText(box)) {
+        const clear = findButtons(/프롬프트 지우기|clear prompt/i)[0]
+        if (clear) await trustedClick(clear)
+        else if (focused()) {
+          await trusted({ type: "trusted-key", key: "selectAll" })
+          if (focused()) await trusted({ type: "trusted-key", key: "backspace" })
+        }
+        await sleep(400)
+        await trustedClick(chatBox() || box)
+        await sleep(200)
+      }
+      if (!focused()) return false
+      await trusted({ type: "trusted-text", text })
+      await sleep(600)
+      if (has()) return true
+      log("진짜 입력으로 글이 안 들어갔어요. 다른 방법으로 넣어요.")
+    }
+    selectAll()
+    if (chatText(box)) {
+      box.dispatchEvent(new InputEvent("beforeinput", { inputType: "deleteContentBackward", bubbles: true, cancelable: true }))
+      await sleep(200)
+      if (chatText(box)) document.execCommand("delete")
+      await sleep(200)
+    }
+    const dt = new DataTransfer()
+    dt.setData("text/plain", text)
+    box.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }))
+    await sleep(500)
+    if (!has()) {
+      box.dispatchEvent(new InputEvent("beforeinput", { inputType: "insertText", data: text, bubbles: true, cancelable: true }))
+      await sleep(500)
+    }
+    if (!has()) {
+      log("입력칸에 붙여넣기가 안 돼서 글자만 넣어요. 안 보내지면 '진단 복사'를 보내 주세요.")
+      document.execCommand("insertText", false, text)
+    }
+    return true
+  }
+
+  const chatText = (box) => (box ? (box.value ?? box.textContent ?? "").trim() : "")
+
+  function realClick(el) {
+    const r = el.getBoundingClientRect()
+    const at = { bubbles: true, cancelable: true, composed: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0 }
+    for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup"]) {
+      el.dispatchEvent(new (type.startsWith("pointer") ? PointerEvent : MouseEvent)(type, at))
+    }
+    el.click()
+  }
+
+  // 보내기 버튼: 이름(arrow_forward·send·보내기)으로, 없으면 위치(대화창 오른쪽 아래 가장 오른쪽 버튼)로 찾는다.
+  // 왼쪽 메뉴의 '도구 만들기' 같은 버튼이나 대화창의 '+'(첨부)는 누르지 않는다.
+  function sendButton(box) {
+    const b = box.getBoundingClientRect()
+    const dist = (el) => {
+      const r = el.getBoundingClientRect()
+      return Math.hypot(r.left + r.width / 2 - b.right, r.top + r.height / 2 - b.bottom)
+    }
+    const notPlus = (el) => !/^(add|\+|첨부|attach.*)$/i.test(labelOf(el)) && !/소재 추가|add_photo|attach/i.test(labelOf(el))
+    // 1) 이름이 맞는 버튼 중 입력칸에 가장 가까운 것 (실제 Flow: "생성 시작 arrow_forward")
+    const named = findButtons(SEND_RE).filter((el) => notPlus(el) && !el.contains(box) && dist(el) < 400).sort((x, y) => dist(x) - dist(y))
+    if (named[0]) return named[0]
+    // 2) 이름이 없으면 입력칸 오른쪽 아래 가장 오른쪽 버튼
+    const near = [...document.querySelectorAll('button, [role="button"]')].filter((el) => {
+      if (!isVisible(el) || !enabled(el) || el.contains(box) || !notPlus(el)) return false
+      const r = el.getBoundingClientRect()
+      const cx = r.left + r.width / 2
+      const cy = r.top + r.height / 2
+      return cx > b.left + b.width * 0.5 && cx < b.right + 80 && cy > b.top - 20 && cy < b.bottom + 90
+    })
+    return near.sort((x, y) => y.getBoundingClientRect().right - x.getBoundingClientRect().right)[0] || null
+  }
+
+  const pressEnter = (box) => {
+    for (const type of ["keydown", "keypress", "keyup"]) {
+      box.dispatchEvent(new KeyboardEvent(type, { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true, cancelable: true }))
+    }
+  }
+
+  async function submitChat() {
+    const box = chatBox()
+    if (!box) return false
+    await sleep(500) // 입력이 화면에 반영될 시간
+    const btn = sendButton(box)
+    if (btn) {
+      log(`보내기 버튼: "${labelOf(btn).slice(0, 30) || "(아이콘)"}"`)
+      if (!(await trustedClick(btn))) realClick(btn)
+    } else if (!(await trusted({ type: "trusted-key", key: "enter" }))) pressEnter(box)
+    for (let i = 0; i < 4 && chatText(chatBox()); i++) await sleep(1000)
+    if (chatText(chatBox())) {
+      await trustedClick(chatBox() || box)
+      if (!(await trusted({ type: "trusted-key", key: "enter" }))) pressEnter(chatBox() || box)
+      for (let i = 0; i < 3 && chatText(chatBox()); i++) await sleep(1000)
+    }
+    return !chatText(chatBox())
+  }
+
+  // ---- 사진 올리기 ----
+  async function jobImageFile(job, name) {
+    const blob = await (await fetch(job.imageDataUrl)).blob()
+    return new File([blob], name, { type: blob.type || "image/jpeg" })
+  }
+  const imageInputs = () =>
+    [...document.querySelectorAll('input[type="file"]')].filter((i) => {
+      const a = (i.getAttribute("accept") || "").toLowerCase()
+      return !a || a.includes("image") || /\.(png|jpe?g|webp)/.test(a)
+    })
+
+  const visibleImages = () => [...document.querySelectorAll("img")].filter(isVisible).length
+  const uploadingText = () => /(^|\s)\d{1,2}%(\s|$)/.test(document.body.innerText.slice(0, 30000))
+
+  function setInputFile(input, file) {
+    const dt = new DataTransfer()
+    dt.items.add(file)
+    input.files = dt.files
+    input.dispatchEvent(new Event("input", { bubbles: true }))
+    input.dispatchEvent(new Event("change", { bubbles: true }))
+  }
+
+  function dropOn(target, file) {
+    const dt = new DataTransfer()
+    dt.items.add(file)
+    for (const type of ["dragenter", "dragover", "drop"]) {
+      target.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, composed: true, dataTransfer: dt }))
+    }
+  }
+
+  // 올라가는 동안 '20%' 같은 숫자가 보인다 → 사라질 때까지(최대 90초). 사진이 늘었거나 진행 숫자가 보였으면 성공
+  async function uploadSettled(imagesBefore) {
+    let sawProgress = false
+    for (let i = 0; i < 4; i++) {
+      await sleep(1000)
+      sawProgress ||= uploadingText()
+    }
+    for (let i = 0; i < 45 && uploadingText(); i++) await sleep(2000)
+    return sawProgress || visibleImages() > imagesBefore
+  }
+
+  function dropTarget() {
+    const hint = [...document.querySelectorAll("body *")].find(
+      (el) => isVisible(el) && el.children.length === 0 && /드롭|drop/i.test(el.textContent || "")
+    )
+    return hint || document.elementFromPoint(Math.round(window.innerWidth * 0.35), Math.round(window.innerHeight * 0.5))
+  }
+
+  // 방법을 차례로 시도: ① 이미 있는 파일 입력칸 ② 왼쪽 '업로드' 메뉴 ③ 화면에 끌어다 놓기 ④ 대화창 '+'
+  async function uploadImage(job, name) {
+    const file = await jobImageFile(job, name)
+    const viaInput = async () => {
+      const inputs = imageInputs()
+      if (!inputs.length) return false
+      const before = visibleImages()
+      setInputFile(inputs[inputs.length - 1], file)
+      return uploadSettled(before)
+    }
+    if (await viaInput()) return true
+    const opener = findButtons(UPLOAD_RE)[0]
+    if (opener) {
+      opener.click()
+      await sleep(1200)
+      if (await viaInput()) return true
+    }
+    const target = dropTarget()
+    if (target) {
+      const before = visibleImages()
+      dropOn(target, file)
+      if (await uploadSettled(before)) {
+        log("사진을 화면에 끌어다 놓아 올렸어요.")
+        return true
+      }
+    }
+    const box = chatBox()
+    let root = box?.parentElement
+    for (let i = 0; root && i < 6; i++, root = root.parentElement) {
+      const plus = findButtons(/^(add|\+|첨부|attach.*|add_circle|add_photo_alternate.*)$/i, root)[0]
+      if (plus) {
+        plus.click()
+        await sleep(1000)
+        if (await viaInput()) return true
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+        break
+      }
+    }
+    return false
+  }
+
+  // ---- 영상 찾기·보내기 ----
+  const videoSrc = (v) => v.currentSrc || v.src || v.querySelector("source")?.src || ""
+  const srcKey = (src) => (src.startsWith("blob:") ? src : src.split("?")[0])
+  const currentVideoKeys = () => [...document.querySelectorAll("video")].map(videoSrc).filter(Boolean).map(srcKey)
+
+  // 결과 썸네일(대화창의 '편집기에서 동영상 열기')은 마우스를 올려야 <video> 가 생긴다
+  const PLAY_RE = /동영상 열기|open video|play_circle/i
+  const resultThumbs = () => findButtons(PLAY_RE)
+
+  function newVideo(baseline) {
+    const seen = new Set(baseline)
+    return [...document.querySelectorAll("video")].find((v) => {
+      const src = videoSrc(v)
+      return src && !seen.has(srcKey(src))
+    }) || null
+  }
+
+  async function deliver(video, job) {
+    const src = videoSrc(video)
+    let bytes = null
+    let mime = "video/mp4"
+    try {
+      const res = await fetch(src, { credentials: "include" })
+      if (res.ok) {
+        const blob = await res.blob()
+        bytes = new Uint8Array(await blob.arrayBuffer())
+        mime = blob.type || mime
+      }
+    } catch {
+      /* CORS 등 → 아래에서 확장 권한으로 다시 받는다 */
+    }
+    if (!bytes) {
+      if (src.startsWith("blob:")) throw new Error("영상 주소를 읽지 못했어요.")
+      const res = await send({ type: "fetch-video", jobId: job.jobId, url: new URL(src, location.href).href })
+      if (!res?.ok) throw new Error(res?.error || "영상 받기 실패")
+      if (res.size < MIN_VIDEO_BYTES) throw new Error("받은 파일이 영상이 아닌 것 같아요.")
+      return
+    }
+    if (bytes.length < MIN_VIDEO_BYTES) throw new Error("받은 파일이 영상이 아닌 것 같아요.")
+    const CHUNK = 3 * 256 * 1024
+    const total = Math.max(1, Math.ceil(bytes.length / CHUNK))
+    for (let i = 0; i < total; i++) {
+      const part = bytes.subarray(i * CHUNK, (i + 1) * CHUNK)
+      let bin = ""
+      for (let j = 0; j < part.length; j += 0x8000) bin += String.fromCharCode.apply(null, part.subarray(j, j + 0x8000))
+      const r = await send({ type: "video-chunk", jobId: job.jobId, index: i, total, mime, b64: btoa(bin) })
+      if (r && r.ok === false) throw new Error(r.error)
+    }
+  }
+
+  // ---- 크레딧 승인 ----
+  const oldApprovals = new WeakSet()
+  const approvalNodes = () =>
+    [...document.querySelectorAll('button, [role="button"], [role="option"], [role="menuitem"], [role="menuitemradio"], [role="radio"], li')]
+      .filter((e) => isVisible(e) && enabled(e) && e.getAttribute("aria-checked") !== "true" && e.getAttribute("aria-selected") !== "true")
+  const rememberApprovals = () => approvalNodes().forEach((e) => oldApprovals.add(e))
+
+  function clickApproval() {
+    const nodes = approvalNodes().filter((e) => !oldApprovals.has(e))
+    const pick = (re) => nodes.filter((e) => re.test(shownText(e))).sort((a, b) => a.getBoundingClientRect().width - b.getBoundingClientRect().width)[0]
+    const btn = pick(APPROVE_ALWAYS_RE) || pick(APPROVE_RE)
+    if (!btn) return false
+    log(`크레딧 승인: "${shownText(btn)}"`)
+    trustedClick(btn).then((ok) => ok || btn.click())
+    nodes.forEach((e) => oldApprovals.add(e)) // 같은 질문의 다른 선택지(승인·거부)는 다시 누르지 않는다
+    return true
+  }
+
+  // 대화창 위쪽 마지막 글(입력칸 바로 위까지)
+  function lastChatReply() {
+    const box = chatBox()
+    let root = box?.parentElement
+    for (let i = 0; root && i < 4; i++) root = root.parentElement // 입력칸을 감싼 대화 패널
+    const text = (root || document.body).innerText || ""
+    return text.replace(chatText(box), "").replace(/(thumb_up|thumb_down|content_copy|flag|add|arrow_forward|close)\s*/g, "").trim().split(/\n/).filter(Boolean).slice(-3).join(" ")
+  }
+
+  // ---- 진단: 막혔을 때 화면 구조를 남긴다(패널의 '진단 복사') ----
+  function diagnose(reason) {
+    const box = chatBox()
+    const diag = {
+      reason,
+      at: new Date().toISOString(),
+      url: location.href,
+      chatBox: box ? { tag: box.tagName, label: labelOf(box).slice(0, 80) } : null,
+      buttons: [...document.querySelectorAll('button, [role="button"]')].filter(isVisible).slice(0, 120).map((b) => labelOf(b).slice(0, 60)),
+      fileInputs: imageInputs().length,
+      videos: [...document.querySelectorAll("video")].map((v) => ({
+        src: videoSrc(v).slice(0, 120),
+        poster: (v.poster || "").slice(0, 80),
+        w: Math.round(v.getBoundingClientRect().width),
+        h: Math.round(v.getBoundingClientRect().height),
+      })),
+      text: (document.body.innerText || "").slice(-1500),
+      // 결과 썸네일 속 구조: 영상 주소가 어디 있는지 찾는 단서
+      thumbs: resultThumbs().slice(-3).map((t) => t.outerHTML.slice(0, 2500)),
+      images: [...document.querySelectorAll("img")].filter(isVisible).slice(-8).map((i) => i.src.slice(0, 200)),
+      mediaUrls: [...new Set(performance.getEntriesByType("resource").map((e) => e.name).filter((n) => /video|mp4|media|download|getMedia/i.test(n)))].slice(-15).map((n) => n.slice(0, 250)),
+    }
+    return chrome.storage.local.set({ diag })
+  }
+
+  const update = (job, patch) => {
+    Object.assign(job, patch)
+    return send({ type: "job-update", jobId: job.jobId, patch })
+  }
+  const state = async () => (await send({ type: "driver-state" })) || {}
+
+  let busy = false
+
+  // ---- 영상 만들기: 한 장씩 ----
+  const lastOpen = new WeakMap()
+  let openedViewer = false
+  let projectUrl = ""
+  // 썸네일을 눌러 연 화면을 닫는다(대화창이 가려지지 않게). 주소가 바뀐 경우에만 뒤로 간다
+  // 대화창 입력칸이 다른 창에 가려졌는가
+  const chatCovered = () => {
+    const box = chatBox()
+    if (!box) return true
+    const c = center(box)
+    const el = document.elementFromPoint(c.x, c.y)
+    return !(el && (el === box || box.contains(el) || el.contains(box)))
+  }
+  const CLOSE_RE = /^(닫기|close|뒤로|back)|arrow_back|^close$|닫기 close/i
+  async function closeViewer() {
+    await trusted({ type: "trusted-key", key: "escape" })
+    await sleep(800)
+    for (let i = 0; i < 3 && chatCovered(); i++) {
+      // 대화 패널을 닫는 '닫기 right_panel_close'·'프롬프트 지우기'는 누르지 않는다
+      const btn = findButtons(CLOSE_RE).filter((b) => !/right_panel|프롬프트|prompt/i.test(labelOf(b))).pop()
+      if (!btn) break
+      await trustedClick(btn)
+      await sleep(800)
+    }
+    if (projectUrl && location.href !== projectUrl) {
+      history.back()
+      await sleep(1500)
+    }
+  }
+
+  async function runJob(job, index) {
+    // 한 장씩: 이 사진만 올리고 → 바로 그 사진으로 요청 → 영상이 나오면 메이로 → 다음 사진
+    if (job.status === "queued") {
+      if (openedViewer || chatCovered()) {
+        openedViewer = false
+        await closeViewer()
+      }
+      const name = `may_${index + 1}_${job.jobId.slice(-4)}.jpg`
+      log(`${index + 1}번 "${job.label}" 사진을 올리는 중`)
+      if (!(await uploadImage(job, name))) {
+        diagnose("upload")
+        await update(job, { status: "failed", error: "Flow에 사진을 올리지 못했어요." })
+        await send({ type: "generation-finished" })
+        return "stop"
+      }
+      await update(job, { status: "uploaded", fileName: name })
+      await sleep(2000)
+    }
+    if (job.status === "uploaded") {
+      if (openedViewer || !chatBox() || chatCovered()) {
+        openedViewer = false
+        await closeViewer()
+      }
+      const baseline = currentVideoKeys()
+      const thumbBefore = resultThumbs().length
+      const message =
+        `Use only the most recently uploaded image in this project (the photo I uploaded just now) as the starting frame ` +
+        `and generate exactly 1 video in vertical 9:16 portrait. ` +
+        `Do not ask me any questions, just start generating. Video prompt: ${job.prompt.replace(/\s+/g, " ")}`
+      if (!(await fillChat(message)) || !(await submitChat())) {
+        diagnose("send")
+        await update(job, { error: "보내기 버튼을 못 눌렀어요. Flow 대화창의 → 를 직접 누르면 이어서 진행해요." })
+        // 사용자가 → 를 직접 누를 수 있게 1분 더 기다린다
+        for (let i = 0; i < 20 && chatText(chatBox()); i++) await sleep(3000)
+        if (chatText(chatBox())) {
+          await send({ type: "generation-finished" })
+          log("요청을 보내지 못해 멈췄어요. '진단 복사'를 눌러 보내 주세요.")
+          return "stop"
+        }
+      }
+      await update(job, { status: "running", sentAt: Date.now(), baseline, thumbBaseline: thumbBefore, error: "" })
+      log(`${index + 1}번 "${job.label}" 영상을 만드는 중`)
+    }
+
+    while (true) {
+      if (challengeVisible()) {
+        log("Flow에서 확인을 직접 완료해 주세요. (도우미는 기다립니다)")
+        await sleep(10000)
+        continue
+      }
+      if (!(await state()).batch?.generating) return // 초기화·멈추기
+      if (clickApproval()) job.approvedAt = Date.now()
+      // 1분이 지나도 승인·결과가 없고 Flow 가 물음표로 끝나는 답을 했으면 사람에게 알린다(한 번만)
+      if (!job.askedLogged && !job.approvedAt && Date.now() - (job.sentAt || Date.now()) > 60000 && /\?\s*$/.test(lastChatReply())) {
+        job.askedLogged = true
+        log(`${index + 1}번: Flow가 질문을 했어요. Flow 대화창에서 직접 답해 주면 이어서 기다려요.`)
+      }
+      const others = ((await state()).batch?.jobs || []).filter((j) => j.jobId !== job.jobId).flatMap((j) => j.claimed || [])
+      let video = newVideo([...(job.baseline || []), ...others])
+      if (!video) {
+        // 새 결과 썸네일이 생겼으면 마우스를 올려 영상을 불러온다
+        const thumbs = resultThumbs()
+        // 예전 버전에서 넘어온 작업은 기준 개수가 없다 → 처음부터 차례로 올려 보고, 다른 사진이 가져간 영상은 건너뛴다
+        const fresh = thumbs.slice(job.thumbBaseline ?? 0)
+        for (const thumb of fresh) {
+          await trusted({ type: "trusted-hover", ...center(thumb) })
+          await sleep(2500)
+          video = newVideo([...(job.baseline || []), ...others])
+          if (video) break
+          // 마우스만 올려서는 안 나온다(실제 Flow) → 30초마다 한 번 눌러서 열어 본다
+          if (Date.now() - (lastOpen.get(thumb) || 0) > 30000) {
+            lastOpen.set(thumb, Date.now())
+            projectUrl = location.href
+            await trustedClick(thumb)
+            for (let i = 0; i < 4 && !video; i++) {
+              await sleep(1500)
+              video = newVideo([...(job.baseline || []), ...others])
+            }
+            if (video) {
+              openedViewer = true
+              break
+            }
+            await closeViewer()
+          }
+        }
+      }
+      if (video) {
+        await sleep(3000) // 주소가 자리 잡을 때까지
+        const src = videoSrc(video)
+        await update(job, { claimed: [...new Set([...(job.claimed || []), srcKey(src)])] })
+        try {
+          await deliver(video, job)
+          await update(job, { status: "done", error: "" })
+          log(`${index + 1}번 "${job.label}" 영상을 메이로 보냈어요.`)
+          if (openedViewer) {
+            openedViewer = false
+            await closeViewer()
+          }
+          return
+        } catch (err) {
+          diagnose(`deliver: ${err?.message || err} | src: ${src.slice(0, 300)}`)
+          // 영상은 이미 만들어졌다 → 다음 사진으로 넘어가 크레딧을 더 쓰지 않고 멈춘다. 다시 누르면 가져오기만 다시 한다
+          await update(job, { error: `영상은 만들어졌는데 메이로 못 가져왔어요: ${err?.message || err}` })
+          await send({ type: "generation-finished" })
+          log("영상을 가져오지 못해 멈췄어요. '진단 복사'를 보내 주세요. '영상 만들기 시작'을 다시 누르면 새로 만들지 않고 가져오기만 다시 해요.")
+          return "stop"
+        }
+      }
+      if (Date.now() - (job.sentAt || Date.now()) > JOB_TIMEOUT_MS) {
+        diagnose("timeout")
+        const noResult = resultThumbs().length <= (job.thumbBaseline ?? 0)
+        await update(
+          job,
+          noResult
+            ? { status: "uploaded", error: "Flow에 결과가 안 생겼어요. 사진이 Flow에 있는지 확인한 뒤 다시 눌러 주세요." }
+            : { error: "12분 안에 영상을 찾지 못했어요." }
+        )
+        await send({ type: "generation-finished" })
+        log("영상을 찾지 못해 멈췄어요(크레딧을 더 쓰지 않게). '진단 복사'를 보내 주세요. 다시 누르면 이 사진의 영상을 다시 찾아요.")
+        return "stop"
+      }
+      await sleep(POLL_MS)
+    }
+  }
+
+  async function generateAll() {
+    if (busy) return log("이미 진행 중이에요.")
+    busy = true
+    try {
+      rememberApprovals()
+      if (!chatBox()) return log("Flow 프로젝트 화면에서 눌러 주세요.")
+      while (true) {
+        const st = await state()
+        if (!st.driver || !st.batch?.generating) return
+        const jobs = st.batch.jobs
+        const index = jobs.findIndex((j) => j.status === "queued" || j.status === "uploaded" || j.status === "running")
+        if (index < 0) {
+          await send({ type: "generation-finished" })
+          return
+        }
+        if ((await runJob(jobs[index], index)) === "stop") return
+      }
+    } finally {
+      busy = false
+    }
+  }
+
+  chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    if (msg?.type === "ping-flow") return void sendResponse({ ok: true })
+    if (msg?.type === "diagnose-now") {
+      diagnose("manual").then(() => sendResponse({ ok: true }))
+      return true
+    }
+    if (msg?.type === "generate") void generateAll()
+    else return
+    sendResponse({ ok: true })
+  })
+  // 생성 중에 페이지가 새로 열리면 이어서 한다
+  state().then((st) => st.driver && st.batch?.generating && sleep(3000).then(generateAll))
+})()

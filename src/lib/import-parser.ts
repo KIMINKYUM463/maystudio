@@ -95,7 +95,7 @@ export function parseProductHtml(html: string, pageUrl: string): ImportResult {
   const coupang = $("#travel-detail-product-data").text();
   if (coupang) {
     try {
-      return parseCoupangTravel(JSON.parse(coupang), pageUrl);
+      return withCoupangRooms(parseCoupangTravel(JSON.parse(coupang), pageUrl), coupangRooms($));
     } catch {
       // Fall through to the generic parser if Coupang changes its data shape.
     }
@@ -245,6 +245,53 @@ function walkAccess(places: Array<{ name?: string; distance?: string }> = []): s
   const stations = near.filter((p) => /역$/.test(p.name)).sort((a, b) => a.meters - b.meters).slice(0, 1);
   const sights = near.filter((p) => !/역$/.test(p.name)).sort((a, b) => a.meters - b.meters).slice(0, 1);
   return [...stations, ...sights].map((p) => `${p.name} ${p.meters}m`).join(" · ").slice(0, 40);
+}
+
+export type CoupangRoom = { name: string; maxPeople: number; beds: string; price: number };
+
+/**
+ * Rooms and prices are not in the embedded JSON: Coupang loads them after the page opens, for the dates in the URL.
+ * The 메이 Flow 도우미 opens the listing in the user's own browser and waits for this list, so its HTML has them
+ * (a plain server fetch does not — then this returns []).
+ */
+export function coupangRooms($: ReturnType<typeof load>): CoupangRoom[] {
+  return $(".lodging-room-result li.lodging-room")
+    .toArray()
+    .flatMap((li) => {
+      const room = $(li);
+      const name = room.find(".room-header__item-name").first().text().replace(/\s+/g, " ").trim();
+      const facts = room.find(".room-main-facilities .facility-text").toArray().map((e) => $(e).text().trim());
+      const prices = room
+        .find(".price-value__amount")
+        .toArray()
+        .map((e) => Number($(e).text().replace(/[^\d]/g, "")))
+        .filter((n) => n > 0);
+      if (!name || !prices.length) return [];
+      const maxPeople = Number(/최대\s*(\d+)\s*인/.exec(facts.join(" "))?.[1] ?? 0);
+      const beds = facts.find((f) => /침대|베드/.test(f)) ?? "";
+      return [{ name: name.slice(0, 40), maxPeople, beds, price: Math.min(...prices) }];
+    });
+}
+
+/** Cheapest room → 판매가 ("1박 16만 9천원~ · 4인이면 1인 4만 2천원"), and the room facts the script may sell ("최대 4인 · 싱글침대 4개"). */
+export function withCoupangRooms(result: ImportResult, rooms: CoupangRoom[]): ImportResult {
+  if (!rooms.length) return result;
+  const cheapest = rooms.reduce((a, b) => (b.price < a.price ? b : a));
+  const perHead = cheapest.maxPeople >= 2 ? `${cheapest.maxPeople}인이면 1인 ${formatWon(Math.round(cheapest.price / cheapest.maxPeople))}` : "";
+  const roomFacts = rooms
+    .map((r) => [r.maxPeople ? `최대 ${r.maxPeople}인 객실` : "", r.beds].filter(Boolean).join(" · "))
+    .filter(Boolean);
+  const features = [...new Set([...roomFacts, ...(result.product.features ?? [])])].slice(0, 8);
+  const roomLine = `객실: ${rooms.map((r) => `${r.name}(${[r.maxPeople ? `최대 ${r.maxPeople}인` : "", r.beds, `${formatWon(r.price)}`].filter(Boolean).join(", ")})`).join(" / ")}`;
+  return {
+    ...result,
+    product: {
+      ...result.product,
+      priceText: [`1박 ${formatWon(cheapest.price)}~`, perHead].filter(Boolean).join(" · ").slice(0, 40),
+      features,
+      notes: [roomLine, result.product.notes].filter(Boolean).join("\n").slice(0, 2000),
+    },
+  };
 }
 
 /** Reads the JSON Coupang Travel embeds in `<script id="travel-detail-product-data">`. */
