@@ -78,7 +78,7 @@
       const bytes = new Uint8Array(bin.length)
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
       post(
-        { type: "video-result", jobId: msg.jobId, mime: msg.mime || "video/mp4", videoBuffer: bytes.buffer, clipUrl: msg.clipUrl, label: msg.label },
+        { type: msg.kind === "image" ? "image-result" : "video-result", jobId: msg.jobId, mime: msg.mime || (msg.kind === "image" ? "image/png" : "video/mp4"), videoBuffer: bytes.buffer, clipUrl: msg.clipUrl, label: msg.label, kind: msg.kind || "video" },
         [bytes.buffer]
       )
     }

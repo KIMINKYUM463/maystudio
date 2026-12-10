@@ -100,6 +100,9 @@ async function handleBatch(jobs, sender) {
     clipUrl: typeof j.clipUrl === "string" && j.clipUrl.startsWith("/api/projects/") ? j.clipUrl : "",
     imageDataUrl: j.imageDataUrl,
     prompt: typeof j.prompt === "string" ? j.prompt : "",
+    // "image": Flow로 계절·대본에 맞춘 9:16 이미지 1장 (2026-12-10) / 기본 "video"
+    kind: j.kind === "image" ? "image" : "video",
+    imageModel: typeof j.imageModel === "string" ? j.imageModel.slice(0, 40) : "",
     status: "queued",
   }))
   let batch = await getBatch()
@@ -166,7 +169,7 @@ async function updateJob(jobId, patch) {
 // 앱 화면이 새로고침돼 작업을 잊었어도 영상이 그 카드에 붙도록 주소를 같이 보낸다
 function jobInfo(batch, jobId) {
   const job = batch.jobs.find((j) => j.jobId === jobId)
-  return { clipUrl: job?.clipUrl || "", label: job?.label || "" }
+  return { clipUrl: job?.clipUrl || "", label: job?.label || "", kind: job?.kind || "video" }
 }
 
 async function sendBytesToApp(jobId, bytes, mime) {

@@ -16,6 +16,7 @@
   const JOB_TIMEOUT_MS = 12 * 60 * 1000
   const POLL_MS = 3000
   const MIN_VIDEO_BYTES = 50 * 1024
+  const MIN_IMAGE_BYTES = 20 * 1024
 
   const log = (text) => chrome.runtime.sendMessage({ type: "log", text }).catch(() => {})
   const send = (msg) => chrome.runtime.sendMessage(msg).catch(() => null)
@@ -300,6 +301,22 @@
   const PLAY_RE = /동영상 열기|open video|play_circle/i
   const resultThumbs = () => findButtons(PLAY_RE)
 
+  // ---- 이미지 결과 (kind: "image") ----
+  const imgKey = (img) => srcKey(img.currentSrc || img.src || "")
+  const resultImages = () =>
+    [...document.querySelectorAll("img")].filter((img) => {
+      const src = img.currentSrc || img.src || ""
+      // Flow가 만든 결과(구글 저장소·blob). 작은 아이콘·프로필 사진은 뺀다
+      return src && /googleusercontent|storage\.googleapis|^blob:|^data:image/.test(src) && (img.naturalWidth || 0) >= 400 && (img.naturalHeight || 0) >= 400
+    })
+  const currentImageKeys = () => resultImages().map(imgKey)
+  function newImage(baseline) {
+    const seen = new Set(baseline)
+    // 세로(9:16)로 만든 결과를 먼저
+    const fresh = resultImages().filter((img) => !seen.has(imgKey(img)))
+    return fresh.find((img) => img.naturalHeight > img.naturalWidth) || fresh[0] || null
+  }
+
   function newVideo(baseline) {
     const seen = new Set(baseline)
     return [...document.querySelectorAll("video")].find((v) => {
@@ -309,9 +326,11 @@
   }
 
   async function deliver(video, job) {
-    const src = videoSrc(video)
+    const isImage = job.kind === "image"
+    const src = isImage ? video.currentSrc || video.src || "" : videoSrc(video)
+    const MIN_BYTES = isImage ? MIN_IMAGE_BYTES : MIN_VIDEO_BYTES
     let bytes = null
-    let mime = "video/mp4"
+    let mime = isImage ? "image/png" : "video/mp4"
     try {
       const res = await fetch(src, { credentials: "include" })
       if (res.ok) {
@@ -326,10 +345,10 @@
       if (src.startsWith("blob:")) throw new Error("영상 주소를 읽지 못했어요.")
       const res = await send({ type: "fetch-video", jobId: job.jobId, url: new URL(src, location.href).href })
       if (!res?.ok) throw new Error(res?.error || "영상 받기 실패")
-      if (res.size < MIN_VIDEO_BYTES) throw new Error("받은 파일이 영상이 아닌 것 같아요.")
+      if (res.size < MIN_BYTES) throw new Error(isImage ? "받은 파일이 이미지가 아닌 것 같아요." : "받은 파일이 영상이 아닌 것 같아요.")
       return
     }
-    if (bytes.length < MIN_VIDEO_BYTES) throw new Error("받은 파일이 영상이 아닌 것 같아요.")
+    if (bytes.length < MIN_BYTES) throw new Error(isImage ? "받은 파일이 이미지가 아닌 것 같아요." : "받은 파일이 영상이 아닌 것 같아요.")
     const CHUNK = 3 * 256 * 1024
     const total = Math.max(1, Math.ceil(bytes.length / CHUNK))
     for (let i = 0; i < total; i++) {
@@ -454,12 +473,16 @@
         openedViewer = false
         await closeViewer()
       }
-      const baseline = currentVideoKeys()
+      const baseline = job.kind === "image" ? currentImageKeys() : currentVideoKeys()
       const thumbBefore = resultThumbs().length
       const message =
-        `Use only the most recently uploaded image in this project (the photo I uploaded just now) as the starting frame ` +
-        `and generate exactly 1 video in vertical 9:16 portrait. ` +
-        `Do not ask me any questions, just start generating. Video prompt: ${job.prompt.replace(/\s+/g, " ")}`
+        job.kind === "image"
+          ? `Edit only the most recently uploaded image in this project (the photo I uploaded just now) and generate exactly 1 image ` +
+            `in vertical 9:16 portrait${job.imageModel ? ` with ${job.imageModel}` : ""}. Do not make a video. ` +
+            `Do not ask me any questions, just start generating. Image prompt: ${job.prompt.replace(/\s+/g, " ")}`
+          : `Use only the most recently uploaded image in this project (the photo I uploaded just now) as the starting frame ` +
+            `and generate exactly 1 video in vertical 9:16 portrait. ` +
+            `Do not ask me any questions, just start generating. Video prompt: ${job.prompt.replace(/\s+/g, " ")}`
       if (!(await fillChat(message)) || !(await submitChat())) {
         diagnose("send")
         await update(job, { error: "보내기 버튼을 못 눌렀어요. Flow 대화창의 → 를 직접 누르면 이어서 진행해요." })
@@ -489,8 +512,8 @@
         log(`${index + 1}번: Flow가 질문을 했어요. Flow 대화창에서 직접 답해 주면 이어서 기다려요.`)
       }
       const others = ((await state()).batch?.jobs || []).filter((j) => j.jobId !== job.jobId).flatMap((j) => j.claimed || [])
-      let video = newVideo([...(job.baseline || []), ...others])
-      if (!video) {
+      let video = job.kind === "image" ? newImage([...(job.baseline || []), ...others]) : newVideo([...(job.baseline || []), ...others])
+      if (!video && job.kind !== "image") {
         // 새 결과 썸네일이 생겼으면 마우스를 올려 영상을 불러온다
         const thumbs = resultThumbs()
         // 예전 버전에서 넘어온 작업은 기준 개수가 없다 → 처음부터 차례로 올려 보고, 다른 사진이 가져간 영상은 건너뛴다
@@ -519,12 +542,12 @@
       }
       if (video) {
         await sleep(3000) // 주소가 자리 잡을 때까지
-        const src = videoSrc(video)
+        const src = job.kind === "image" ? video.currentSrc || video.src || "" : videoSrc(video)
         await update(job, { claimed: [...new Set([...(job.claimed || []), srcKey(src)])] })
         try {
           await deliver(video, job)
           await update(job, { status: "done", error: "" })
-          log(`${index + 1}번 "${job.label}" 영상을 메이로 보냈어요.`)
+          log(`${index + 1}번 "${job.label}" ${job.kind === "image" ? "이미지" : "영상"}를 메이로 보냈어요.`)
           if (openedViewer) {
             openedViewer = false
             await closeViewer()

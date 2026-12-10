@@ -1,8 +1,9 @@
 "use client";
 
 import { openSettings } from "@/components/settings/SettingsDialog";
-import { fetchPageWithHelper } from "@/lib/client/flow-helper";
-import { useRef, useState, type DragEvent } from "react";
+import { fetchPageWithHelper, onFlowResults, photoDataUrl, sendFlowBatch, type FlowJob } from "@/lib/client/flow-helper";
+import { useEffect, useRef, useState, type DragEvent } from "react";
+import { buildVideoPrompt, detectPromptType, finalVideoPrompt, labelHasPeople } from "@/lib/script/video-prompts";
 import { toast } from "@/components/toast";
 import { Button, Card, Field, inputClass, SectionTitle, cx } from "@/components/ui";
 import { api, errorMessage, projectFileUrl } from "@/lib/client/api";
@@ -11,7 +12,7 @@ import { planMediaUpload } from "@/lib/media-pair";
 import { animateTargets, type PhotoGroup } from "@/lib/photo-groups";
 import { quoteFromNotes } from "@/lib/review-quote";
 import { CLIP_COST_USD, DEFAULT_REPLICATE_MODEL, KRW_PER_USD, SEASON_IMAGE_COST_USD } from "@/lib/replicate-models";
-import { resolveSeason, SEASON_LABELS } from "@/lib/script/season-prompts";
+import { buildSeasonPrompt, resolveSeason, SEASON_LABELS } from "@/lib/script/season-prompts";
 import { replicateReady, visionReady } from "@/lib/settings-view";
 import { CATEGORIES, MAX_ASSETS, SEASONS, type Category, type Product, type Project, type Season } from "@/lib/types";
 import { ANIMATE_POLL_MS, animatePath, AssetVideoClip, VIDEO_ACCEPT, waitForAnimate, type AnimateResult } from "./AssetVideoClip";
@@ -128,6 +129,62 @@ export function ProductStep({ project, editor, settings }: StepProps) {
       toast.error(`${errorMessage(error)}\n사이트가 자동 수집을 막는 경우가 있어요. 정보를 직접 입력해 주세요.`);
     } finally {
       setImporting(false);
+    }
+  }
+
+  const lineOf = (assetId: string) => {
+    const scene = project.scenes.find((sc) => sc.assetId === assetId || sc.extraAssetIds.includes(assetId));
+    return (scene?.narration || scene?.caption || "").replace(/\s+/g, " ").trim();
+  };
+
+  // ---- Google Flow (메이 Flow 도우미): 고품질 이미지 → 영상, 크레딧은 Flow 구독에서 ----
+  const [flowSending, setFlowSending] = useState<"image" | "video" | null>(null);
+  useEffect(
+    () =>
+      onFlowResults((result) => {
+        const [, assetId] = result.jobId.split(":");
+        if (!assetId) return;
+        const form = new FormData();
+        form.append("file", new Blob([result.bytes], { type: result.mime }), result.kind === "image" ? "flow.png" : "flow.mp4");
+        const path = `/api/projects/${project.id}/assets/${encodeURIComponent(assetId)}/${result.kind === "image" ? "flow-image" : "clip"}`;
+        void editor
+          .run(() => api<{ project: Project }>(path, { method: "POST", body: form }))
+          .then(() => toast.success(result.kind === "image" ? "Flow 이미지를 사진 자리에 넣었어요." : "Flow 영상을 사진 자리에 붙였어요."))
+          .catch((error) => toast.error(errorMessage(error)));
+      }),
+    [project.id, editor],
+  );
+
+  async function sendToFlow(targets: typeof assets, kind: "image" | "video") {
+    if (targets.length === 0) return;
+    setFlowSending(kind);
+    try {
+      const season = resolveSeason(project.style.season);
+      const jobs: FlowJob[] = [];
+      for (const asset of targets) {
+        const people = labelHasPeople(asset.label);
+        const prompt =
+          kind === "image"
+            ? buildSeasonPrompt(season, lineOf(asset.id))
+            : asset.videoPrompt
+              ? finalVideoPrompt(asset.videoPrompt, people)
+              : buildVideoPrompt(detectPromptType(asset.label, asset.group), people);
+        jobs.push({
+          jobId: `${kind}:${asset.id}:${Date.now().toString(36)}`,
+          label: asset.label || "사진",
+          imageDataUrl: await photoDataUrl(projectFileUrl(project.id, asset.file)),
+          prompt,
+          kind,
+          ...(kind === "image" ? { imageModel: "Nano Banana Pro" } : {}),
+        });
+      }
+      await sendFlowBatch(jobs);
+      toast.success(`${jobs.length}장을 Flow 도우미에 넘겼어요. Flow에서 새 프로젝트를 만들고 도우미 패널의 시작 버튼을 눌러 주세요.`);
+      setPicked(new Set());
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setFlowSending(null);
     }
   }
 
@@ -556,6 +613,29 @@ export function ProductStep({ project, editor, settings }: StepProps) {
                     ))}
                   </select>
                 </label>
+              ) : null}
+              {pickedAssets.length > 0 ? (
+                <Button
+                  size="sm"
+                  onClick={() => void sendToFlow(pickedAssets, "image")}
+                  loading={flowSending === "image"}
+                  disabled={uploading || busy || flowSending !== null}
+                  title="계절감·대본 문장에 맞춘 9:16 이미지를 Google Flow(나노바나나 Pro)로 만들어 사진 자리에 넣어요. Flow 크레딧 사용 · 메이 Flow 도우미 필요"
+                >
+                  선택한 {pickedAssets.length}장 Flow로 고품질 이미지 만들기
+                </Button>
+              ) : null}
+              {pickedAssets.length > 0 ? (
+                <Button
+                  size="sm"
+                  variant="primary"
+                  onClick={() => void sendToFlow(pickedAssets, "video")}
+                  loading={flowSending === "video"}
+                  disabled={uploading || busy || flowSending !== null}
+                  title="사진마다 쓴 영상 프롬프트로 Google Flow에서 영상을 만들어 붙여요. Flow 크레딧 사용 · 메이 Flow 도우미 필요"
+                >
+                  선택한 {pickedAssets.length}장 Google Flow로 영상 만들기
+                </Button>
               ) : null}
               {canReplicate && pickedAssets.length > 0 ? (
                 <Button

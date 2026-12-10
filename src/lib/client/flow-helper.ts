@@ -46,3 +46,62 @@ export async function fetchPageWithHelper(url: string, timeoutMs = 120_000): Pro
   });
   return res.ok && res.html ? { html: res.html, url: res.url || url } : null;
 }
+
+export type FlowJob = { jobId: string; label: string; imageDataUrl: string; prompt: string; kind: "image" | "video"; imageModel?: string };
+
+/** Hands photos to the helper, which opens Flow and works through them one by one. Resolves when the helper took them. */
+export function sendFlowBatch(jobs: FlowJob[], timeoutMs = 15_000): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const waiting = new Set(jobs.map((j) => j.jobId));
+    const onMessage = (e: MessageEvent) => {
+      if (e.source !== window || e.data?.source !== EXT || !waiting.has(e.data?.jobId)) return;
+      if (e.data.type === "job-error") {
+        cleanup();
+        reject(new Error(String(e.data.error || "Flow 도우미가 작업을 받지 못했어요.")));
+      } else if (e.data.type === "job-accepted") {
+        waiting.delete(e.data.jobId);
+        if (waiting.size === 0) {
+          cleanup();
+          resolve();
+        }
+      }
+    };
+    const timer = setTimeout(() => {
+      cleanup();
+      reject(new Error("Flow 도우미가 답하지 않아요. 도우미가 켜져 있는지 확인하고 이 화면을 새로고침해 주세요."));
+    }, timeoutMs);
+    const cleanup = () => {
+      clearTimeout(timer);
+      window.removeEventListener("message", onMessage);
+    };
+    window.addEventListener("message", onMessage);
+    window.postMessage({ source: APP, type: "flow-batch", jobs }, window.location.origin);
+  });
+}
+
+export type FlowResult = { jobId: string; kind: "image" | "video"; mime: string; bytes: ArrayBuffer };
+
+/** Results the helper brings back from Flow (images and clips). Returns a function that stops listening. */
+export function onFlowResults(handler: (result: FlowResult) => void): () => void {
+  const onMessage = (e: MessageEvent) => {
+    if (e.source !== window || e.data?.source !== EXT) return;
+    const type = e.data.type;
+    if ((type === "video-result" || type === "image-result") && e.data.videoBuffer instanceof ArrayBuffer) {
+      const kind = type === "image-result" || String(e.data.mime || "").startsWith("image/") ? "image" : "video";
+      handler({ jobId: String(e.data.jobId), kind, mime: String(e.data.mime || ""), bytes: e.data.videoBuffer });
+    }
+  };
+  window.addEventListener("message", onMessage);
+  return () => window.removeEventListener("message", onMessage);
+}
+
+/** A project photo as a data URL for the helper (Flow gets the photo itself, not a link). */
+export async function photoDataUrl(url: string): Promise<string> {
+  const blob = await (await fetch(url)).blob();
+  return await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
