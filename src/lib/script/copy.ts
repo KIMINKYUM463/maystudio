@@ -5,7 +5,7 @@ import { josa } from "./josa";
 import { proofLine, REVIEW_AUDIENCE } from "./review";
 import { audienceOf } from "./romance";
 
-export const MAX_HASHTAGS = 5;
+export const MAX_HASHTAGS = 7; // 메이 방식: 7개
 export const LINK_PLACEHOLDER = "{링크}";
 
 /** Wording Coupang Partners requires on every post and link page that carries a partner link. */

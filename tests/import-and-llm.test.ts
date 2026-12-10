@@ -134,7 +134,7 @@ describe("llm output", () => {
     expect(result.overrides.hook.caption).toBe("강릉 1박 8만원대?\n이 뷰 실화");
     expect(result.overrides.cta.caption).toBeUndefined();
     expect(result.overrides.cta.narration).toBe("프로필 확인");
-    expect(result.hashtags).toEqual(["강릉숙소", "감성숙소", "a", "b", "c"]);
+    expect(result.hashtags).toEqual(["강릉숙소", "감성숙소", "a", "b", "c", "d"]);
   });
 });
 

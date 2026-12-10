@@ -26,25 +26,25 @@ const parseTags = (text: string) => text.split(/\s+/).map(normalizeTag).filter(B
 
 /** Keeps the raw text while typing (so spaces work) and stores the normalized tag list. */
 function HashtagInput({ value, onChange }: { value: string[]; onChange: (tags: string[]) => void }) {
-  const [text, setText] = useState(() => value.join(" "));
+  const [text, setText] = useState(() => value.map((t) => `#${t}`).join(" "));
   const [synced, setSynced] = useState(value);
   if (synced !== value && parseTags(text).join(" ") !== value.join(" ")) {
     // The list was replaced from outside (e.g. "다시 만들기"), so show the new tags.
     setSynced(value);
-    setText(value.join(" "));
+    setText(value.map((t) => `#${t}`).join(" "));
   }
   return (
     <input
       className={inputClass}
       value={text}
-      placeholder="강릉숙소 강릉여행 감성숙소"
+      placeholder="#겨울가족여행 #노천탕 #가족모임숙소"
       onChange={(e) => {
         const tags = parseTags(e.target.value);
         setText(e.target.value);
         setSynced(tags);
         onChange(tags);
       }}
-      onBlur={() => setText(value.join(" "))}
+      onBlur={() => setText(value.map((t) => `#${t}`).join(" "))}
     />
   );
 }
@@ -86,7 +86,7 @@ export function CopyStep({ project, editor }: StepProps) {
           title="릴스 캡션"
           description={
             isReview
-              ? `구성: 💙 훅 → 요약 → ✔ 3줄 → 마무리 → 📌 아무 댓글 · ⚠️ 팔로우 · ❤️ 프로필링크 ${copy.linkNumber ?? "N"}번 → 대가성 문구 → 해시태그 7개`
+              ? `구성: 💙 훅 → 요약 → ✔ 3줄 → 마무리 → 📌 아무 댓글 · ⚠️ 팔로우 · ❤️ 프로필링크 ${copy.linkNumber ?? "N"}번 → 해시태그 7개`
               : "첫 줄은 대가성 문구, 마지막 줄은 댓글 키워드 안내예요. 숙소 이름은 DM에서만 알려줘야 '여기 어디예요?' 댓글이 달려요."
           }
           action={

@@ -1,11 +1,11 @@
 import { z } from "zod";
-import { creditLine, disclosureFor, withoutPlaceTags } from "../script/copy";
+import { creditLine, withoutPlaceTags } from "../script/copy";
 import type { Project, Scene, Settings } from "../types";
 import { callProvider, extractJson, hasLlm } from "./llm";
 
 /**
  * 릴스 캡션, 우리 방식 (메이 12/10, 여행계정테스트 caption_final 형식):
- * 💙 훅 / 두 문장 요약 / ✔ 3줄 / 마무리 두 줄 / 📌·⚠️·❤️ 고정 3줄 / ※ 유료 안내 / 대가성 문구 / 해시태그.
+ * 💙 훅 / 두 문장 요약 / ✔ 3줄 / 마무리 두 줄 / 📌·⚠️·❤️ 고정 3줄 / (사진 출처) / 해시태그.
  */
 const SYSTEM = `너는 숙소 릴스 인스타 캡션 작가다. 아래 JSON 하나만 출력한다.
 {"hook":"…","summary":"…","checks":["…","…","…"],"closing":["…","…"],"paid":"…","hashtags":["…"]}
@@ -45,8 +45,17 @@ export async function writeCaption(project: Project, scenes: Scene[], settings: 
     `[숙소 정보]\n특징: ${p.features.join(", ")}\n판매가: ${p.priceText}\n메모: ${p.notes.slice(0, 800).replace(/\s*\n\s*/g, " ")}`,
     `직접 다녀온 숙소: ${p.visited ? "예" : "아니오"}`,
   ].join("\n\n");
-  const raw = await callProvider(settings, SYSTEM, user, true);
-  const a = answer.parse(extractJson(raw));
+  // Paid things must not read as included, and vague words are out; retry up to 3 times.
+  const paid = p.features.filter((f) => /\(유료\)/.test(f)).map((f) => f.replace(/\(유료\)/, "").trim()).filter(Boolean);
+  let a: z.infer<typeof answer> | null = null;
+  for (let attempt = 0; attempt < 3 && !a; attempt++) {
+    const candidate = answer.parse(extractJson(await callProvider(settings, SYSTEM, user, true)));
+    const body = [candidate.hook, candidate.summary, ...candidate.checks, ...candidate.closing].join(" ");
+    const sellsPaid = paid.some((w) => new RegExp(`${w}[^.]{0,8}(까지|포함|무료|챙겨|제공)`).test(body));
+    if (!sellsPaid && !/힐링|감성|느낌|완벽/.test(body)) a = candidate;
+    else if (attempt === 2) a = candidate;
+  }
+  if (!a) return null;
   const tags = withoutPlaceTags(a.hashtags.map((t) => t.replace(/^#+/, "").replace(/\s/g, "")).filter(Boolean), p).slice(0, 10);
   const credit = creditLine({ assets: project.assets, scenes });
   const lines = [
@@ -59,12 +68,9 @@ export async function writeCaption(project: Project, scenes: Scene[], settings: 
     ...a.closing.slice(0, 2),
     "",
     ...commentLines(project.copy.linkNumber),
-    ...(a.paid ? ["", a.paid] : []),
-    "",
-    disclosureFor(p.platform),
-    ...(credit ? [credit] : []),
-    "",
-    tags.map((t) => `#${t}`).join(" "),
+    // 메이 12/10 「캡션은 이렇게 들어가게 해」: no ※ paid note or disclosure line in the caption (the DM carries the
+    // disclosure); photo credits stay because 공공누리 requires them. Hashtags go in their own box, not here.
+    ...(credit ? ["", credit] : []),
   ];
   return { caption: lines.join("\n").replace(/\n{3,}/g, "\n\n").trim(), hashtags: tags };
 }
