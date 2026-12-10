@@ -408,6 +408,57 @@ export function ScriptStep({ project, editor, settings, part = "text" }: StepPro
   );
 }
 
+/** Photo grid to choose from (메이 2026-12-10: pick by looking at the photos, not from a text list). */
+function PhotoGrid({
+  projectId,
+  assets,
+  disabled,
+  onPick,
+  onClose,
+}: {
+  projectId: string;
+  assets: Project["assets"];
+  disabled?: Set<string>;
+  onPick: (assetId: string) => void;
+  onClose: () => void;
+}) {
+  return (
+    <div className="absolute top-full left-0 z-30 mt-2 w-[min(560px,85vw)] rounded-xl border border-line bg-surface p-2 shadow-[var(--shadow-card)]">
+      <div className="mb-2 flex items-center justify-between px-1">
+        <p className="text-xs font-semibold text-muted">사진을 눌러 고르세요</p>
+        <button type="button" onClick={onClose} className="text-xs text-muted hover:text-fg">
+          닫기
+        </button>
+      </div>
+      <ul className="grid grid-cols-4 gap-1.5 sm:grid-cols-6">
+        {assets.map((a, i) => {
+          const off = disabled?.has(a.id);
+          return (
+            <li key={a.id}>
+              <button
+                type="button"
+                disabled={off}
+                onClick={() => onPick(a.id)}
+                title={a.label}
+                className={cx(
+                  "relative block aspect-[4/5] w-full overflow-hidden rounded-md bg-surface-3 outline-none ring-accent focus-visible:ring-2",
+                  off ? "opacity-35" : "hover:ring-2",
+                )}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element -- user media served by our own API */}
+                <img src={projectFileUrl(projectId, a.file)} alt={a.label} className="size-full object-cover" />
+                <span className="absolute top-0.5 left-0.5 rounded bg-black/70 px-1 text-[10px] font-bold text-white">{i + 1}</span>
+                {a.videoFile ? <span className="absolute top-0.5 right-0.5 rounded bg-black/70 px-1 text-[10px] text-white">🎬</span> : null}
+                <span className="absolute inset-x-0 bottom-0 truncate bg-black/55 px-1 text-[10px] text-white">{a.label || "사진"}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 function AssetPicker({
   projectId,
   assets,
@@ -423,41 +474,34 @@ function AssetPicker({
   onChange: (assetId: string | null) => void;
   onExtrasChange: (extraAssetIds: string[]) => void;
 }) {
+  const [open, setOpen] = useState<"main" | "add" | null>(null);
   const current = assets.find((a) => a.id === value);
-  const used = new Set([value, ...extras]);
-  const addable = assets.filter((a) => !used.has(a.id));
-  const canAdd = value !== null && extras.length < MAX_SCENE_SHOTS - 1 && addable.length > 0;
+  const used = new Set([value ?? "", ...extras]);
+  const canAdd = value !== null && extras.length < MAX_SCENE_SHOTS - 1 && assets.some((a) => !used.has(a.id));
   return (
-    <div className="flex flex-row flex-wrap gap-2 md:flex-col">
-      <div className="relative aspect-[9/16] w-24 overflow-hidden rounded-lg bg-surface-3">
+    <div className="relative flex flex-row flex-wrap gap-2 md:flex-col">
+      <button
+        type="button"
+        aria-label="장면 사진 바꾸기"
+        onClick={() => setOpen(open === "main" ? null : "main")}
+        className="group relative aspect-[9/16] w-24 overflow-hidden rounded-lg bg-surface-3 outline-none ring-accent focus-visible:ring-2"
+      >
         {current ? (
           // eslint-disable-next-line @next/next/no-img-element -- user media served by our own API
           <img src={projectFileUrl(projectId, current.file)} alt={current.label} className="size-full object-cover" />
         ) : (
-          <span className="absolute inset-0 flex items-center justify-center text-xs text-faint">사진 없음</span>
+          <span className="absolute inset-0 flex items-center justify-center text-xs text-faint">사진 고르기</span>
         )}
         {current?.videoFile ? (
           <span className="absolute top-1 left-1 rounded bg-black/70 px-1 text-[10px] text-white">🎬</span>
         ) : null}
         {extras.length ? (
-          <span className="absolute right-1 bottom-1 rounded bg-black/70 px-1 text-[10px] font-bold text-white">
-            +{extras.length}컷
-          </span>
+          <span className="absolute right-1 bottom-1 rounded bg-black/70 px-1 text-[10px] font-bold text-white">+{extras.length}컷</span>
         ) : null}
-      </div>
-      <select
-        aria-label="장면 사진"
-        className={cx(inputClass, "w-24 px-2 py-1 text-xs")}
-        value={value ?? ""}
-        onChange={(e) => onChange(e.target.value || null)}
-      >
-        <option value="">사진 없음</option>
-        {assets.map((a, i) => (
-          <option key={a.id} value={a.id}>
-            {i + 1}. {a.label || "사진"}
-          </option>
-        ))}
-      </select>
+        <span className="absolute inset-x-0 bottom-0 hidden bg-accent/90 py-0.5 text-center text-[10px] font-bold text-white group-hover:block">
+          사진 바꾸기
+        </span>
+      </button>
       {extras.length ? (
         <ul className="flex w-24 flex-wrap gap-1" aria-label="이어지는 컷">
           {extras.map((id) => {
@@ -481,19 +525,26 @@ function AssetPicker({
         </ul>
       ) : null}
       {canAdd ? (
-        <select
-          aria-label="컷 추가"
-          className={cx(inputClass, "w-24 px-2 py-1 text-xs")}
-          value=""
-          onChange={(e) => e.target.value && onExtrasChange([...extras, e.target.value])}
+        <button
+          type="button"
+          onClick={() => setOpen(open === "add" ? null : "add")}
+          className="w-24 rounded-lg border border-dashed border-accent/50 py-1.5 text-xs font-semibold text-accent hover:bg-accent/10"
         >
-          <option value="">+ 컷 추가</option>
-          {addable.map((a) => (
-            <option key={a.id} value={a.id}>
-              {assets.indexOf(a) + 1}. {a.label || "사진"}
-            </option>
-          ))}
-        </select>
+          + 컷 추가
+        </button>
+      ) : null}
+      {open ? (
+        <PhotoGrid
+          projectId={projectId}
+          assets={assets}
+          disabled={open === "add" ? used : undefined}
+          onClose={() => setOpen(null)}
+          onPick={(id) => {
+            if (open === "main") onChange(id);
+            else onExtrasChange([...extras, id]);
+            setOpen(null);
+          }}
+        />
       ) : null}
     </div>
   );
