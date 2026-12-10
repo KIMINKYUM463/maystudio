@@ -20,29 +20,59 @@ export function speechSeconds(text: string): number {
   return Math.min(10, Math.max(1.5, Math.round((visibleLength(text) / SPEECH_CHARS_PER_SEC) * 10) / 10));
 }
 
+/** Words that lean on the next word: adverbs and determiners ("딱 좋은", "정말 넓은", "이번 겨울"). */
+const LEANS_FORWARD = /^(딱|정말|진짜|완전|너무|엄청|워낙|푹|싹|꼭|다|더|덜|제일|가장|바로|그냥|좀|잘|안|못|아주|무려|이번|이번엔|그|이|저|한|두|세|네|매일|모든|온|새|첫)$/;
+/** Bound nouns that must stay with the word before ("먹을 수", "좋은 거", "쉴 데"). */
+const BOUND_NOUN = /^(수|거|것|게|데|줄|적|때|곳|분|만큼|정도|뿐|채|김|중|듯)/;
+/** A word that ends like a noun with no particle or ending usually belongs to the next one ("가족 여행", "노천탕 객실"). */
+const BARE_NOUN = /[가-힣]$/;
+const ENDS_PHRASE = /([를을는은가이도에서고데면게며니까서요죠다랑와과로의]|[,.!?~])$/;
+
+/**
+ * Splits a narration line into on-screen phrases (메이 rule: 2~3 words, about 4~9 letters, one line, never a lone
+ * 3-letter word). Chooses the break points with the lowest cost: never split "먹을 / 수", "딱 / 좋은", "가족 / 여행";
+ * prefer breaks after particles, connective endings and punctuation (메이 12/10 「자막 끊어짐이 이상한데」).
+ */
 export function subtitleChunks(text: string, maxChars = MAX_CHUNK_CHARS): string[] {
   const words = text.replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
+  const n = words.length;
+  if (n === 0) return [];
+  const len = (i: number, j: number) => visibleLength(words.slice(i, j).join(""));
+  // Cost of ending a phrase after word i (break between words[i] and words[i + 1]).
+  const breakCost = (i: number) => {
+    if (i === n - 1) return 0;
+    const w = words[i];
+    const next = words[i + 1];
+    if (BOUND_NOUN.test(next) && /[을를ㄹ은는던]$/.test(w.replace(/[,.!?~]+$/, "")) && !PUNCTUATION_END.test(w)) return 40;
+    if (LEANS_FORWARD.test(w)) return 30;
+    if (PUNCTUATION_END.test(w)) return -6;
+    if (ENDS_PHRASE.test(w)) return BREAK_AFTER.test(w) ? -3 : 0;
+    if (BARE_NOUN.test(w)) return 14;
+    return 4;
+  };
+  const chunkCost = (i: number, j: number) => {
+    const l = len(i, j);
+    let c = 0;
+    if (l > maxChars) c += (l - maxChars) * (l > maxChars + 2 ? 20 : 6);
+    if (l < MIN_CHUNK_CHARS) c += (MIN_CHUNK_CHARS - l) * 8;
+    if (j - i === 1 && l <= 3) c += 12;
+    if (j - i > 3) c += (j - i - 3) * 6;
+    return c + 2; // a small cost per phrase keeps them from getting too short
+  };
+  const best = new Array<number>(n + 1).fill(Infinity);
+  const prev = new Array<number>(n + 1).fill(0);
+  best[0] = 0;
+  for (let j = 1; j <= n; j++) {
+    for (let i = Math.max(0, j - 5); i < j; i++) {
+      const cost = best[i] + chunkCost(i, j) + breakCost(j - 1);
+      if (cost < best[j]) {
+        best[j] = cost;
+        prev[j] = i;
+      }
+    }
+  }
   const chunks: string[] = [];
-  let current = "";
-  for (const word of words) {
-    if (current && visibleLength(`${current}${word}`) > maxChars) {
-      chunks.push(current);
-      current = "";
-    }
-    current = current ? `${current} ${word}` : word;
-    const length = visibleLength(current);
-    if (PUNCTUATION_END.test(word) || length >= maxChars || (length >= MIN_CHUNK_CHARS && BREAK_AFTER.test(word))) {
-      chunks.push(current);
-      current = "";
-    }
-  }
-  if (current) chunks.push(current);
-  // A lone "해요"/"에요" flashing on screen reads as a glitch; attach it to the phrase before.
-  for (let i = chunks.length - 1; i > 0; i--) {
-    if (visibleLength(chunks[i]) < 3 && visibleLength(chunks[i - 1] + chunks[i]) <= maxChars + 2) {
-      chunks.splice(i - 1, 2, `${chunks[i - 1]} ${chunks[i]}`);
-    }
-  }
+  for (let j = n; j > 0; j = prev[j]) chunks.unshift(words.slice(prev[j], j).join(" "));
   return chunks;
 }
 

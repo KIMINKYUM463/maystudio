@@ -44,3 +44,18 @@ describe("no family in shared baths", () => {
     expect(effectivePeople("family", "수영장")).toBe("family");
   });
 });
+
+import { subtitleChunks } from "@/lib/script/subtitles";
+describe("subtitle phrases keep word pairs together", () => {
+  it("never splits 먹을 수 · 딱 좋은 · 좋은 거 · 가족 여행", () => {
+    const joined = (t: string) => subtitleChunks(t, 9).map((c) => `[${c}]`).join("");
+    expect(joined("조식도 먹을 수 있어 푹 쉬기 딱 좋으니까")).not.toMatch(/먹을\]\[수|딱\]\[좋/);
+    expect(joined("다 같이 몸 녹이기도 정말 좋은 거 있죠?")).not.toMatch(/좋은\]\[거|정말\]\[/);
+    expect(joined("이번 초겨울 가족 여행으로 완전 추천해요.")).not.toMatch(/가족\]\[여행/);
+  });
+  it("no lone short word on screen", () => {
+    for (const c of subtitleChunks("바깥 공기 마시면서 뜨끈한 물에 들어가면 쌓인 피로가 싹 풀리실 거예요.", 9)) {
+      expect(c.replace(/\s/g, "").length).toBeGreaterThanOrEqual(3);
+    }
+  });
+});
