@@ -17,7 +17,8 @@ const SYSTEM = `너는 숙소 릴스 인스타 캡션 작가다. 아래 JSON 하
 - hashtags: 정확히 7개, 공백 없는 한국어, 우리 방식 순서:
   ① 계절+대상+여행(#겨울가족여행) ② 핵심 시설(#노천탕) ③ 대상+숙소(#가족모임숙소) ④ 둘째 시설·체험(#온천여행) ⑤ 셋째 시설(#사우나) ⑥ 도 단위 권역+여행(#경북여행, #강원도여행) ⑦ 계절+숙소 유형(#겨울리조트).
   예: #겨울가족여행 #눈썰매장 #가족모임숙소 #인피니티풀 #키즈카페 #강원도여행 #겨울리조트. 시·군·관광지 이름과 숙소 이름은 넣지 않는다(도 단위만).
-- 숙소 정보에 없는 사실·숫자 금지. 「(유료)」를 무료·포함처럼 쓰지 않는다. 지명·숙소 이름 금지. 「댓글」「DM」 문구는 쓰지 않는다(따로 붙인다).`;
+- 유료·무료 구분: 숙소 정보에서 「(유료)」가 붙은 것은 요금·가격을 쓰지 않는다(「조식도 먹을 수 있어요」처럼만, 포함·무료처럼도 쓰지 않는다). 「무료」「포함」으로 확인된 것은 혜택이니 checks에 꼭 넣고 「무료로」「숙박에 포함」을 분명히 쓴다.
+- 숙소 정보에 없는 사실·숫자 금지. 지명·숙소 이름 금지. 「댓글」「DM」 문구는 쓰지 않는다(따로 붙인다).`;
 
 const answer = z.object({
   hook: z.string().min(2).max(80),
@@ -51,13 +52,21 @@ export async function writeCaption(project: Project, scenes: Scene[], settings: 
   for (let attempt = 0; attempt < 3 && !a; attempt++) {
     const candidate = answer.parse(extractJson(await callProvider(settings, SYSTEM, user, true)));
     const body = [candidate.hook, candidate.summary, ...candidate.checks, ...candidate.closing].join(" ");
-    const sellsPaid = paid.some((w) => new RegExp(`${w}[^.]{0,8}(까지|포함|무료|챙겨|제공)`).test(body));
+    const sellsPaid = paid.some(
+      (w) => new RegExp(`${w}[^.]{0,8}(까지|포함|무료|챙겨|제공)`).test(body) || new RegExp(`[\\d,]+\\s*원[^.]{0,12}${w}|${w}[^.]{0,12}[\\d,]+\\s*원`).test(body),
+    );
     if (!sellsPaid && !/힐링|감성|느낌|완벽/.test(body)) a = candidate;
     else if (attempt === 2) a = candidate;
   }
   if (!a) return null;
   // The model keeps slipping in 「힐링」 etc.; drop those words rather than ship them.
-  const tidy = (t: string) => t.replace(/\s*(힐링|감성)\s*/g, " ").replace(/\s{2,}/g, " ").trim();
+  const tidy = (t: string) =>
+    t
+      .replace(/힐링\s*하/g, "쉬")
+      .replace(/힐링/g, "휴식")
+      .replace(/\s*감성\s*/g, " ")
+      .replace(/\s{2,}/g, " ")
+      .trim();
   a = { ...a, hook: tidy(a.hook), summary: tidy(a.summary), checks: a.checks.map(tidy), closing: a.closing.map(tidy) };
   const tags = withoutPlaceTags(a.hashtags.map((t) => t.replace(/^#+/, "").replace(/\s/g, "")).filter(Boolean), p).slice(0, 10);
   const credit = creditLine({ assets: project.assets, scenes });
