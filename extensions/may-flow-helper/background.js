@@ -468,3 +468,15 @@ chrome.runtime.onInstalled.addListener(async () => {
     chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content-app.js"] }).catch(() => {})
   }
 })
+
+// 도우미를 다시 불러오거나 브라우저를 다시 켜면 돌던 작업은 멈춘 상태다. 「만드는 중」 표시만 남아 시작 버튼이 막히지 않게
+// 풀어 준다 (메이 12/10). 작업 목록·상태는 그대로라 「시작」을 다시 누르면 새로 만들지 않고 결과 가져오기부터 이어 간다.
+async function releaseStaleRun() {
+  const batch = await getBatch()
+  if (batch?.generating) {
+    await setBatch({ ...batch, generating: false })
+    await log("도우미를 다시 불러와서 멈춘 작업을 풀었어요. '시작'을 누르면 이어서 해요.")
+  }
+}
+chrome.runtime.onInstalled.addListener(() => void releaseStaleRun())
+chrome.runtime.onStartup.addListener(() => void releaseStaleRun())
