@@ -98,7 +98,7 @@ export function buildMayUserPrompt(
     `여행 상황: ${p.occasion}`,
     `판매가: ${priceLine ? `${priceLine} (가장 싼 객실 기준)` : usePrice ? p.priceText.replace(/\s*·\s*\d+인이면 1인 [^·]+/g, "") : ""}`,
     `정가: ${usePrice ? p.originalPriceText : ""}`,
-    `평점: ${p.rating}`,
+    // 평점은 대본에 넘기지 않는다 (메이 2026-12-11 「평점 5점 만점일 만큼 포근하니까」 — 억지로 끼워 넣어 어색해짐). 캡션에서만 쓴다.
     `특징: ${p.features.join(", ")}`,
     `리뷰 메모: ${p.notes.slice(0, 1500).replace(/\s*\n\s*/g, " ")}`,
     `직접 다녀온 숙소: ${p.visited ? "예" : "아니오"}`,
