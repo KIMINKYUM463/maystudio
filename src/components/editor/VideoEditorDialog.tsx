@@ -28,11 +28,8 @@ const CoverPreview = dynamic(() => import("./CoverPreview"), {
 const COVER_OPTIONS: { id: CoverTemplate; label: string; hint: string }[] = [
   { id: "auto", label: "자동", hint: "영상 스타일에 맞춰요" },
   { id: "bold", label: "굵은 한 방", hint: "두꺼운 테두리 글씨" },
-  { id: "magazine", label: "매거진", hint: "명조 제목 · 지역" },
-  { id: "card", label: "정보 카드", hint: "지역 · 가격 카드" },
-  { id: "price", label: "가격 강조", hint: "큰 가격 스티커" },
-  { id: "frame", label: "감성 프레임", hint: "사진 액자 · 종이" },
-  { id: "split", label: "위아래 분할", hint: "사진 + 색 블록" },
+  { id: "magazine", label: "매거진", hint: "명조 제목" },
+  // 정보 카드·가격 강조·감성 프레임·위아래 분할은 뺌 (메이 12/10 「이 종류는 그냥 빼줘」). Old projects using them fall back to 자동.
   { id: "may", label: "메이 썸네일", hint: "색 한 줄 + 흰 한 줄" },
 ];
 

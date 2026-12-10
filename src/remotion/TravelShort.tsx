@@ -192,8 +192,10 @@ export const Thumbnail: React.FC<VideoProps> = (props) => {
   const hook = scenes.find((s) => s.kind === "hook") ?? scenes[0];
   if (!fontsReady || !hook) return <Blank />;
   const imageSrc = hook.shots[0]?.imageSrc ?? null;
-  if (style.coverTemplate !== "auto") {
-    const Cover = COVERS[style.coverTemplate];
+  // 정보 카드·가격 강조·감성 프레임·위아래 분할 were removed from the picker (메이 12/10); old projects show 자동.
+  const template = ["card", "price", "frame", "split"].includes(style.coverTemplate) ? "auto" : style.coverTemplate;
+  if (template !== "auto") {
+    const Cover = COVERS[template];
     return <Cover imageSrc={imageSrc} text={hook.caption} props={props} />;
   }
   if (theme.overlay === "corner")
