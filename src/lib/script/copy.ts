@@ -70,7 +70,10 @@ type CopySource = {
 export function creditLine({ assets = [], scenes = [] }: Pick<CopySource, "assets" | "scenes">): string {
   const shown = new Set(scenes.flatMap((s) => [s.assetId, ...(s.extraAssetIds ?? [])]));
   const credits = assets.filter((a) => a.credit && a.id && shown.has(a.id)).map((a) => `${a.credit!.author} (${a.credit!.license})`);
-  return credits.length ? `📷 풍경 사진: ${[...new Set(credits)].join(", ")} · Openverse` : "";
+  if (!credits.length) return "";
+  // 관광공사 사진(공공누리 제1유형)은 출처만, CC 사진은 Openverse 표시까지
+  const cc = assets.some((a) => a.credit && a.id && shown.has(a.id) && !a.credit.license.startsWith("공공누리"));
+  return `📷 풍경 사진: ${[...new Set(credits)].join(", ")}${cc ? " · Openverse" : ""}`;
 }
 
 /** Spoken beats end mid-sentence ("…숨어 있었어요,", "…있으니까"); the caption needs whole sentences. */
