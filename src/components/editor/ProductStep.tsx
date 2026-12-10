@@ -1,5 +1,6 @@
 "use client";
 
+import { MediaZoom, type ZoomItem } from "./MediaZoom";
 import { openSettings } from "@/components/settings/SettingsDialog";
 import { fetchPageWithHelper, onFlowResults, photoDataUrl, sendFlowBatch, type FlowJob } from "@/lib/client/flow-helper";
 import { useEffect, useRef, useState, type DragEvent } from "react";
@@ -94,6 +95,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
   const [facing, setFacing] = useState<string | null>(null);
   /** Photos ticked for one batch of AI clips. */
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [zoom, setZoom] = useState<ZoomItem | null>(null);
   const [classifying, setClassifying] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -717,6 +719,26 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                     <span className="absolute top-2 left-2 rounded-md bg-black/70 px-1.5 py-0.5 text-xs font-bold text-white">
                       {i === 0 ? "1 · 훅" : i + 1}
                     </span>
+                    <button
+                      type="button"
+                      aria-label={`${asset.label} 크게 보기`}
+                      title="크게 보기"
+                      onClick={() =>
+                        setZoom({
+                          label: asset.label || "사진",
+                          image: projectFileUrl(project.id, asset.file),
+                          video: asset.videoFile ? projectFileUrl(project.id, asset.videoFile) : undefined,
+                          original: asset.preSeasonFile ? projectFileUrl(project.id, asset.preSeasonFile) : undefined,
+                        })
+                      }
+                      className="absolute right-2 bottom-2 flex items-center gap-1 rounded-md bg-black/70 px-1.5 py-0.5 text-xs font-bold text-white hover:bg-black/85"
+                    >
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden>
+                        <circle cx="11" cy="11" r="7" />
+                        <path d="m20 20-3.5-3.5M11 8v6M8 11h6" />
+                      </svg>
+                      확대
+                    </button>
                     {(
                       <label
                         className="absolute bottom-2 left-2 flex cursor-pointer items-center gap-1.5 rounded-md bg-black/70 px-2 py-1 text-[11px] font-bold text-white"
@@ -941,6 +963,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
         </p>
       </Card>
       ) : null}
+      <MediaZoom item={zoom} onClose={() => setZoom(null)} />
     </div>
   );
 }
