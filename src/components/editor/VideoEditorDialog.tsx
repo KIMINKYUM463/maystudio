@@ -121,6 +121,19 @@ export function VideoEditorDialog({
     void audio.current.play();
   }
 
+  const [coverWriting, setCoverWriting] = useState(false);
+  async function writeCover() {
+    setCoverWriting(true);
+    try {
+      await editor.run(() => api<{ project: Project }>(`/api/projects/${project.id}/cover`, { method: "POST" }));
+      toast.success("썸네일 문구 2줄을 새로 썼어요.");
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setCoverWriting(false);
+    }
+  }
+
   async function regenerateVoice() {
     setVoicing(true);
     try {
@@ -432,8 +445,18 @@ export function VideoEditorDialog({
                           <p className="text-[11px] text-muted sm:col-span-2">둘째 줄은 항상 흰색이에요. 글자가 넘치면 150px에서 4px씩 줄여 최소 110px까지 맞춰요.</p>
                         </div>
                       ) : null}
-                      <p className="mt-6 text-sm font-bold">커버 문구</p>
-                      <p className="mt-1 text-xs text-muted">2줄, 숫자·가격이 앞에 오면 프로필 격자에서 잘 보여요.</p>
+                      <div className="mt-6 flex items-center justify-between gap-3">
+                        <p className="text-sm font-bold">커버 문구</p>
+                        <button
+                          type="button"
+                          onClick={() => void writeCover()}
+                          disabled={coverWriting}
+                          className="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-semibold hover:border-faint disabled:opacity-50"
+                        >
+                          {coverWriting ? "쓰는 중…" : "AI로 썸네일 문구 쓰기"}
+                        </button>
+                      </div>
+                      <p className="mt-1 text-xs text-muted">2줄, 숫자·소구점이 앞에 오면 프로필 격자에서 잘 보여요. 자막과 따로예요.</p>
                       {scenes[0] ? (
                         <textarea
                           aria-label="커버 문구"

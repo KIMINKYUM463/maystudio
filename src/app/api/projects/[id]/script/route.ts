@@ -8,6 +8,7 @@ import { hasLlm, rewriteWithLlm } from "@/lib/server/llm";
 import { addScenery, removeOldScenery } from "@/lib/server/scenery";
 import { matchShotsByVision } from "@/lib/server/shot-match";
 import { writePhotoPrompts } from "@/lib/server/photo-prompts";
+import { writeCoverText } from "@/lib/server/cover-text";
 import { getProject, getSettings, nextLinkNumber, saveProject } from "@/lib/server/store";
 import { clearNarration } from "@/lib/server/tts";
 import { hookAngleSchema } from "@/lib/types";
@@ -84,6 +85,15 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
     }
   }
 
+  // 썸네일 문구 2줄 → the hook scene's caption (the cover), instead of the spoken first sentence.
+  if (source === "ai") {
+    try {
+      const cover = await writeCoverText(project, scenes, settings);
+      if (cover) scenes = scenes.map((s, i) => (i === 0 ? { ...s, caption: cover } : s));
+    } catch (error) {
+      console.error("[cover]", error);
+    }
+  }
   if (!ownKeyword) keyword = pickKeyword(scenes.map((s) => s.narration || s.caption).join(" "));
   const copy = buildCopy({ ...project, assets, scenes }, hookLineFor(scenes, project.style.template), keyword);
   if (aiHashtags.length) {
