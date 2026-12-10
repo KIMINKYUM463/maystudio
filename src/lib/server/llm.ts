@@ -103,8 +103,18 @@ async function postJson(url: string, body: unknown, headers: Record<string, stri
 }
 
 /** `json`: ask for a JSON object (scene rewrite); off for plain-text scripts. */
+/**
+ * The provider actually used: the one picked in settings if its key is there, otherwise the first one with a key.
+ * Students put a key in but left "대본 AI" on "none", so every script came out as the template (메이 2026-12-10).
+ */
+export function activeProvider(settings: Settings): Settings["llmProvider"] {
+  const keys = { openai: settings.openaiKey, anthropic: settings.anthropicKey, gemini: settings.geminiKey } as const;
+  if (settings.llmProvider !== "none" && keys[settings.llmProvider]) return settings.llmProvider;
+  return (["gemini", "openai", "anthropic"] as const).find((p) => keys[p]) ?? "none";
+}
+
 export async function callProvider(settings: Settings, system: string, user: string, json = true): Promise<string> {
-  switch (settings.llmProvider) {
+  switch (activeProvider(settings)) {
     case "openai": {
       const data = (await postJson(
         "https://api.openai.com/v1/chat/completions",
@@ -149,10 +159,7 @@ export async function callProvider(settings: Settings, system: string, user: str
 }
 
 export function hasLlm(settings: Settings): boolean {
-  const key = { none: "", openai: settings.openaiKey, anthropic: settings.anthropicKey, gemini: settings.geminiKey }[
-    settings.llmProvider
-  ];
-  return Boolean(key);
+  return activeProvider(settings) !== "none";
 }
 
 /** `hiddenName`: the stay name, which must not leak into the video (kit rule 1). */

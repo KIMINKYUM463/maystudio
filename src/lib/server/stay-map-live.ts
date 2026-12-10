@@ -1,0 +1,31 @@
+import { MAP_STAYS, type MapStay } from "../stay-map";
+
+/**
+ * The stay ranking from 메이의 숙소여행지도, fresh: the map is rebuilt every morning (~8시) and again after lunch, so a list
+ * copied into the code went stale (메이 2026-12-10 "최신화가 안되어있어요"). The server asks the map with its own key
+ * (MAYMAP_STUDIO_KEY) and keeps the answer for 30 minutes; without the key or when the map is down, the bundled copy is used.
+ */
+const MAP_URL = process.env.MAYMAP_URL ?? "https://may-map.pages.dev";
+const TTL_MS = 30 * 60 * 1000;
+let cache: { at: number; stays: MapStay[] } | null = null;
+
+export async function getMapStays(): Promise<MapStay[]> {
+  const key = process.env.MAYMAP_STUDIO_KEY;
+  if (!key) return MAP_STAYS;
+  if (cache && Date.now() - cache.at < TTL_MS) return cache.stays;
+  try {
+    const res = await fetch(`${MAP_URL}/api/studio-map`, { headers: { "x-studio-key": key }, signal: AbortSignal.timeout(10_000) });
+    if (!res.ok) throw new Error(`map ${res.status}`);
+    const data = (await res.json()) as { stays?: MapStay[] };
+    if (!Array.isArray(data.stays) || data.stays.length === 0) throw new Error("empty map");
+    cache = { at: Date.now(), stays: data.stays };
+    return data.stays;
+  } catch (error) {
+    console.error("[stay-map] live map unavailable, using the bundled copy", error);
+    return cache?.stays ?? MAP_STAYS;
+  }
+}
+
+export async function findMapStayLive(name: string): Promise<MapStay | undefined> {
+  return (await getMapStays()).find((s) => s.name === name);
+}

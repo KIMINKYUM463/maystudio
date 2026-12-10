@@ -6,7 +6,8 @@ import { cx } from "@/components/ui";
 import { StayRanking } from "@/components/StayRanking";
 import { MapFrame } from "./MapFrame";
 import { api, errorMessage } from "@/lib/client/api";
-import { MAP_STAYS, productFromMapStay, type MapStay } from "@/lib/stay-map";
+import { productFromMapStay, type MapStay } from "@/lib/stay-map";
+import { useMapStays } from "@/lib/client/use-map-stays";
 import type { CatalogEntry } from "@/lib/server/catalog";
 import type { Project } from "@/lib/types";
 import type { ProjectEditor } from "./useProjectEditor";
@@ -92,6 +93,7 @@ export function StayPicker({ projectId, editor, onDone }: { projectId: string; e
     onDone?.();
   }
 
+  const MAP_STAYS = useMapStays();
   const tabs: { id: Tab; label: string; count?: string }[] = [
     { id: "ai", label: "AI 추천", count: stays?.length ? `${stays.length}곳` : undefined },
     { id: "ranking", label: "반응 랭킹", count: `${MAP_STAYS.length}곳` },

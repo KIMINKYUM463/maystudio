@@ -357,7 +357,7 @@ export const settingsSchema = z.object({
   openaiKey: z.string().default(""),
   openaiModel: z.string().default("gpt-5-mini"),
   anthropicKey: z.string().default(""),
-  anthropicModel: z.string().default("claude-sonnet-4-5"),
+  anthropicModel: z.string().default("claude-sonnet-5-5"),
   geminiKey: z.string().default(""),
   geminiModel: z.string().default("gemini-3.5-flash"),
   elevenlabsKey: z.string().default(""),
