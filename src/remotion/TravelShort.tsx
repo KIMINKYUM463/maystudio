@@ -178,6 +178,8 @@ const ReviewCover: React.FC<{
           size={longest > 8 ? 104 : 128}
           accent={props.style.accentColor}
           animate={false}
+          // 메이 12/10 「자동은 줄간격 조금 줄여줘」: 1.22 → 1.08
+          lineHeight={1.08}
         />
       </div>
     </AbsoluteFill>

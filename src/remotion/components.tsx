@@ -161,7 +161,8 @@ export const Caption: React.FC<{
   accent: string;
   animate?: boolean;
   delay?: number;
-}> = ({ text, theme, size, accent, animate = true, delay = 0 }) => {
+  lineHeight?: number;
+}> = ({ text, theme, size, accent, animate = true, delay = 0, lineHeight = 1.22 }) => {
   const animated = useEntrance(delay, theme.highlightAccent);
   const { opacity, translateY, scale } = animate ? animated : STATIC_ENTRANCE;
   const lines = text.split("\n").filter((l) => l.trim().length > 0);
@@ -173,7 +174,7 @@ export const Caption: React.FC<{
         fontFamily: theme.captionFont,
         fontWeight: theme.captionWeight,
         fontSize: size,
-        lineHeight: 1.22,
+        lineHeight,
         letterSpacing: theme.letterSpacing,
         color: theme.captionColor,
         textAlign: "center",
