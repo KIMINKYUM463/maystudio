@@ -91,3 +91,24 @@ export async function cutAudio(buffer: Buffer, start: number, end: number, tempo
     await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
   }
 }
+
+/** Keeps only the given time ranges of a take and joins them (pauses between them removed), mp3 out. */
+export async function joinRanges(buffer: Buffer, ranges: Array<{ start: number; end: number }>, tempo = 1): Promise<Buffer> {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "maystudio-join-"));
+  const input = path.join(dir, "in.mp3");
+  const output = path.join(dir, "out.mp3");
+  try {
+    await fs.writeFile(input, buffer);
+    const parts = ranges.map((r, i) => `[0:a]atrim=start=${r.start.toFixed(3)}:end=${r.end.toFixed(3)},asetpts=PTS-STARTPTS[a${i}]`);
+    const joined = `${ranges.map((_, i) => `[a${i}]`).join("")}concat=n=${ranges.length}:v=0:a=1[j]`;
+    const pace = Math.abs(tempo - 1) > 0.01 ? `;[j]atempo=${Math.min(2, Math.max(0.5, tempo)).toFixed(2)}[out]` : "";
+    await promisify(execFile)(
+      FFMPEG,
+      ["-hide_banner", "-y", "-i", input, "-filter_complex", `${parts.join(";")};${joined}${pace}`, "-map", pace ? "[out]" : "[j]", "-c:a", "libmp3lame", "-b:a", "128k", output],
+      { timeout: 60_000 },
+    );
+    return await fs.readFile(output);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
