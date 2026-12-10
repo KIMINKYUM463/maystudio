@@ -75,7 +75,15 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
       aiHashtags = project.style.showPlace ? result.hashtags : withoutPlaceTags(result.hashtags, project.product);
       source = "ai";
     } catch (error) {
-      warning = `AI 대본 생성에 실패해 템플릿 대본을 사용했습니다. (${error instanceof Error ? error.message : "알 수 없는 오류"})`;
+      // 메이 12/11: a failed AI call used to replace the script with the template ("최대 4인 객실이 방안에 있어요"). Now nothing
+      // is saved — the old script stays — and the reason is said plainly.
+      const message = error instanceof Error ? error.message : "알 수 없는 오류";
+      if (/402|prepayment credits|RESOURCE_EXHAUSTED|quota|billing/i.test(message)) {
+        throw new BadRequestError(
+          "AI 크레딧이 다 떨어졌어요. Google AI Studio(aistudio.google.com)의 결제 화면에서 선불 크레딧을 충전하거나, 설정에서 다른 AI 키를 넣어 주세요. 지금 대본은 그대로 뒀어요.",
+        );
+      }
+      throw new BadRequestError(`AI 대본을 만들지 못했어요. 지금 대본은 그대로 뒀어요. 잠시 뒤 다시 눌러 주세요. (${message.slice(0, 200)})`);
     }
   }
 
