@@ -162,7 +162,15 @@ const PROVINCES: Array<[RegExp, string]> = [
 ];
 
 /** "전라북도 부안군 변산면 …" → "전북 부안", "서울특별시 성북구 …" → "서울 성북". */
+const EN_CITIES: Array<[RegExp, string]> = [
+  [/\bseoul\b/i, "서울"], [/\bbusan\b/i, "부산"], [/\bincheon\b/i, "인천"], [/\bdaegu\b/i, "대구"], [/\bdaejeon\b/i, "대전"],
+  [/\bgwangju\b/i, "광주"], [/\bulsan\b/i, "울산"], [/\bjeju\b/i, "제주"], [/\bgangwon\b/i, "강원"], [/\bgyeonggi\b/i, "경기"],
+  [/\bgyeongju\b/i, "경북 경주"], [/\bsokcho\b/i, "강원 속초"], [/\bgangneung\b/i, "강원 강릉"], [/\byeosu\b/i, "전남 여수"],
+];
+
 export function shortAddress(address: string): string {
+  // Some listings give an English address ("Seoul (7F, 8F) 44, Myeongdong 3-gil, Jung-gu"): never cut it into "Seoul (7F,".
+  if (!/[가-힣]/.test(address)) return EN_CITIES.find(([re]) => re.test(address))?.[1] ?? "";
   const [first = "", second = ""] = address.trim().split(/\s+/);
   const province = PROVINCES.find(([pattern]) => pattern.test(first))?.[1] ?? first;
   const city = /^[가-힣]{2,}[시군구]$/.test(second) ? second.slice(0, -1) : second;
@@ -207,7 +215,8 @@ type CoupangData = {
   product?: {
     productName?: string;
     productDetailType?: string;
-    location?: { address?: string };
+    location?: { address?: string; landmarkDistance?: string };
+    trafficNearbyPlace?: { nearbyPlaces?: Array<{ name?: string; distance?: string }> };
     productReview?: { ratingAverage?: number; ratingCount?: number };
     facilities?: Array<{ title?: string; facilities?: Array<{ description?: string }> }>;
     introductions?: Array<{ themes?: string[]; description?: string }>;
@@ -220,7 +229,23 @@ type CoupangData = {
   };
 };
 
-const MAX_COUPANG_IMAGES = 20;
+/** All listing photos are fetched; the import route keeps the best MAX_ASSETS after the AI looks at them. */
+const MAX_COUPANG_IMAGES = 40;
+
+/** Facilities every hotel lists that sell nothing (and made a hook like "장애인 편의가 방안에 있어요"). */
+const DULL_FEATURES = /주차장|엘리베이터|인터넷|wifi|세탁|편의점|장애인|수하물|짐\s*보관|흡연|금연|소화기|cctv|프런트|프론트|24시간|컨시어지|룸서비스|모닝콜|다리미|우산|휠체어/i;
+
+/** "을지로입구역 100m · 명동 거리 240m": stations and sights within a short walk (Coupang's nearby list). */
+function walkAccess(places: Array<{ name?: string; distance?: string }> = []): string {
+  const near = places
+    .map((p) => ({ name: str(p.name), m: /^(\d+(?:\.\d+)?)\s*(m|km)$/i.exec(str(p.distance)) }))
+    .filter((p): p is { name: string; m: RegExpExecArray } => Boolean(p.name && p.m))
+    .map((p) => ({ name: p.name, meters: Number(p.m[1]) * (p.m[2].toLowerCase() === "km" ? 1000 : 1) }))
+    .filter((p) => p.meters <= 500 && /역$|거리$|시장|해변|해수욕장|공원|백화점|타워|궁$/.test(p.name.replace(/\s+/g, "")));
+  const stations = near.filter((p) => /역$/.test(p.name)).sort((a, b) => a.meters - b.meters).slice(0, 1);
+  const sights = near.filter((p) => !/역$/.test(p.name)).sort((a, b) => a.meters - b.meters).slice(0, 1);
+  return [...stations, ...sights].map((p) => `${p.name} ${p.meters}m`).join(" · ").slice(0, 40);
+}
 
 /** Reads the JSON Coupang Travel embeds in `<script id="travel-detail-product-data">`. */
 export function parseCoupangTravel(data: CoupangData, pageUrl: string): ImportResult {
@@ -231,7 +256,7 @@ export function parseCoupangTravel(data: CoupangData, pageUrl: string): ImportRe
   const popular = facilityGroups.find((g) => g.title?.includes("인기")) ?? facilityGroups.find((g) => g.title?.includes("편의시설"));
   const features = (popular?.facilities ?? [])
     .map((f) => str(f.description))
-    .filter((f) => f && !/주차장|엘리베이터|인터넷|wifi|세탁|편의점/i.test(f))
+    .filter((f) => f && !DULL_FEATURES.test(f))
     .slice(0, 6);
 
   const themes = p.introductions?.flatMap((i) => i.themes ?? []) ?? [];
@@ -280,6 +305,7 @@ export function parseCoupangTravel(data: CoupangData, pageUrl: string): ImportRe
       category: "stay",
       stayType: COUPANG_STAY_TYPES[str(p.productDetailType).toUpperCase()] ?? "",
       region: shortAddress(str(p.location?.address)),
+      access: walkAccess(p.trafficNearbyPlace?.nearbyPlaces),
       priceText: priceValue ? `1박 ${formatWon(priceValue)}~` : "",
       rating: rating ? rating.toFixed(1) : "",
       features,

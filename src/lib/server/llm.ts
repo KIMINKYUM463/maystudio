@@ -215,7 +215,9 @@ ${script}`).catch(() => "");
   const overrides: Record<string, TextOverride> = {};
   for (const [id, line] of Object.entries(lines)) {
     // The hook keeps its rule-made cover caption (2 short lines); other captions follow the spoken line.
-    overrides[id] = id === scenes[0]?.id ? { narration: line } : { narration: line, caption: line.slice(0, 60) };
+    // With a reference script the hook is the reference's angle, so the cover says the same thing as the voice.
+    const keepCover = id === scenes[0]?.id && !project.product.refScript;
+    overrides[id] = keepCover ? { narration: line } : { narration: line, caption: line.slice(0, 60) };
   }
   return { overrides, hashtags: [], drop };
 }

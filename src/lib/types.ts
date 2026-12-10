@@ -162,6 +162,8 @@ export const productSchema = z.object({
   occasion: z.string().max(30).default(""),
   /** Script material from reviews and FAQs; only the AI rewrite reads it. */
   notes: z.string().max(2000).default(""),
+  /** The best-performing reel's transcript for this stay (from 메이의 숙소여행지도). Structure/selling points only — never copied. */
+  refScript: z.string().max(1500).default(""),
   /** One real-review line shown as a "⭐ 실제 후기" card; empty = taken from the best review in notes. */
   reviewQuote: z.string().max(80).default(""),
   /** Only a stay the creator really visited may be written as a first-person review ("좋더라구요"). */
@@ -353,7 +355,7 @@ export const settingsSchema = z.object({
   anthropicKey: z.string().default(""),
   anthropicModel: z.string().default("claude-sonnet-4-5"),
   geminiKey: z.string().default(""),
-  geminiModel: z.string().default("gemini-2.5-flash"),
+  geminiModel: z.string().default("gemini-3.5-flash"),
   elevenlabsKey: z.string().default(""),
   typecastKey: z.string().default(""),
   /** Replicate token: turns still photos into clips (Wan / Kling), same role as Google Flow. */

@@ -38,18 +38,41 @@ export function scriptChars(text: string): number {
 }
 
 /** The user message from her spec: chosen style block, today's season, every stay field, visited flag. */
-export function buildMayUserPrompt(project: Pick<Project, "hookAngle" | "product">, now = new Date()): string {
+export function buildMayUserPrompt(project: Pick<Project, "hookAngle" | "product"> & Partial<Pick<Project, "assets">>, now = new Date()): string {
   const s = MAY_HOOK_STYLES[project.hookAngle];
   const p = project.product;
+  const ref = (p.refScript ?? "").trim();
+  const photoNames = [...new Set((project.assets ?? []).map((a) => a.label).filter((l) => l && !/^(전경|부대시설|객실|기본|사진|후기 사진)$/.test(l)))];
+  const refBlock = ref
+    ? [
+        "[레퍼런스 대본] 이 숙소로 다른 채널에서 조회수가 가장 높았던 릴스의 받아쓰기다(자동 받아쓰기라 오타가 있을 수 있다).",
+        ref.slice(0, 1500),
+        "레퍼런스 규칙 (선택한 훅 스타일보다 우선):",
+        "- 레퍼런스 첫 문장이 무엇으로 붙잡았는지(대조·가격·인원·남의 반응 등)를 그대로 따라 훅을 쓴다.",
+        "- 레퍼런스가 말한 소구점을 같은 순서로 쓴다. 숙소 정보 칸과 겹치는 소구점이 가장 중요하다.",
+        "- 문장은 새로 쓴다. 레퍼런스와 15음절 이상 같은 문장 금지(시설 묘사 구절은 겹쳐도 된다).",
+        "- 가격·숫자는 숙소 정보 칸(판매가·정가)에 있을 때만 쓴다. 판매가 칸이 비어 있으면 레퍼런스의 가격은 「가성비」처럼 숫자 없이 바꾼다.",
+        "- 레퍼런스의 지명·상호명은 쓰지 않는다.",
+        "- 레퍼런스 소구점 중 숙소 정보 칸이나 아래 [사진에 보이는 것]으로 확인되는 것은 사실로 써도 된다(예: 사진에 「복층 객실」 → 「위아래로 나뉜 침대」).",
+        "",
+      ]
+    : [];
+  const styleBlock = ref
+    ? [] // 레퍼런스가 있으면 훅 스타일 공식 대신 레퍼런스 구조를 따른다
+    : [
+        `[선택한 훅 스타일] ${s.name}`,
+        `공식: ${s.formula}`,
+        "유형별 지시문:",
+        `훅: ${s.hook}`,
+        `몸통: ${s.body}`,
+        `끝: ${s.end}`,
+        `예시 대본(구조만 참고): ${s.example}`,
+        "",
+      ];
   return [
-    `[선택한 훅 스타일] ${s.name}`,
-    `공식: ${s.formula}`,
-    "유형별 지시문:",
-    `훅: ${s.hook}`,
-    `몸통: ${s.body}`,
-    `끝: ${s.end}`,
-    `예시 대본(구조만 참고): ${s.example}`,
-    "",
+    ...refBlock,
+    ...styleBlock,
+    ...(photoNames.length ? [`[사진에 보이는 것] ${photoNames.join(", ")}`, ""] : []),
     "[숙소 정보]",
     `오늘 계절: ${seasonLine(now)}`,
     `지역: ${p.region}`,

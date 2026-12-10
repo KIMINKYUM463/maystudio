@@ -1,7 +1,9 @@
 import { BadRequestError, readJsonBody, route } from "@/lib/server/http";
 import { blurNewFaces } from "@/lib/server/face-blur";
 import { downloadImages, fetchProductPage } from "@/lib/server/importer";
-import { getProject, updateProject } from "@/lib/server/store";
+import { getProject, getSettings, updateProject } from "@/lib/server/store";
+import { visionReady } from "@/lib/server/photo-classify";
+import { pickBestPhotos } from "@/lib/server/photo-pick";
 import { MAX_ASSETS } from "@/lib/types";
 import { z } from "zod";
 
@@ -33,7 +35,12 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
   const slots = Math.max(0, MAX_ASSETS - project.assets.length);
   // Review photos are few (≤6) and the point of asking for them, so their slots are kept first.
   const reviewWanted = withImages && withReviewPhotos ? Math.min(result.reviewImages?.length ?? 0, slots) : 0;
-  const listing = withImages ? await downloadImages(id, result.images, slots - reviewWanted) : [];
+  const listingSlots = slots - reviewWanted;
+  const settings = await getSettings();
+  // With an AI key: take every listing photo, let the AI rank them, keep the best (not just the first 20 on the page).
+  const smartPick = withImages && visionReady(settings) && result.images.length > listingSlots && listingSlots > 0;
+  const downloaded = withImages ? await downloadImages(id, result.images, smartPick ? result.images.length : listingSlots) : [];
+  const listing = smartPick ? await pickBestPhotos(id, downloaded, listingSlots, settings) : downloaded;
   const reviews = reviewWanted
     ? (await downloadImages(id, result.reviewImages!, slots - listing.length)).map((a) => ({ ...a, fromReview: true }))
     : [];

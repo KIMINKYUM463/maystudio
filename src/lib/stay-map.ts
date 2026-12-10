@@ -12,7 +12,7 @@ export type MapStay = {
   views: number;
   comments: number;
   latest: string;
-  topReel: { url: string; views: number; label: string };
+  topReel: { url: string; views: number; label: string; tx?: string };
 };
 
 /** Sorted by total views, most first. */
@@ -46,6 +46,7 @@ export function productFromMapStay(stay: MapStay): Partial<Product> {
     region: stay.region.startsWith("해외") ? "" : stay.region,
     stayType: STAY_TYPE[stay.type] ?? "숙소",
     category: stay.type === "여행상품" ? "package" : "stay",
-    notes: `다른 채널 릴스 ${stay.reels}개 · 누적 조회수 ${formatViews(stay.views)}회 · 댓글 ${formatViews(stay.comments)}개 (최근 ${stay.latest})`,
+    // Reel stats are shown in the ranking UI only; as "notes" the script AI read them as stay facts ("릴스 11개 합쳐 469만…").
+    refScript: (stay.topReel.tx ?? "").slice(0, 1500),
   };
 }
