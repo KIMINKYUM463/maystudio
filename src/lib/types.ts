@@ -242,7 +242,8 @@ export const styleSchema = z.object({
   template: z.enum(TEMPLATE_IDS).default("emotional"),
   coverTemplate: z.enum(COVER_TEMPLATES).default("auto"),
   /** Puts the cover on the reel's first frame (~0.03s) so Instagram's auto cover is the designed one. */
-  coverInVideo: z.boolean().default(false),
+  // 메이 rule: the thumbnail is the reel's first frame (0.03s), so Instagram's auto cover is our design.
+  coverInVideo: z.boolean().default(true),
   /** 메이 cover: font and first-line colour (the second line is always white). */
   coverFont: z.enum(COVER_FONTS).default("konkon"),
   coverLineColor: z
