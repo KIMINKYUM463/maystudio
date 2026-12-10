@@ -61,6 +61,7 @@ const META_SECRETS: typeof SECRETS = [
 ];
 
 const INTERVALS = [1, 2, 3, 6, 12, 24];
+const SHOW_REEL_COLLECT = false;
 
 type ReelStatus = { reels: number; runs: number; lastRun: number | null; lastError: string | null; failed: { account: string; error: string }[] };
 
@@ -114,8 +115,9 @@ export function SettingsForm() {
     api<{ settings: MaskedSettings }>("/api/settings")
       .then(({ settings }) => adopt(settings))
       .catch((error) => toast.error(errorMessage(error)));
-    api<ReelStatus>("/api/reels/collect")
-      .then(setReelStatus)
+    if (SHOW_REEL_COLLECT)
+      api<ReelStatus>("/api/reels/collect")
+        .then(setReelStatus)
       .catch(() => {});
   }, []);
 
@@ -283,6 +285,8 @@ export function SettingsForm() {
         </Field>
       </Card>
 
+      {/* 릴스 자동 수집은 우선 숨김 (메이 2026-12-10). 오늘 터진 릴스는 숙소지도 자료로 채워져요. 다시 켜려면 SHOW_REEL_COLLECT = true. */}
+      {SHOW_REEL_COLLECT ? (
       <Card>
         <SectionTitle
           title="릴스 자동 수집 (메타 공식 연결)"
@@ -348,6 +352,7 @@ export function SettingsForm() {
           ) : null}
         </div>
       </Card>
+      ) : null}
 
       <Card>
         <SectionTitle
