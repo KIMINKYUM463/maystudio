@@ -17,7 +17,8 @@ Below are the script lines in order, each with how many photo cuts it needs ("cu
 For every line pick exactly that many photo numbers whose CONTENT matches what the line says
 (e.g. a line about an outdoor bath gets bath photos, a line about the room gets room photos, a line about
 the exterior or location gets exterior/view photos). Trust what you see over the names.
-The first line's first photo is fixed: photo ${cover} (it is also the cover). Start that line's list with ${cover}.
+${cover >= 0 ? `The first line's first photo is fixed: photo ${cover} (it is also the cover). Start that line's list with ${cover}.` : `The first line's first photo is the reel's cover: pick the photo that best SHOWS what the first line sells (e.g. "don't book two rooms" → the room/beds photo).`}
+Never pick a photo where the stay's name, logo or sign text is readable, unless there is no other photo.
 Use each photo at most once overall when there are enough photos; never the same photo twice in a row.
 Lines:
 ${lines}
@@ -45,11 +46,11 @@ async function thumbs(project: Project, ids: string[]): Promise<Photo[]> {
  * Applies the AI's picks: keeps each scene's cut count, drops unknown numbers, avoids back-to-back repeats,
  * and fills any gap from the scene's previous photos. Pure, so it is tested without the AI.
  */
-export function applyPicks(scenes: Scene[], picks: Record<string, number[]>, photoIds: string[]): Scene[] {
+export function applyPicks(scenes: Scene[], picks: Record<string, number[]>, photoIds: string[], freeCover = false): Scene[] {
   return scenes.map((scene, index) => {
     const want = 1 + scene.extraAssetIds.length;
     // The opening photo is the cover; it never moves.
-    const chosen: string[] = index === 0 && scene.assetId ? [scene.assetId] : [];
+    const chosen: string[] = index === 0 && scene.assetId && !freeCover ? [scene.assetId] : [];
     for (const n of picks[scene.id] ?? []) {
       const id = photoIds[n];
       if (id && chosen.at(-1) !== id && chosen.length < want) chosen.push(id);
@@ -76,7 +77,10 @@ export async function matchShotsByVision(project: Project, scenes: Scene[], sett
     .join("\n");
   const ids = own.map((a) => a.id);
   const names = own.map((a, i) => `${i}=${a.label || "?"}`).join(", ");
-  const cover = Math.max(0, ids.indexOf(scenes[0]?.assetId ?? ""));
+  // With a reference script the hook says what the stay sells, so the AI picks the cover photo for it (메이 2026-12-10:
+  // the fixed first photo was the hotel sign under "don't book two rooms").
+  const freeCover = Boolean(project.product.refScript);
+  const cover = freeCover ? -1 : Math.max(0, ids.indexOf(scenes[0]?.assetId ?? ""));
   const text = await askVision(settings, photos, PROMPT(lines, names, cover));
-  return applyPicks(scenes, answerSchema.parse(extractJson(text)).scenes, ids);
+  return applyPicks(scenes, answerSchema.parse(extractJson(text)).scenes, ids, freeCover);
 }

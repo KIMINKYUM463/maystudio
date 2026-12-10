@@ -43,7 +43,8 @@ export function formatViews(views: number): string {
 export function productFromMapStay(stay: MapStay): Partial<Product> {
   return {
     name: stay.name,
-    region: stay.region.startsWith("해외") ? "" : stay.region,
+    // "서울 서울특별시" → "서울": the map repeats the city as its own district for some stays.
+    region: stay.region.startsWith("해외") ? "" : [...new Set(stay.region.split(/\s+/).map((w) => w.replace(/(특별시|광역시|특별자치시|특별자치도)$/, "")))].join(" "),
     stayType: STAY_TYPE[stay.type] ?? "숙소",
     category: stay.type === "여행상품" ? "package" : "stay",
     // Reel stats are shown in the ranking UI only; as "notes" the script AI read them as stay facts ("릴스 11개 합쳐 469만…").
