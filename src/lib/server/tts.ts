@@ -194,22 +194,36 @@ async function narrateElevenLabsOneTake(project: Project, settings: Settings): P
     return s ? Math.max(s.start, s.end - 0.04) : Math.max(0, t - 0.08);
   };
   const scenes = project.scenes.map((s) => ({ ...s, audioFile: undefined as string | undefined, audioDurationSec: undefined as number | undefined, wordStarts: undefined as number[] | undefined }));
-  for (const part of parts) {
+  // Only letters carry real timings: punctuation and spaces are often stamped at the NEXT word, so a sentence cut at
+  // its "." swallowed the next sentence's first syllable (메이 12/10 「실내실내」).
+  const isSpoken = (c: number) => /[가-힣A-Za-z0-9]/.test(full[c] ?? "");
+  const firstSpoken = (from: number, to: number) => { for (let c = from; c < to; c++) if (isSpoken(c)) return c; return from; };
+  const lastSpoken = (from: number, to: number) => { for (let c = to - 1; c >= from; c--) if (isSpoken(c)) return c; return to - 1; };
+  for (const [k, part] of parts.entries()) {
     // 무음 삭제 (메이 12/10): drop the silence before and after the sentence, and shorten every pause inside it
     // longer than MAX_PAUSE to KEEP_PAUSE. Word timings are moved by what was removed before them.
+    const first = firstSpoken(part.from, part.to);
+    const last = lastSpoken(part.from, part.to);
+    // Hard limits: never reach into the previous or next sentence's sound.
+    const floor = k > 0 ? ends[lastSpoken(parts[k - 1].from, parts[k - 1].to)] + 0.01 : 0;
+    const ceil = k < parts.length - 1 ? starts[firstSpoken(parts[k + 1].from, parts[k + 1].to)] - 0.01 : total;
     const ranges: Array<{ start: number; end: number }> = [];
-    let rangeStart = snapStart(starts[part.from]);
-    for (let c = part.from + 1; c < part.to; c++) {
-      const gap = starts[c] - ends[c - 1];
+    let rangeStart = Math.min(starts[first], Math.max(floor, snapStart(starts[first])));
+    let prevSpoken = first;
+    for (let c = first + 1; c <= last; c++) {
+      if (!isSpoken(c)) continue;
+      const gap = starts[c] - ends[prevSpoken];
       if (gap > MAX_PAUSE_SEC) {
-        const end = Math.max(snapEnd(ends[c - 1]), ends[c - 1] + KEEP_PAUSE_SEC / 2);
-        const next = Math.min(snapStart(starts[c]), starts[c] - KEEP_PAUSE_SEC / 2);
-        if (next - end < 0.08) continue; // the real pause is short: keep it whole
-        ranges.push({ start: rangeStart, end });
-        rangeStart = next;
+        const end = Math.min(starts[c] - 0.04, Math.max(snapEnd(ends[prevSpoken]), ends[prevSpoken] + KEEP_PAUSE_SEC / 2));
+        const next = Math.max(end, Math.min(snapStart(starts[c]), starts[c] - KEEP_PAUSE_SEC / 2));
+        if (next - end >= 0.08) {
+          ranges.push({ start: rangeStart, end });
+          rangeStart = next;
+        }
       }
+      prevSpoken = c;
     }
-    ranges.push({ start: rangeStart, end: Math.min(total, snapEnd(ends[part.to - 1])) });
+    ranges.push({ start: rangeStart, end: Math.max(ends[last], Math.min(ceil, snapEnd(ends[last]))) });
     const shift = (t: number) => {
       let removed = ranges[0].start;
       for (let r = 1; r < ranges.length && ranges[r].start <= t; r++) removed += ranges[r].start - ranges[r - 1].end;
@@ -231,7 +245,17 @@ async function narrateElevenLabsOneTake(project: Project, settings: Settings): P
 export async function generateNarration(project: Project, settings: Settings): Promise<Project> {
   if (project.voice.provider === "elevenlabs" && settings.elevenlabsKey) {
     for (const scene of project.scenes) if (!scene.narration.trim()) await deleteProjectFile(project.id, scene.audioFile);
-    return narrateElevenLabsOneTake(project, settings);
+    if (process.env.MAYSTUDIO_ELEVENLABS_ONE_TAKE === "1") return narrateElevenLabsOneTake(project, settings);
+    // 메이 12/10 「그냥 다시 원래대로 따로따로 녹음해봐」: one v3 take per sentence (cutting one long take at sentence
+    // edges let a syllable of the next sentence slip in). Each line still gets silence trimming and word timings.
+    let done = project;
+    for (const [index, scene] of project.scenes.entries()) {
+      if (!scene.narration.trim()) continue;
+      const one = { ...done, scenes: done.scenes.map((s, j) => (j === index ? s : { ...s, narration: "" })) };
+      const result = await narrateElevenLabsOneTake(one, settings);
+      done = { ...done, scenes: done.scenes.map((s, j) => (j === index ? { ...result.scenes[index], narration: s.narration } : s)) };
+    }
+    return done;
   }
   const scenes = [];
   const lines = project.scenes.map((s) => s.narration.trim());
