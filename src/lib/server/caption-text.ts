@@ -56,6 +56,9 @@ export async function writeCaption(project: Project, scenes: Scene[], settings: 
     else if (attempt === 2) a = candidate;
   }
   if (!a) return null;
+  // The model keeps slipping in 「힐링」 etc.; drop those words rather than ship them.
+  const tidy = (t: string) => t.replace(/\s*(힐링|감성)\s*/g, " ").replace(/\s{2,}/g, " ").trim();
+  a = { ...a, hook: tidy(a.hook), summary: tidy(a.summary), checks: a.checks.map(tidy), closing: a.closing.map(tidy) };
   const tags = withoutPlaceTags(a.hashtags.map((t) => t.replace(/^#+/, "").replace(/\s/g, "")).filter(Boolean), p).slice(0, 10);
   const credit = creditLine({ assets: project.assets, scenes });
   const lines = [
