@@ -126,7 +126,8 @@ export const MAY_SUBTITLE = {
   letterSpacing: 8,
   stroke: 0,
   strokeColor: "transparent",
-  shadow: "0 0 3px rgba(0,0,0,0.9), 0 0 7px rgba(0,0,0,0.85), 0 0 13px rgba(0,0,0,0.75), 0 0 20px rgba(0,0,0,0.55)",
+  // 메이 12/10 「뒤에 글로우가 더 들어가야지」: wider, fuller halo behind the letters.
+  shadow: "0 0 3px rgba(0,0,0,0.95), 0 0 8px rgba(0,0,0,0.9), 0 0 16px rgba(0,0,0,0.85), 0 0 26px rgba(0,0,0,0.75), 0 0 40px rgba(0,0,0,0.55)",
   maxChars: 9,
 };
 
