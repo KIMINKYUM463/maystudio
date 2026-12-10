@@ -98,9 +98,26 @@ export function detectVideoExt(buffer: Buffer): string {
   return match.ext;
 }
 
+/** Clip length in seconds (rounded to 0.01), or null when the container can't be read. */
+async function clipSeconds(buffer: Buffer, ext: string): Promise<number | null> {
+  try {
+    const { parseBuffer } = await import("music-metadata");
+    const meta = await parseBuffer(buffer, { mimeType: ext === "webm" ? "video/webm" : ext === "mov" ? "video/quicktime" : "video/mp4" }, { duration: true });
+    const d = meta.format.duration;
+    return d && Number.isFinite(d) ? Math.round(d * 100) / 100 : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Saves an AI clip. Its length goes into the file name ("-d4.03") so the video template can speed the clip up to
+ * show the whole camera move inside a short cut (메이 12/10), without another field on every attach path.
+ */
 export async function saveVideoClip(projectId: string, assetId: string, buffer: Buffer): Promise<string> {
   const ext = detectVideoExt(buffer);
-  const file = path.posix.join("assets", `${assetId}-clip-${newId()}.${ext}`);
+  const sec = await clipSeconds(buffer, ext);
+  const file = path.posix.join("assets", `${assetId}-clip-${newId()}${sec ? `-d${sec.toFixed(2)}` : ""}.${ext}`);
   const target = projectFilePath(projectId, file);
   await fs.mkdir(path.dirname(target), { recursive: true });
   await fs.writeFile(target, buffer);

@@ -80,8 +80,16 @@ type MediaProps = { camera: CameraMove; intensity: number; accent: string; durat
 /** AI clips open on a still frame for ~0.5s, which reads as a stutter at every cut: start past it. */
 export const CLIP_LEAD_TRIM_SEC = 0.5;
 
+/** Clips we make are 4s unless the file says otherwise; never play faster than this (메이 12/10: 최대 2배속). */
+const DEFAULT_CLIP_SEC = 4;
+const MAX_CLIP_SPEED = 2;
+
 const Shot: React.FC<MediaProps & { shot: VideoShot }> = ({ shot, ...media }) => {
   const { fps } = useVideoConfig();
+  // Show the whole camera move: speed the clip up so what's left after the lead trim fits the cut (1x~2x).
+  const usable = (shot.videoSec ?? DEFAULT_CLIP_SEC) - CLIP_LEAD_TRIM_SEC;
+  const cutSec = media.durationInFrames / fps;
+  const rate = Math.min(MAX_CLIP_SPEED, Math.max(1, usable / Math.max(0.1, cutSec)));
   return (
     <AbsoluteFill>
       <CameraImage src={shot.imageSrc} {...media} intensity={shot.videoSrc ? 0 : media.intensity} />
@@ -89,6 +97,7 @@ const Shot: React.FC<MediaProps & { shot: VideoShot }> = ({ shot, ...media }) =>
         <OffthreadVideo
           src={shot.videoSrc}
           trimBefore={Math.round(CLIP_LEAD_TRIM_SEC * fps)}
+          playbackRate={rate}
           muted
           style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", filter: GRADE.clip }}
         />

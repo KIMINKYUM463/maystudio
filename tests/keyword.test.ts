@@ -68,3 +68,11 @@ describe("api key pasted twice", () => {
     expect(undoubled(k)).toBe(k);
   });
 });
+
+import { clipSecFromFile } from "@/lib/video/props";
+describe("clip length from file name", () => {
+  it("reads -d4.03", () => {
+    expect(clipSecFromFile("assets/abc-clip-XYZ-d4.03.mp4")).toBe(4.03);
+    expect(clipSecFromFile("assets/abc-clip-XYZ.mp4")).toBeUndefined();
+  });
+});
