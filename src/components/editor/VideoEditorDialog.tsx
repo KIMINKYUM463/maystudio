@@ -390,6 +390,36 @@ export function VideoEditorDialog({
                           <span className="sr-only">{project.style.coverInVideo ? "켜짐" : "꺼짐"}</span>
                         </button>
                       </label>
+                      {project.style.coverTemplate === "bold" ? (
+                        <div className="mt-4 rounded-xl border border-line bg-surface-2 px-4 py-3">
+                          <p className="text-sm font-bold">색 줄 색</p>
+                          <div className="mt-2 flex items-center gap-1.5" role="radiogroup" aria-label="굵은 한 방 색 줄 색">
+                            {MAY_LINE_COLORS.map((color) => {
+                              const current = project.style.coverBoldColor || project.style.accentColor;
+                              return (
+                                <button
+                                  key={color}
+                                  type="button"
+                                  role="radio"
+                                  aria-checked={current === color}
+                                  aria-label={color}
+                                  onClick={() => editor.change("style", (s) => ({ ...s, coverBoldColor: color }))}
+                                  className={cx("size-7 rounded-full border-2 transition", current === color ? "border-fg" : "border-white shadow")}
+                                  style={{ background: color }}
+                                />
+                              );
+                            })}
+                            <input
+                              type="color"
+                              aria-label="색 줄 색 직접 고르기"
+                              value={project.style.coverBoldColor || project.style.accentColor}
+                              onChange={(e) => editor.change("style", (s) => ({ ...s, coverBoldColor: e.target.value.toUpperCase() }))}
+                              className="size-7 cursor-pointer rounded-full border border-line bg-transparent"
+                            />
+                          </div>
+                          <p className="mt-2 text-[11px] text-muted">둘째 줄 색이에요. 고르지 않으면 스타일·음성의 포인트 색을 써요.</p>
+                        </div>
+                      ) : null}
                       {project.style.coverTemplate === "may" ? (
                         <div className="mt-4 grid gap-4 rounded-xl border border-line bg-surface-2 px-4 py-3 sm:grid-cols-2">
                           <div>

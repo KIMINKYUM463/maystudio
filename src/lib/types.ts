@@ -250,6 +250,8 @@ export const styleSchema = z.object({
     .string()
     .regex(/^#[0-9a-fA-F]{6}$/)
     .default("#00F0FF"),
+  /** 굵은 한 방 cover: colour of the coloured line (falls back to the style accent colour). */
+  coverBoldColor: z.string().max(20).optional(),
   bgmTrack: z.enum(BGM_TRACKS).default("none"),
   /** Whoosh on scene changes, an impact on the hook, a ding on the closing line. */
   sfx: z.boolean().default(false),
