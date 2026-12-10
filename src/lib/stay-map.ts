@@ -13,6 +13,8 @@ export type MapStay = {
   comments: number;
   latest: string;
   topReel: { url: string; views: number; label: string; tx?: string };
+  /** 쿠팡 트래블 상품 링크 (숙소지도의 상품 번호). Picking the stay imports photos·rooms from it right away. */
+  coupangUrl?: string;
 };
 
 /** Sorted by total views, most first. */
@@ -49,5 +51,6 @@ export function productFromMapStay(stay: MapStay): Partial<Product> {
     category: stay.type === "여행상품" ? "package" : "stay",
     // Reel stats are shown in the ranking UI only; as "notes" the script AI read them as stay facts ("릴스 11개 합쳐 469만…").
     refScript: (stay.topReel.tx ?? "").slice(0, 1500),
+    ...(stay.coupangUrl ? { sourceUrl: stay.coupangUrl, platform: "coupang" as const } : {}),
   };
 }

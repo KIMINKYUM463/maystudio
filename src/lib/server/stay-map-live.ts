@@ -18,8 +18,12 @@ export async function getMapStays(): Promise<MapStay[]> {
     if (!res.ok) throw new Error(`map ${res.status}`);
     const data = (await res.json()) as { stays?: MapStay[] };
     if (!Array.isArray(data.stays) || data.stays.length === 0) throw new Error("empty map");
-    cache = { at: Date.now(), stays: data.stays };
-    return data.stays;
+    // The ranking has no links; the map rows carry each stay's 쿠팡 상품 번호 (c). 반응 랭킹에서 고르면 바로 가져오게 (메이 12/11).
+    const hotels = ((await getMapHotels().catch(() => null)) ?? []) as { n?: string; c?: string }[];
+    const cp = new Map(hotels.filter((h) => h.n && h.c).map((h) => [h.n!, h.c!]));
+    const stays = data.stays.map((s) => (cp.get(s.name) ? { ...s, coupangUrl: `https://trip.coupang.com/tp/products/${cp.get(s.name)}` } : s));
+    cache = { at: Date.now(), stays };
+    return stays;
   } catch (error) {
     console.error("[stay-map] live map unavailable, using the bundled copy", error);
     return cache?.stays ?? MAP_STAYS;

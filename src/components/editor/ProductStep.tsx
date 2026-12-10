@@ -115,21 +115,40 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
 
   const setProduct = (patch: Partial<Product>) => editor.change("product", (p) => ({ ...p, ...patch }));
 
-  async function importUrl() {
-    if (!url.trim()) return;
+  // 반응 랭킹·숙소 지도에서 고른 숙소: its 쿠팡 link was filled in, so the import starts by itself once.
+  const autoImport = useRef(false);
+  useEffect(() => {
+    if (part !== "info" || autoImport.current) return;
+    let link: string | null = null;
+    try {
+      link = sessionStorage.getItem(`may-auto-import:${project.id}`);
+      if (link) sessionStorage.removeItem(`may-auto-import:${project.id}`);
+    } catch {
+      /* no storage */
+    }
+    if (!link) return;
+    autoImport.current = true;
+    setUrl(link);
+    void importUrl(link);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project.id, part]);
+
+  async function importUrl(override?: string) {
+    const target = (override ?? url).trim();
+    if (!target) return;
     setImporting(true);
     try {
       // 쿠팡 숙소는 도우미가 내 브라우저에서 열어 객실·가격까지 읽어 온다(없으면 서버가 직접 가져옴 → 가격 빈칸)
       // 쿠팡(객실·가격)·여기어때(서버 접속이 막힘)는 도우미가 내 브라우저에서 열어 읽어 온다
-      const viaHelper = /coupang\.com\/tp\/products\/|yeogi\.com\/domestic-accommodations\//.test(url);
-      const helperPage = viaHelper ? await fetchPageWithHelper(url.trim()) : null;
+      const viaHelper = /coupang\.com\/tp\/products\/|yeogi\.com\/domestic-accommodations\//.test(target);
+      const helperPage = viaHelper ? await fetchPageWithHelper(target) : null;
       if (viaHelper && !helperPage)
-        toast.info(/yeogi\.com/.test(url) ? "여기어때는 메이 Flow 도우미가 있어야 가져올 수 있어요. 도우미를 설치·새로고침해 주세요." : "메이 Flow 도우미가 없어서 객실·가격 없이 가져와요.");
+        toast.info(/yeogi\.com/.test(target) ? "여기어때는 메이 Flow 도우미가 있어야 가져올 수 있어요. 도우미를 설치·새로고침해 주세요." : "메이 Flow 도우미가 없어서 객실·가격 없이 가져와요.");
       const { imported } = await editor.run(() =>
         api<{
           project: Project;
           imported: { fields: string[]; images: number; foundImages: number; otherName: string | null; blurred?: number; reviewImages?: number };
-        }>(`/api/projects/${project.id}/import`, { method: "POST", json: { url: url.trim(), withImages, withReviewPhotos, ...(helperPage ? { html: helperPage.html, htmlUrl: helperPage.url } : {}) } }),
+        }>(`/api/projects/${project.id}/import`, { method: "POST", json: { url: target, withImages, withReviewPhotos, ...(helperPage ? { html: helperPage.html, htmlUrl: helperPage.url } : {}) } }),
       );
       const filled = imported.fields.filter((f) => f !== "sourceUrl" && f !== "platform").length;
       toast.success(
@@ -481,7 +500,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
             onChange={(e) => setUrl(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && void importUrl()}
           />
-          <Button variant="primary" onClick={importUrl} loading={importing} disabled={!url.trim()}>
+          <Button variant="primary" onClick={() => void importUrl()} loading={importing} disabled={!url.trim()}>
             가져오기
           </Button>
         </div>

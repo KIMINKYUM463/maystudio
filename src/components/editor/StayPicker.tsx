@@ -82,7 +82,15 @@ export function StayPicker({ projectId, editor, onDone }: { projectId: string; e
   function chooseMapStay(stay: MapStay) {
     editor.change("product", (p) => ({ ...p, ...productFromMapStay(stay) }));
     editor.change("title", (t) => (t === "새 여행 숏폼" ? stay.name : t));
-    toast.success(`${stay.name} 정보를 채웠어요. 다음 단계에서 숙소 링크로 사진을 가져오세요.`);
+    // With a 쿠팡 link the next step starts importing photos·rooms by itself (메이 12/11 「알아서 쿠팡링크를 집어넣고」).
+    if (stay.coupangUrl) {
+      try {
+        sessionStorage.setItem(`may-auto-import:${projectId}`, stay.coupangUrl);
+      } catch {
+        /* private mode: the link is still filled in, one click on 가져오기 */
+      }
+      toast.success(`${stay.name} 정보를 채웠어요. 쿠팡에서 사진·객실을 가져올게요.`);
+    } else toast.success(`${stay.name} 정보를 채웠어요. 이 숙소는 쿠팡 링크가 없어서, 다음 단계에서 숙소 링크를 넣어 사진을 가져오세요.`);
     onDone?.();
   }
 
