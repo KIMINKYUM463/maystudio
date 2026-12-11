@@ -58,6 +58,56 @@ function scaled(src: OffscreenCanvas, sx: number, sy: number, sw: number, sh: nu
   return next;
 }
 
+/*
+ * JPG/PNG encoding runs in a small background worker: on the page itself Chrome holds every canvas encode for about a
+ * second whatever the size (measured 12/12: 8×8 → 1008 ms, 1920×1280 in a worker → 11 ms). Same encoder, same pixels.
+ */
+const ENCODER_SRC = `onmessage = async (e) => {
+  const { id, bitmap, type, quality } = e.data;
+  try {
+    const c = new OffscreenCanvas(bitmap.width, bitmap.height);
+    c.getContext("2d").drawImage(bitmap, 0, 0);
+    bitmap.close();
+    postMessage({ id, blob: await c.convertToBlob({ type, quality }) });
+  } catch (err) {
+    postMessage({ id, error: String(err) });
+  }
+};`;
+let encoder: Worker | null | undefined;
+let encodeSeq = 0;
+const encodeWaiting = new Map<number, (r: { blob?: Blob; error?: string }) => void>();
+function encoderWorker(): Worker | null {
+  if (encoder !== undefined) return encoder;
+  try {
+    encoder = new Worker(URL.createObjectURL(new Blob([ENCODER_SRC], { type: "text/javascript" })));
+    encoder.onmessage = (e: MessageEvent<{ id: number; blob?: Blob; error?: string }>) => {
+      encodeWaiting.get(e.data.id)?.(e.data);
+      encodeWaiting.delete(e.data.id);
+    };
+    encoder.onerror = () => {
+      for (const done of encodeWaiting.values()) done({ error: "encoder stopped" });
+      encodeWaiting.clear();
+      encoder = null;
+    };
+  } catch {
+    encoder = null;
+  }
+  return encoder;
+}
+async function encode(canvas: OffscreenCanvas, type: string, quality: number): Promise<Blob> {
+  const worker = encoderWorker();
+  if (worker) {
+    const bitmap = await createImageBitmap(canvas);
+    const id = ++encodeSeq;
+    const result = await new Promise<{ blob?: Blob; error?: string }>((resolve) => {
+      encodeWaiting.set(id, resolve);
+      worker.postMessage({ id, bitmap, type, quality }, [bitmap]);
+    });
+    if (result.blob) return result.blob;
+  }
+  return canvas.convertToBlob({ type, quality }); // slower, same result
+}
+
 class WebSharp {
   private ops: Op[] = [];
   private gray = false;
@@ -180,7 +230,7 @@ class WebSharp {
       }
       ctx.putImageData(img, 0, 0);
     }
-    const blob = await canvas.convertToBlob({ type: `image/${out.format}`, quality: out.quality / 100 });
+    const blob = await encode(canvas, `image/${out.format}`, out.quality / 100);
     return Buffer.from(await blob.arrayBuffer());
   }
 }
