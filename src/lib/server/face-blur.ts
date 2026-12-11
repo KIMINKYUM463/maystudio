@@ -72,7 +72,11 @@ export async function pixelateFaces(input: Buffer, faces: FaceBox[]): Promise<Bu
  * photo (the original file stays as originalFile). Uses OpenCV when Python has it, else the vision AI;
  * with neither it does nothing.
  */
+/** 메이 12/12 「꺼 두고」: 얼굴 자동 모자이크는 쓰지 않는다. 다시 켜려면 true (이미 모자이크된 사진의 「모자이크 취소」는 그대로 됨). */
+export const FACE_MOSAIC_ENABLED = false;
+
 export async function blurNewFaces(projectId: string): Promise<{ project: Project; blurred: number }> {
+  if (!FACE_MOSAIC_ENABLED) return { project: await getProject(projectId), blurred: 0 };
   const [project, settings] = await Promise.all([getProject(projectId), getSettings()]);
   const pending = project.assets.filter((a) => !a.faceChecked);
   // shortcut: 웹사이트판엔 모자이크(sharp)가 아직 없어서, 얼굴 찾기 AI 요금만 나가지 않게 건너뜀. 브라우저용 모자이크를 만들면 지울 것.
