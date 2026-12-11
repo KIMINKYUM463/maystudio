@@ -272,7 +272,13 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
       const images = jobs.filter((j) => j.target === "image").map((j) => byId.get(j.assetId)).filter(Boolean) as typeof assets;
       const videos = jobs.filter((j) => j.target === "video").map((j) => byId.get(j.assetId)).filter(Boolean) as typeof assets;
       if (images.length === 0 && videos.length === 0) {
-        toast.success("다시 만들 사진이 없어요. 빼기로 표시한 사진은 장면에서 뺐어요.");
+        // 메이 12/11 「빼기로 한 적도 없는데」: say 「뺐어요」 only when something was really marked 빼기, and say plainly
+        // when the screen had redo marks the server did not get.
+        const dropped = reviewMarked.filter((a) => a.review === "drop").length;
+        const redoOnScreen = reviewMarked.some((a) => a.review === "image" || a.review === "video");
+        if (redoOnScreen) toast.error("검수 표시가 저장되지 않았어요. 화면을 새로고침한 뒤 다시 표시하고 눌러 주세요.");
+        else if (dropped) toast.success(`빼기로 표시한 ${dropped}장을 장면에서 뺐어요.`);
+        else toast.success("다시 만들 사진이 없어요.");
         return;
       }
       if (images.length) await sendToFlow(images, "image", fixes);
