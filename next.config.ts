@@ -29,7 +29,7 @@ const nextConfig: NextConfig = {
           // crypto/stream/os/util keep Next's own browser polyfills (other libraries need them).
           "node:child_process": MISC,
           child_process: MISC,
-          sharp: MISC,
+          sharp: browser("./src/web/node/sharp.ts"),
           "@/lib/server/render-job": browser("./src/web/render-job.ts"),
         }
       : {
