@@ -12,7 +12,8 @@ let cache: { at: number; stays: MapStay[] } | null = null;
 export async function getMapStays(): Promise<MapStay[]> {
   const key = process.env.MAYMAP_STUDIO_KEY;
   if (!key) return MAP_STAYS;
-  if (cache && Date.now() - cache.at < TTL_MS) return cache.stays;
+  // A kept list without any 쿠팡 link is not trusted (메이 12/11 수월산방·태안 물결카라반 「링크가 없다」): ask again.
+  if (cache && Date.now() - cache.at < TTL_MS && cache.stays.some((s) => s.coupangUrl)) return cache.stays;
   try {
     const res = await fetch(`${MAP_URL}/api/studio-map`, { headers: { "x-studio-key": key }, signal: AbortSignal.timeout(10_000) });
     if (!res.ok) throw new Error(`map ${res.status}`);
@@ -54,7 +55,7 @@ async function getMapPage(): Promise<{ hotels: unknown[]; hot: unknown } | null>
   if (!key) return null;
   if (mapCache && Date.now() - mapCache.at < TTL_MS) return mapCache;
   try {
-    const res = await fetch(`${MAP_URL}/api/studio-map?format=map`, { headers: { "x-studio-key": key }, signal: AbortSignal.timeout(10_000) });
+    const res = await fetch(`${MAP_URL}/api/studio-map?format=map`, { headers: { "x-studio-key": key }, signal: AbortSignal.timeout(30_000) });
     if (!res.ok) throw new Error(`map ${res.status}`);
     const data = (await res.json()) as { hotels?: unknown[]; hot?: unknown };
     if (!Array.isArray(data.hotels) || data.hotels.length === 0) throw new Error("empty map");
