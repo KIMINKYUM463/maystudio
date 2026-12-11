@@ -239,7 +239,9 @@
       return !a || a.includes("image") || /\.(png|jpe?g|webp)/.test(a)
     })
 
-  const visibleImages = () => [...document.querySelectorAll("img")].filter(isVisible).length
+  // 올라간 사진 확인: 화면에 보이는 개수뿐 아니라 처음 보는 사진 주소가 생겼는지도 본다 (메이 12/11: 두 번째 사진이 올라갔는데 개수가 그대로라 「실패」)
+  const imageSrcs = () => new Set([...document.querySelectorAll("img")].map((i) => i.currentSrc || i.src || "").filter((s) => s && !/gstatic|ogw\/|=s32/.test(s)))
+  const visibleImages = () => ({ n: [...document.querySelectorAll("img")].filter(isVisible).length, srcs: imageSrcs() })
   const uploadingText = () => /(^|\s)\d{1,2}%(\s|$)/.test(document.body.innerText.slice(0, 30000))
 
   function setInputFile(input, file) {
@@ -266,7 +268,8 @@
       sawProgress ||= uploadingText()
     }
     for (let i = 0; i < 45 && uploadingText(); i++) await sleep(2000)
-    return sawProgress || visibleImages() > imagesBefore
+    const now = visibleImages()
+    return sawProgress || now.n > imagesBefore.n || [...now.srcs].some((s) => !imagesBefore.srcs.has(s))
   }
 
   function dropTarget() {
@@ -303,9 +306,18 @@
       }
     }
     const box = chatBox()
+    // 대화 입력칸에 바로 끌어다 놓기 (사람이 할 때도 입력칸에 한 장씩 놓음)
+    if (box) {
+      const before = visibleImages()
+      dropOn(box.parentElement || box, file)
+      if (await uploadSettled(before)) {
+        log("사진을 입력칸에 끌어다 놓아 올렸어요.")
+        return true
+      }
+    }
     let root = box?.parentElement
     for (let i = 0; root && i < 6; i++, root = root.parentElement) {
-      const plus = findButtons(/^(add|\+|첨부|attach.*|add_circle|add_photo_alternate.*)$/i, root)[0]
+      const plus = findButtons(/소재 추가|^(add|\+|첨부|attach.*|add_circle|add_photo_alternate.*)$/i, root)[0]
       if (plus) {
         plus.click()
         await sleep(1000)
@@ -604,7 +616,14 @@
         await sleep(2000)
       }
       log(`${index + 1}번 "${job.label}" 사진을 올리는 중`)
-      if (!(await uploadImage(job, name))) {
+      let up = await uploadImage(job, name)
+      if (!up) {
+        log(`${index + 1}번: 한 번 더 올려 볼게요`)
+        if (openedViewer || chatCovered()) await closeViewer()
+        await sleep(3000)
+        up = await uploadImage(job, name)
+      }
+      if (!up) {
         diagnose("upload")
         await update(job, { status: "failed", error: "Flow에 사진을 올리지 못했어요." })
         await send({ type: "generation-finished" })
