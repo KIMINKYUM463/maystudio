@@ -34,6 +34,30 @@ function surface(width: number, height: number): Surface {
   return { canvas, ctx };
 }
 
+
+/**
+ * Draws src (sx,sy,sw,sh) into a new w×h surface. Big shrinks go down by halves first: one canvas step from 1920 px to
+ * 8 px samples only a few pixels, while sharp averages the whole area (the 8×8 duplicate-photo check came out different).
+ */
+function scaled(src: OffscreenCanvas, sx: number, sy: number, sw: number, sh: number, w: number, h: number, nearest: boolean): Surface {
+  let cur = src;
+  let [x, y, cw, ch] = [sx, sy, sw, sh];
+  if (!nearest) {
+    while (cw / 2 >= w && ch / 2 >= h && cw > 1 && ch > 1) {
+      const half = surface(cw / 2, ch / 2);
+      half.ctx.imageSmoothingQuality = "high";
+      half.ctx.drawImage(cur, x, y, cw, ch, 0, 0, half.canvas.width, half.canvas.height);
+      cur = half.canvas;
+      [x, y, cw, ch] = [0, 0, half.canvas.width, half.canvas.height];
+    }
+  }
+  const next = surface(w, h);
+  next.ctx.imageSmoothingEnabled = !nearest;
+  next.ctx.imageSmoothingQuality = "high";
+  next.ctx.drawImage(cur, x, y, cw, ch, 0, 0, next.canvas.width, next.canvas.height);
+  return next;
+}
+
 class WebSharp {
   private ops: Op[] = [];
   private gray = false;
@@ -108,26 +132,16 @@ class WebSharp {
         const tw = op.width ?? Math.round((W * (op.height ?? H)) / H);
         const th = op.height ?? Math.round((H * (op.width ?? W)) / W);
         let next: Surface;
-        if (op.fit === "fill") {
-          next = surface(tw, th);
-          next.ctx.imageSmoothingEnabled = !op.nearest;
-          next.ctx.imageSmoothingQuality = "high";
-          next.ctx.drawImage(cur.canvas, 0, 0, tw, th);
-        } else if (op.fit === "inside" || op.fit === "contain") {
+        if (op.fit === "fill") next = scaled(cur.canvas, 0, 0, W, H, tw, th, op.nearest);
+        else if (op.fit === "inside" || op.fit === "contain") {
           const s = Math.min(tw / W, th / H);
-          next = surface(W * s, H * s);
-          next.ctx.imageSmoothingEnabled = !op.nearest;
-          next.ctx.imageSmoothingQuality = "high";
-          next.ctx.drawImage(cur.canvas, 0, 0, next.canvas.width, next.canvas.height);
+          next = scaled(cur.canvas, 0, 0, W, H, Math.round(W * s), Math.round(H * s), op.nearest);
         } else {
           // cover: fill the box, cut the overflow from the centre
           const s = Math.max(tw / W, th / H);
           const sw = tw / s;
           const sh = th / s;
-          next = surface(tw, th);
-          next.ctx.imageSmoothingEnabled = !op.nearest;
-          next.ctx.imageSmoothingQuality = "high";
-          next.ctx.drawImage(cur.canvas, (W - sw) / 2, (H - sh) / 2, sw, sh, 0, 0, tw, th);
+          next = scaled(cur.canvas, (W - sw) / 2, (H - sh) / 2, sw, sh, tw, th, op.nearest);
         }
         cur = next;
       } else {
