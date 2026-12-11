@@ -1,152 +1,139 @@
 /**
- * Bridge to the "메이 Flow 도우미" Chrome extension (extensions/may-flow-helper).
- * The extension opens Google Flow, makes a project, turns each photo into a clip one by one
- * and posts every finished clip back here. Protocol: window.postMessage,
- * app → {source:"wings-app"}, extension → {source:"wings-flow-helper"}.
+ * Bridge to the 메이 Flow 도우미 extension (content-app.js, window.postMessage).
+ * Coupang only shows rooms and prices after the page opens in a real browser for given dates, so the helper opens the
+ * listing in the user's own browser, waits for the room list and hands back the HTML (2026-12-10).
  */
 const APP = "wings-app";
 const EXT = "wings-flow-helper";
 
+type FetchResult = { ok: boolean; html?: string; url?: string; error?: string };
+
+/** True when the helper answers a ping (it also says hello on its own when the page loads). */
+export function helperPresent(timeoutMs = 800): Promise<boolean> {
+  if (typeof window === "undefined") return Promise.resolve(false);
+  return new Promise((resolve) => {
+    const done = (v: boolean) => {
+      window.removeEventListener("message", onMessage);
+      clearTimeout(timer);
+      resolve(v);
+    };
+    const onMessage = (e: MessageEvent) => {
+      if (e.source === window && e.data?.source === EXT && e.data?.type === "hello") done(true);
+    };
+    const timer = setTimeout(() => done(false), timeoutMs);
+    window.addEventListener("message", onMessage);
+    window.postMessage({ source: APP, type: "ping" }, window.location.origin);
+  });
+}
+
+/** The listing page as the helper saw it (rooms and prices rendered). Null when there is no helper or it failed. */
+export async function fetchPageWithHelper(url: string, timeoutMs = 120_000): Promise<{ html: string; url: string } | null> {
+  if (!(await helperPresent())) return null;
+  const reqId = Math.random().toString(36).slice(2);
+  const res = await new Promise<FetchResult>((resolve) => {
+    const onMessage = (e: MessageEvent) => {
+      if (e.source !== window || e.data?.source !== EXT || e.data?.type !== "fetch-result" || e.data?.reqId !== reqId) return;
+      window.removeEventListener("message", onMessage);
+      clearTimeout(timer);
+      resolve(e.data as FetchResult);
+    };
+    const timer = setTimeout(() => {
+      window.removeEventListener("message", onMessage);
+      resolve({ ok: false, error: "timeout" });
+    }, timeoutMs);
+    window.addEventListener("message", onMessage);
+    window.postMessage({ source: APP, type: "page-fetch", url, reqId }, window.location.origin);
+  });
+  return res.ok && res.html ? { html: res.html, url: res.url || url } : null;
+}
+
 export type FlowJob = {
+  jobId: string;
   label: string;
-  /** Where the finished clip is posted, so a clip still lands after this page was reloaded. */
-  clipUrl: string;
   imageDataUrl: string;
   prompt: string;
-  /** "image": Flow makes a still picture instead of a clip; it comes back through onVideo as an image file. */
-  kind?: "video" | "image";
-  onVideo: (file: File) => void;
-  /** Flow gave up on this photo (timeout, no video found) after the job was accepted. */
-  onError: (message: string) => void;
+  kind: "image" | "video";
+  imageModel?: string;
+  /** 우리 가족 사진: the helper uploads it before the place photo and names both in the request. */
+  refImageDataUrl?: string;
 };
 
-type Waiting = { accepted: (error?: string) => void; isAccepted: boolean; job: FlowJob };
-
-const ACCEPT_TIMEOUT_MS = 10_000;
-export const ACCEPT_TIMEOUT_MESSAGE =
-  "Flow 도우미가 답하지 않아요. chrome://extensions 에서 ‘메이 Flow 도우미’를 새로고침(↻)한 뒤 이 화면도 새로고침해 주세요.";
-
-let ready = false;
-const readyListeners = new Set<() => void>();
-const waiting = new Map<string, Waiting>();
-let installed = false;
-
-function post(data: object) {
-  window.postMessage({ source: APP, ...data }, window.location.origin);
-}
-
-function onMessage(event: MessageEvent) {
-  if (event.source !== window || event.origin !== window.location.origin) return;
-  const data = event.data as {
-    source?: string;
-    type?: string;
-    jobId?: string;
-    error?: string;
-    mime?: string;
-    videoBuffer?: ArrayBuffer;
-    clipUrl?: string;
-    label?: string;
-  };
-  if (data?.source !== EXT) return;
-  if (data.type === "hello") {
-    ready = true;
-    readyListeners.forEach((notify) => notify());
-    return;
-  }
-  const entry = data.jobId ? waiting.get(data.jobId) : undefined;
-  if (!entry && data.type === "video-result" && data.videoBuffer && data.clipUrl) {
-    void attachOrphanClip(data.clipUrl, data.label || "사진", new File([data.videoBuffer], "flow.mp4", { type: data.mime || "video/mp4" }));
-    return;
-  }
-  if (!entry || !data.jobId) return;
-  if (data.type === "job-accepted") {
-    entry.isAccepted = true;
-    entry.accepted();
-  }
-  if (data.type === "job-error") {
-    waiting.delete(data.jobId);
-    const message = data.error || "Flow 도우미가 작업을 받지 못했어요.";
-    if (entry.isAccepted) entry.job.onError(message);
-    else entry.accepted(message);
-  }
-  if (data.type === "video-result" && data.videoBuffer) {
-    waiting.delete(data.jobId);
-    const mime = data.mime || "video/mp4";
-    const ext = mime.startsWith("image/") ? (mime.split("/")[1] || "jpg").replace("jpeg", "jpg") : "mp4";
-    entry.job.onVideo(new File([data.videoBuffer], `flow_${data.jobId}.${ext}`, { type: mime }));
-  }
-}
-
-export const FLOW_CLIP_EVENT = "may:flow-clip";
-
-/** A clip for a job this page no longer remembers (reloaded since sending): post it straight to the card. */
-async function attachOrphanClip(clipUrl: string, label: string, file: File) {
-  if (!/^\/api\/projects\/[^/]+\/assets\/[^/]+\/clip$/.test(clipUrl)) return;
-  const form = new FormData();
-  form.append("file", file);
-  const res = await fetch(clipUrl, { method: "POST", body: form });
-  window.dispatchEvent(new CustomEvent(FLOW_CLIP_EVENT, { detail: { label, ok: res.ok } }));
-}
-
-function install() {
-  if (installed || typeof window === "undefined") return;
-  installed = true;
-  window.addEventListener("message", onMessage);
-  post({ type: "ping" }); // the extension's first hello may have fired before React mounted
-}
-
-/** For useSyncExternalStore: is the extension installed on this page? */
-export function subscribeFlowHelper(notify: () => void): () => void {
-  install();
-  readyListeners.add(notify);
-  return () => readyListeners.delete(notify);
-}
-export const flowHelperReady = () => ready;
-
-/**
- * Hands photos to Flow in one go. Resolves once the extension accepts them all; each job's
- * `onVideo` fires later (minutes apart) as Flow finishes the clips one by one.
- * shortcut: pending jobs live only in this tab's memory, a page reload drops them — upgrade if users lose clips that way.
- */
-export function sendToFlow(jobs: FlowJob[]): Promise<void> {
-  install();
-  const stamp = Date.now().toString(36);
-  const sendable = jobs.map((job, i) => ({ jobId: `may-${stamp}-${i}-${Math.random().toString(36).slice(2, 6)}`, job }));
-  const accepted = sendable.map(
-    ({ jobId, job }) =>
-      new Promise<void>((resolve, reject) => {
-        waiting.set(jobId, { job, isAccepted: false, accepted: (error) => (error ? reject(new Error(error)) : resolve()) });
-      }),
-  );
-  post({
-    type: "flow-batch",
-    jobs: sendable.map(({ jobId, job }) => ({
-      jobId,
-      label: job.label,
-      clipUrl: job.clipUrl,
-      imageDataUrl: job.imageDataUrl,
-      prompt: job.prompt,
-      kind: job.kind ?? "video",
-      aspect: "9:16",
-    })),
-  });
-  // An old or orphaned extension script (extension reloaded, page not) never answers.
-  const timeout = new Promise<never>((_, reject) =>
-    setTimeout(() => {
-      sendable.forEach(({ jobId }) => waiting.get(jobId)?.isAccepted || waiting.delete(jobId));
-      reject(new Error(ACCEPT_TIMEOUT_MESSAGE));
-    }, ACCEPT_TIMEOUT_MS),
-  );
-  return Promise.race([Promise.all(accepted).then(() => undefined), timeout]);
-}
-
-/** Flow's page can't fetch our localhost files, so the photo travels as a data URL. */
-export async function imageDataUrl(url: string): Promise<string> {
-  const blob = await (await fetch(url)).blob();
+/** Hands photos to the helper, which opens Flow and works through them one by one. Resolves when the helper took them. */
+export function sendFlowBatch(jobs: FlowJob[], timeoutMs = 15_000): Promise<void> {
   return new Promise((resolve, reject) => {
+    const waiting = new Set(jobs.map((j) => j.jobId));
+    const onMessage = (e: MessageEvent) => {
+      if (e.source !== window || e.data?.source !== EXT || !waiting.has(e.data?.jobId)) return;
+      if (e.data.type === "job-error") {
+        cleanup();
+        reject(new Error(String(e.data.error || "Flow 도우미가 작업을 받지 못했어요.")));
+      } else if (e.data.type === "job-accepted") {
+        waiting.delete(e.data.jobId);
+        if (waiting.size === 0) {
+          cleanup();
+          resolve();
+        }
+      }
+    };
+    const timer = setTimeout(() => {
+      cleanup();
+      reject(new Error("Flow 도우미가 답하지 않아요. 도우미가 켜져 있는지 확인하고 이 화면을 새로고침해 주세요."));
+    }, timeoutMs);
+    const cleanup = () => {
+      clearTimeout(timer);
+      window.removeEventListener("message", onMessage);
+    };
+    window.addEventListener("message", onMessage);
+    window.postMessage({ source: APP, type: "flow-batch", jobs }, window.location.origin);
+  });
+}
+
+export type FlowResult = { jobId: string; kind: "image" | "video"; mime: string; bytes: ArrayBuffer };
+
+/** Results the helper brings back from Flow (images and clips). Returns a function that stops listening. */
+export function onFlowResults(handler: (result: FlowResult) => void): () => void {
+  const onMessage = (e: MessageEvent) => {
+    if (e.source !== window || e.data?.source !== EXT) return;
+    const type = e.data.type;
+    if ((type === "video-result" || type === "image-result") && e.data.videoBuffer instanceof ArrayBuffer) {
+      const kind = type === "image-result" || String(e.data.mime || "").startsWith("image/") ? "image" : "video";
+      handler({ jobId: String(e.data.jobId), kind, mime: String(e.data.mime || ""), bytes: e.data.videoBuffer });
+    }
+  };
+  window.addEventListener("message", onMessage);
+  return () => window.removeEventListener("message", onMessage);
+}
+
+/** A project photo as a data URL for the helper (Flow gets the photo itself, not a link). */
+export async function photoDataUrl(url: string): Promise<string> {
+  const blob = await (await fetch(url)).blob();
+  return await new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error("사진을 읽지 못했어요."));
+    reader.onerror = () => reject(reader.error);
     reader.readAsDataURL(blob);
   });
+}
+
+/**
+ * A video job's start picture cut to 9:16 (메이 2026-12-11: a wide 쿠팡 photo went to Flow as is, so the vertical clip had to
+ * invent the top and bottom or squeeze the room). Cut around focusX (the photo's subject, picked by AI) — a plain centre cut
+ * can lose the tub or bed. Already-vertical pictures (Flow/계절 images) pass through untouched.
+ */
+export async function verticalPhotoDataUrl(url: string, focusX = 0.5): Promise<string> {
+  const original = await photoDataUrl(url);
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error("사진을 읽지 못했어요."));
+    el.src = original;
+  });
+  const { naturalWidth: w, naturalHeight: h } = img;
+  if (!w || !h || w / h <= 9 / 16 + 0.02) return original;
+  const cw = Math.round((h * 9) / 16);
+  const canvas = document.createElement("canvas");
+  canvas.width = cw;
+  canvas.height = h;
+  canvas.getContext("2d")!.drawImage(img, Math.max(0, Math.min(w - cw, Math.round(focusX * w - cw / 2))), 0, cw, h, 0, 0, cw, h);
+  return canvas.toDataURL("image/jpeg", 0.92);
 }

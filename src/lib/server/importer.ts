@@ -11,6 +11,16 @@ const BROWSER_HEADERS = {
 // 웹사이트판은 이 코드가 브라우저 안에서 돈다: 쿠팡이 직접 요청을 막아서 확장 프로그램을 거친다.
 const IN_BROWSER = typeof window !== "undefined";
 
+/** The page HTML the 메이 Flow 도우미 read in the user's browser (rooms and prices rendered). */
+export function parseHelperPage(rawUrl: string, html: string): ImportResult {
+  const url = assertPublicHttpUrl(rawUrl);
+  if (process.env.NODE_ENV !== "production") {
+    // dev only: keep the last page the helper brought, to debug site changes
+    void import("node:fs/promises").then((fs) => fs.writeFile("data/last-helper-page.html", html).catch(() => {}));
+  }
+  return parseProductHtml(html.slice(0, 3_000_000), url.toString());
+}
+
 export async function fetchProductPage(rawUrl: string): Promise<ImportResult> {
   const url = assertPublicHttpUrl(rawUrl);
   if (IN_BROWSER) {

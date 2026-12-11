@@ -2,7 +2,8 @@
 
 import { useDeferredValue, useMemo, useState } from "react";
 import { cx } from "@/components/ui";
-import { formatViews, MAP_STAYS, MAP_TYPES, type MapStay } from "@/lib/stay-map";
+import { formatViews, MAP_TYPES, type MapStay } from "@/lib/stay-map";
+import { useMapStays } from "@/lib/client/use-map-stays";
 
 type Sort = "views" | "latest" | "channels";
 const SORTS: { id: Sort; label: string }[] = [
@@ -13,12 +14,15 @@ const SORTS: { id: Sort; label: string }[] = [
 const PAGE = 30;
 const DAY = 86_400_000;
 /** "Rising" is measured against the newest reel in the data, so it doesn't drift as the data ages. */
-const NEWEST = Math.max(...MAP_STAYS.map((s) => Date.parse(s.latest) || 0));
-const MAX_VIEWS = MAP_STAYS[0]?.views ?? 1;
-const TOTAL_REELS = MAP_STAYS.reduce((n, s) => n + s.reels, 0);
-const PROVINCES = [...new Set(MAP_STAYS.map((s) => s.province).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ko"));
-
-const isRising = (s: MapStay) => NEWEST - (Date.parse(s.latest) || 0) <= 21 * DAY;
+function mapStats(stays: MapStay[]) {
+  const newest = Math.max(...stays.map((s) => Date.parse(s.latest) || 0));
+  return {
+    MAX_VIEWS: stays[0]?.views ?? 1,
+    TOTAL_REELS: stays.reduce((n, s) => n + s.reels, 0),
+    PROVINCES: [...new Set(stays.map((s) => s.province).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ko")),
+    isRising: (s: MapStay) => newest - (Date.parse(s.latest) || 0) <= 21 * DAY,
+  };
+}
 
 /**
  * Reaction ranking from 메이의 숙소여행지도: every stay other channels posted reels about, ranked by how
@@ -31,6 +35,8 @@ export function StayRanking({ onPick, busy }: { onPick: (stay: MapStay) => void;
   const [sort, setSort] = useState<Sort>("views");
   const [limit, setLimit] = useState(PAGE);
   const q = useDeferredValue(query.trim());
+  const MAP_STAYS = useMapStays();
+  const { MAX_VIEWS, TOTAL_REELS, PROVINCES, isRising } = useMemo(() => mapStats(MAP_STAYS), [MAP_STAYS]);
 
   const rows = useMemo(() => {
     const list = MAP_STAYS.filter(
@@ -42,7 +48,7 @@ export function StayRanking({ onPick, busy }: { onPick: (stay: MapStay) => void;
     if (sort === "latest") return [...list].sort((a, b) => b.latest.localeCompare(a.latest) || b.views - a.views);
     if (sort === "channels") return [...list].sort((a, b) => b.channels - a.channels || b.views - a.views);
     return list;
-  }, [q, type, province, sort]);
+  }, [MAP_STAYS, q, type, province, sort]);
 
   const chip = (active: boolean) =>
     cx(

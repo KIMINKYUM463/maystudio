@@ -126,7 +126,7 @@ export const TravelShort: React.FC<VideoProps> = (props) => {
 };
 
 /**
- * Measured on @heo.jinny.gogo's grid: heavy gothic, white with a thick black outline, two lines
+ * Measured on the benchmark reels' grid: heavy gothic, white with a thick black outline, two lines
  * that lead with a number ("맨몸으로 가는 4만원대 캠핑장"), so it reads at grid-thumbnail size.
  */
 const coverTheme = (theme: Theme): Theme => ({
@@ -182,6 +182,8 @@ const ReviewCover: React.FC<{
           size={longest > 8 ? 104 : 128}
           accent={props.style.accentColor}
           animate={false}
+          // 메이 12/10 「자동은 줄간격 조금 줄여줘」: 1.22 → 1.08
+          lineHeight={1.08}
         />
       </div>
     </AbsoluteFill>
@@ -196,8 +198,10 @@ export const Thumbnail: React.FC<VideoProps> = (props) => {
   const hook = scenes.find((s) => s.kind === "hook") ?? scenes[0];
   if (!fontsReady || !hook) return <Blank />;
   const imageSrc = hook.shots[0]?.imageSrc ?? null;
-  if (style.coverTemplate !== "auto") {
-    const Cover = COVERS[style.coverTemplate];
+  // 정보 카드·가격 강조·감성 프레임·위아래 분할 were removed from the picker (메이 12/10); old projects show 자동.
+  const template = ["card", "price", "frame", "split"].includes(style.coverTemplate) ? "auto" : style.coverTemplate;
+  if (template !== "auto") {
+    const Cover = COVERS[template];
     return <Cover imageSrc={imageSrc} text={hook.caption} props={props} />;
   }
   if (theme.overlay === "corner")

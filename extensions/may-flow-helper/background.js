@@ -30,12 +30,25 @@ async function releaseDebugger(tabId) {
 }
 
 async function trustedInput(tabId, msg) {
-  const zoom = await chrome.tabs.getZoom(tabId).catch(() => 1)
+  // 메이 12/11: 디버거 마우스 좌표는 페이지와 같은 CSS 픽셀이다. 확대 배율을 곱하면 확대된 Flow에서 한 줄 아래(「거부」)가 눌렸다
+  const zoom = 1
   if (msg.type === "trusted-hover") {
     await cdp(tabId, "Input.dispatchMouseEvent", { type: "mouseMoved", x: msg.x * zoom, y: msg.y * zoom })
   } else if (msg.type === "trusted-click") {
-    const x = msg.x * zoom
-    const y = msg.y * zoom
+    let { x: cx, y: cy } = msg
+    if (msg.sel) {
+      // 누르기 직전에 버튼 위치를 다시 잰다(스크롤로 밀렸어도 그 버튼 한가운데를 누름). 버튼이 안 보이면 누르지 않는다
+      const r = await cdp(tabId, "Runtime.evaluate", {
+        returnByValue: true,
+        expression: `(() => { const e = document.querySelector(${JSON.stringify(msg.sel)}); if (!e) return null; const b = e.getBoundingClientRect(); const x = b.left + b.width / 2, y = b.top + b.height / 2; const h = document.elementFromPoint(x, y); return h && (h === e || e.contains(h) || h.contains(e)) ? { x, y } : null })()`,
+      })
+      const v = r?.result?.value
+      if (!v) return { ok: false, error: "target moved" }
+      cx = v.x
+      cy = v.y
+    }
+    const x = cx * zoom
+    const y = cy * zoom
     await cdp(tabId, "Input.dispatchMouseEvent", { type: "mouseMoved", x, y })
     await cdp(tabId, "Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 })
     await cdp(tabId, "Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", buttons: 0, clickCount: 1 })
@@ -99,11 +112,24 @@ async function handleBatch(jobs, sender) {
     label: String(j.label || "사진").slice(0, 40),
     clipUrl: typeof j.clipUrl === "string" && j.clipUrl.startsWith("/api/projects/") ? j.clipUrl : "",
     imageDataUrl: j.imageDataUrl,
+    // 우리 가족 사진 (메이 12/10): uploaded first, so the place photo is still the most recent upload
+    refImageDataUrl: typeof j.refImageDataUrl === "string" && j.refImageDataUrl.startsWith("data:image/") ? j.refImageDataUrl : "",
     prompt: typeof j.prompt === "string" ? j.prompt : "",
+    // "image": Flow로 계절·대본에 맞춘 9:16 이미지 1장 (2026-12-10) / 기본 "video"
     kind: j.kind === "image" ? "image" : "video",
+    imageModel: typeof j.imageModel === "string" ? j.imageModel.slice(0, 40) : "",
     status: "queued",
   }))
   let batch = await getBatch()
+  // 같은 작업이 두 번 오면(앱 탭에 도우미 연결이 겹친 경우 등) 하나만 받는다 (메이 12/11: 4장인데 목록이 8개)
+  // 같은 사진·같은 종류(이미지/영상)가 이미 대기 중이면 또 넣지 않는다. jobId = "<종류>:<사진 id>:<시각>"
+  const key = (j) => String(j.jobId).split(":").slice(0, 2).join(":")
+  const seen = new Set((batch?.jobs || []).filter((j) => PENDING.includes(j.status)).map(key))
+  for (let i = 0; i < fresh.length; i++) {
+    if (seen.has(key(fresh[i]))) fresh.splice(i--, 1)
+    else seen.add(key(fresh[i]))
+  }
+  if (fresh.length === 0) return { ok: true, duplicate: true }
   if (batch && pendingJobs(batch).length > 0) batch.jobs.push(...fresh) // 아직 남은 작업 뒤에 이어 붙인다
   else batch = { flowTabId: null, generating: false, jobs: fresh }
   batch.appTabId = sender.tab?.id ?? batch.appTabId ?? null
@@ -167,7 +193,7 @@ async function updateJob(jobId, patch) {
 // 앱 화면이 새로고침돼 작업을 잊었어도 영상이 그 카드에 붙도록 주소를 같이 보낸다
 function jobInfo(batch, jobId) {
   const job = batch.jobs.find((j) => j.jobId === jobId)
-  return { clipUrl: job?.clipUrl || "", label: job?.label || "" }
+  return { clipUrl: job?.clipUrl || "", label: job?.label || "", kind: job?.kind || "video" }
 }
 
 async function sendBytesToApp(jobId, bytes, mime) {
@@ -252,8 +278,96 @@ function waitTabLoaded(tabId) {
   })
 }
 
+/**
+ * 쿠팡 숙소는 날짜가 있어야 객실·가격 목록이 화면에 뜬다(2026-12-10). 날짜가 없는 주소면 1주 뒤 평일 1박·성인 2명을 붙인다.
+ * 성인 4명으로 넣으면 4인실이 다 차 있을 때 "이용가능한 객실이 없어요"만 나와서 2명으로 조회한다(최대 인원은 객실 정보로 읽는다).
+ */
+function withStayDates(url, addDays = 7) {
+  try {
+    const u = new URL(url)
+    if (!/\/tp\/products\//.test(u.pathname) || u.searchParams.get("checkIn")) return url
+    const d = new Date(Date.now() + addDays * 86400000)
+    while (d.getDay() === 5 || d.getDay() === 6) d.setDate(d.getDate() + 1) // 금·토 1박은 비싸서 피한다
+    const ymd = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`
+    const out = new Date(d.getTime() + 86400000)
+    u.searchParams.set("checkIn", ymd(d))
+    u.searchParams.set("checkOut", ymd(out))
+    u.searchParams.set("numberOfAdults", "2")
+    return u.toString()
+  } catch {
+    return url
+  }
+}
+
 async function fetchPage(url) {
-  if (!/^https:\/\/([a-z0-9-]+\.)*coupang\.com\//i.test(String(url))) throw new Error("쿠팡 주소만 가져올 수 있어요.")
+  if (!/^https:\/\/([a-z0-9-]+\.)*(coupang|yeogi)\.com\//i.test(String(url))) throw new Error("쿠팡·여기어때 주소만 가져올 수 있어요.")
+  let result = await fetchPageOnce(withStayDates(url))
+  // 인기 숙소는 날짜마다 다 차 있을 때가 많다(드립앤드롭: 12/16·17·24 매진, 21 있음) → 날짜를 바꿔 최대 3번 더
+  if (/\/tp\/products\//.test(url) && !/checkIn=/.test(url)) {
+    for (const days of [11, 15, 22]) {
+      if (!result.ok || result.rooms) break
+      const again = await fetchPageOnce(withStayDates(url, days))
+      if (again.ok) result = again.rooms ? again : result
+    }
+  }
+  return { ok: result.ok, html: result.html, url: result.url }
+}
+
+/**
+ * 쿠팡 페이지 안에서 실행: 방마다(최대 8개) 「객실사진 및 정보 더보기」를 열어 사진·면적·비품을 모으고 #may-room-photos 로 붙인다.
+ * 어느 방을 쓸지는 메이스튜디오가 레퍼런스 대본을 보고 고른다(없으면 가장 비싼 방). 2026-12-10
+ */
+async function collectPriciestRoom() {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+  const modal = () => (document.querySelector(".travel-modal-container .carousel-image") ? document.querySelector(".travel-modal-container") : null)
+  const rooms = [...document.querySelectorAll(".lodging-room-result > li.lodging-room")].map((li) => {
+    const prices = [...li.querySelectorAll(".price-value__amount")].map((e) => Number(e.textContent.replace(/[^\d]/g, ""))).filter((n) => n > 0)
+    return { li, name: li.querySelector(".room-header__item-name")?.textContent.trim() || "", price: prices.length ? Math.min(...prices) : 0 }
+  })
+  const out = []
+  const seen = new Set()
+  for (const room of rooms.slice(0, 12)) {
+    if (out.length >= 8) break
+    const open = [...room.li.querySelectorAll("a,button")].find((a) => /객실사진/.test(a.textContent))
+    if (!open) continue
+    open.click()
+    let box = null
+    for (let i = 0; i < 20 && !box; i++) {
+      await sleep(250)
+      box = modal()
+    }
+    if (!box) continue
+    const urlOf = () => {
+      const m = (box.querySelector(".carousel-image")?.getAttribute("style") || "").match(/url\(["']?([^"')]+)["']?\)/)
+      return m && !/no-image/.test(m[1]) ? (m[1].startsWith("//") ? "https:" + m[1] : m[1]) : ""
+    }
+    const total = Number((box.innerText.match(/\d+\s*\/\s*(\d+)/) || [])[1] || 1)
+    const photos = []
+    for (let i = 0; i < Math.min(total, 10); i++) {
+      for (let k = 0; k < 10 && !urlOf(); k++) await sleep(150)
+      const u = urlOf()
+      if (u && !photos.includes(u)) photos.push(u)
+      box.querySelector(".carousel-nav.next")?.click()
+      await sleep(300)
+    }
+    const detail = (box.querySelector("dl.room-detail")?.innerText || "").replace(/\s+/g, " ").slice(0, 300)
+    ;(box.querySelector(".close, [class*='close']") || document.querySelector(".travel-modal-container [class*='close']"))?.click()
+    for (let i = 0; i < 10 && modal(); i++) await sleep(150)
+    // 같은 방이 한글·영문 이름으로 두 번 나올 때가 있다 → 첫 사진이 같으면 하나만
+    if (!photos.length || seen.has(photos[0])) continue
+    seen.add(photos[0])
+    out.push({ name: room.name, price: room.price, photos, detail })
+  }
+  if (!out.length) return { html: "" }
+  const tag = document.createElement("script")
+  tag.type = "application/json"
+  tag.id = "may-room-photos"
+  tag.textContent = JSON.stringify({ rooms: out })
+  document.body.appendChild(tag)
+  return { html: document.documentElement.outerHTML }
+}
+
+async function fetchPageOnce(url) {
   const tab = await chrome.tabs.create({ url, active: false })
   try {
     const deadline = Date.now() + PAGE_TIMEOUT_MS
@@ -262,13 +376,33 @@ async function fetchPage(url) {
     while (true) {
       const [{ result }] = await chrome.scripting.executeScript({
         target: { tabId: tab.id },
-        func: () => ({
-          ready: !!document.querySelector("#travel-detail-product-data, meta[property='og:title']"),
-          html: document.documentElement.outerHTML,
-          url: location.href,
-        }),
+        func: () => {
+          // 쿠팡: 상품 데이터 / 여기어때: Next.js 페이지 데이터(__NEXT_DATA__)
+          const product = !!document.querySelector("#travel-detail-product-data, #__NEXT_DATA__, meta[property='og:title']")
+          const isStay = /\/tp\/products\//.test(location.pathname)
+          const rooms = document.querySelectorAll(".lodging-room-result li.lodging-room").length
+          const noRooms = /이용가능한 객실이 없어요/.test(document.body?.innerText || "")
+          return {
+            // 숙소 상품이면 객실 목록(또는 "객실 없음")이 뜰 때까지 기다린다
+            ready: product && (!isStay || rooms > 0 || noRooms),
+            rooms,
+            html: document.documentElement.outerHTML,
+            url: location.href,
+          }
+        },
       })
-      if (result.ready || Date.now() > deadline) return { ok: true, html: result.html, url: result.url }
+      if (result.ready || Date.now() > deadline) {
+        // 가장 비싼 방의 「객실사진 및 정보 더보기」를 열어 그 방 사진·면적·비품을 모아 페이지에 붙인 뒤 HTML을 다시 읽는다 (2026-12-10)
+        if (result.rooms > 0) {
+          try {
+            const [{ result: again }] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: collectPriciestRoom })
+            if (again?.html) return { ok: true, html: again.html, url: result.url, rooms: result.rooms }
+          } catch {
+            /* 방 사진을 못 모아도 객실·가격은 이미 있다 */
+          }
+        }
+        return { ok: true, html: result.html, url: result.url, rooms: result.rooms }
+      }
       await new Promise((r) => setTimeout(r, 1000))
     }
   } finally {
@@ -298,6 +432,58 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       case "generate":
         return panelAction(msg.type)
       case "trusted-hover":
+      case "hook-download":
+        // 페이지 쪽(MAIN)에서 Flow가 만드는 다운로드 파일을 가로채 content script로 넘긴다. 실제 다운로드는 막는다.
+        await chrome.scripting.executeScript({
+          target: { tabId: sender.tab.id },
+          world: "MAIN",
+          func: () => {
+            // 한 번만 가로챈다: 사용자가 나중에 직접 내려받는 건 그대로 둔다
+            window.__mayDlArmed = Date.now()
+            if (window.__mayDlHook) return
+            window.__mayDlHook = true
+            let last = null
+            const oc = URL.createObjectURL
+            URL.createObjectURL = function (b) {
+              if (b instanceof Blob && /^image\//.test(b.type)) last = b
+              return oc.apply(this, arguments)
+            }
+            // 링크를 click() 대신 이벤트로 누르거나, 파일 주소(blob 아님)로 바로 내려받는 경우도 잡는다 (메이 12/11)
+            const grab = (a) => {
+              const armed = window.__mayDlArmed && Date.now() - window.__mayDlArmed < 60000
+              if (!armed || !a || !a.download || !a.href) return false
+              window.__mayDlArmed = 0
+              const pending = a.href.startsWith("blob:") && last ? Promise.resolve(last) : fetch(a.href, { credentials: "include" }).then((r) => r.blob())
+              last = null
+              pending.then((blob) => blob.arrayBuffer().then((buffer) => window.postMessage({ source: "may-dl", buffer, mime: blob.type }, location.origin, [buffer]))).catch(() => {})
+              return true
+            }
+            document.addEventListener(
+              "click",
+              (e) => {
+                const a = e.target instanceof Element ? e.target.closest("a[download]") : null
+                if (a && grab(a)) {
+                  e.preventDefault()
+                  e.stopImmediatePropagation()
+                }
+              },
+              true,
+            )
+            const ac = HTMLAnchorElement.prototype.click
+            HTMLAnchorElement.prototype.click = function () {
+              const armed = window.__mayDlArmed && Date.now() - window.__mayDlArmed < 60000
+              if (armed && grab(this)) return
+              return ac.apply(this, arguments)
+            }
+          },
+        })
+        return { ok: true }
+      case "trusted-attach": {
+        // 디버거를 처음 붙이면 크롬이 위에 「…디버깅을 시작함」 띠를 띄워 화면이 아래로 밀린다 → 먼저 붙이고 알려 준다
+        const fresh = !attached.has(sender.tab.id)
+        await cdp(sender.tab.id, "Runtime.evaluate", { expression: "1" })
+        return { ok: true, fresh }
+      }
       case "trusted-click":
       case "trusted-text":
       case "trusted-key":
@@ -356,3 +542,15 @@ chrome.runtime.onInstalled.addListener(async () => {
     chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content-app.js"] }).catch(() => {})
   }
 })
+
+// 도우미를 다시 불러오거나 브라우저를 다시 켜면 돌던 작업은 멈춘 상태다. 「만드는 중」 표시만 남아 시작 버튼이 막히지 않게
+// 풀어 준다 (메이 12/10). 작업 목록·상태는 그대로라 「시작」을 다시 누르면 새로 만들지 않고 결과 가져오기부터 이어 간다.
+async function releaseStaleRun() {
+  const batch = await getBatch()
+  if (batch?.generating) {
+    await setBatch({ ...batch, generating: false })
+    await log("도우미를 다시 불러와서 멈춘 작업을 풀었어요. '시작'을 누르면 이어서 해요.")
+  }
+}
+chrome.runtime.onInstalled.addListener(() => void releaseStaleRun())
+chrome.runtime.onStartup.addListener(() => void releaseStaleRun())

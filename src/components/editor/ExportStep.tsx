@@ -3,9 +3,9 @@
 import { CopyButton } from "@/components/CopyButton";
 import { Button, buttonClass, Card, ProgressBar, SectionTitle, cx } from "@/components/ui";
 import { downloadUrl, projectFileUrl, shortLinkUrl } from "@/lib/client/api";
-import { hasDisclosureFirst } from "@/lib/script/copy";
+import { hasDisclosure } from "@/lib/script/copy";
 import { buildVideoProps, formatDuration, videoDurationInFrames } from "@/lib/video/props";
-import { activeClip, type Project } from "@/lib/types";
+import type { Project } from "@/lib/types";
 import type { StepProps } from "./useProjectEditor";
 
 const RENDER_LABELS: Record<Project["render"]["status"], string> = {
@@ -48,9 +48,9 @@ function checklist(project: Project) {
     { ok: scenes.length > 0, label: "대본(장면)이 있어요", required: true },
     { ok: assets.length >= 10, label: `사진 10장 이상, 15~20장 권장 (현재 ${assets.length}장)` },
     {
-      ok: assets.some((a) => activeClip(a)),
-      label: assets.some((a) => activeClip(a))
-        ? `AI 영상 ${assets.filter((a) => activeClip(a)).length}/${assets.length}컷 준비됐어요`
+      ok: assets.some((a) => a.videoFile),
+      label: assets.some((a) => a.videoFile)
+        ? `AI 영상 ${assets.filter((a) => a.videoFile).length}/${assets.length}컷 준비됐어요`
         : "AI 영상 없이 사진으로 만들어요 (천천히 움직이는 효과가 들어가요)",
     },
     ...(review
@@ -61,7 +61,7 @@ function checklist(project: Project) {
       : []),
     { ok: Boolean(product.affiliateUrl), label: "제휴 링크를 넣었어요" },
     { ok: style.showAdLabel, label: "영상 속 광고 표시가 켜져 있어요" },
-    { ok: hasDisclosureFirst(copy.caption), label: "캡션 첫 줄에 대가성 문구가 있어요" },
+    { ok: hasDisclosure(copy.caption), label: "캡션에 대가성(광고) 문구가 있어요" },
     {
       ok: voice.provider === "none" || scenes.every((s) => s.audioFile),
       label: voice.provider === "none" ? "나레이션 없이 자막으로 진행" : "모든 장면 나레이션 생성 완료",

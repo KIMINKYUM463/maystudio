@@ -13,9 +13,10 @@
     }
   }
 
-  const JOB_TIMEOUT_MS = 12 * 60 * 1000
+  const JOB_TIMEOUT_MS = 8 * 60 * 1000 // 이미지·영상 모두 보통 1~4분
   const POLL_MS = 3000
   const MIN_VIDEO_BYTES = 50 * 1024
+  const MIN_IMAGE_BYTES = 20 * 1024
 
   const log = (text) => chrome.runtime.sendMessage({ type: "log", text }).catch(() => {})
   const send = (msg) => chrome.runtime.sendMessage(msg).catch(() => null)
@@ -70,7 +71,32 @@
     const r = el.getBoundingClientRect()
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
   }
-  const trustedClick = (el) => trusted({ type: "trusted-click", ...center(el) })
+  // 메이 12/11: 디버거 띠가 뜨면서 화면이 밀려 「프로젝트에서 항상 승인」 대신 한 줄 아래 「거부」가 눌림
+  // → 디버거를 먼저 붙이고(띠가 자리 잡을 때까지 기다린 뒤) 위치를 재고, 그 자리에 정말 그 버튼이 있을 때만 누른다
+  async function trustedClick(el) {
+    const att = await trusted({ type: "trusted-attach" })
+    if (att?.fresh) await sleep(700)
+    // 메이 12/11: 질문이 뜨면 대화창이 스르륵 스크롤돼서, 잰 자리와 누른 자리 사이에 한 줄이 밀려 「거부」가 눌렸다
+    // → 버튼이 0.4초 동안 움직이지 않을 때까지 기다리고, 위치는 누르는 그 순간 디버거 쪽에서 다시 잰다
+    let last = null
+    for (let i = 0; i < 15; i++) {
+      const r = el.getBoundingClientRect()
+      if (last && Math.abs(r.top - last.top) < 1 && Math.abs(r.left - last.left) < 1) break
+      last = r
+      await sleep(400)
+    }
+    const c = center(el)
+    const hit = document.elementFromPoint(c.x, c.y)
+    if (!(hit && (hit === el || el.contains(hit) || hit.contains(el)))) return null
+    const tag = Math.random().toString(36).slice(2)
+    el.setAttribute("data-may-click", tag)
+    try {
+      return await trusted({ type: "trusted-click", sel: `[data-may-click="${tag}"]`, ...c })
+    } finally {
+      el.removeAttribute("data-may-click")
+    }
+  }
+
 
   // Flow 입력칸은 자체 편집기라 화면 글자만 바꾸면(execCommand) 내부는 빈칸으로 남는다 →
   // 사람이 붙여넣을 때와 같은 paste·beforeinput 신호로 넣는다
@@ -107,13 +133,13 @@
       }
       if (chatText(box)) {
         const clear = findButtons(/프롬프트 지우기|clear prompt/i)[0]
-        if (clear) await trustedClick(clear)
+        if (clear) if (!(await trustedClick(clear))) (clear).click()
         else if (focused()) {
           await trusted({ type: "trusted-key", key: "selectAll" })
           if (focused()) await trusted({ type: "trusted-key", key: "backspace" })
         }
         await sleep(400)
-        await trustedClick(chatBox() || box)
+        if (!(await trustedClick(chatBox() || box))) (chatBox() || box).click()
         await sleep(200)
       }
       if (!focused()) return false
@@ -195,7 +221,7 @@
     } else if (!(await trusted({ type: "trusted-key", key: "enter" }))) pressEnter(box)
     for (let i = 0; i < 4 && chatText(chatBox()); i++) await sleep(1000)
     if (chatText(chatBox())) {
-      await trustedClick(chatBox() || box)
+      if (!(await trustedClick(chatBox() || box))) (chatBox() || box).click()
       if (!(await trusted({ type: "trusted-key", key: "enter" }))) pressEnter(chatBox() || box)
       for (let i = 0; i < 3 && chatText(chatBox()); i++) await sleep(1000)
     }
@@ -213,7 +239,9 @@
       return !a || a.includes("image") || /\.(png|jpe?g|webp)/.test(a)
     })
 
-  const visibleImages = () => [...document.querySelectorAll("img")].filter(isVisible).length
+  // 올라간 사진 확인: 화면에 보이는 개수뿐 아니라 처음 보는 사진 주소가 생겼는지도 본다 (메이 12/11: 두 번째 사진이 올라갔는데 개수가 그대로라 「실패」)
+  const imageSrcs = () => new Set([...document.querySelectorAll("img")].map((i) => i.currentSrc || i.src || "").filter((s) => s && !/gstatic|ogw\/|=s32/.test(s)))
+  const visibleImages = () => ({ n: [...document.querySelectorAll("img")].filter(isVisible).length, srcs: imageSrcs() })
   const uploadingText = () => /(^|\s)\d{1,2}%(\s|$)/.test(document.body.innerText.slice(0, 30000))
 
   function setInputFile(input, file) {
@@ -240,7 +268,8 @@
       sawProgress ||= uploadingText()
     }
     for (let i = 0; i < 45 && uploadingText(); i++) await sleep(2000)
-    return sawProgress || visibleImages() > imagesBefore
+    const now = visibleImages()
+    return sawProgress || now.n > imagesBefore.n || [...now.srcs].some((s) => !imagesBefore.srcs.has(s))
   }
 
   function dropTarget() {
@@ -277,9 +306,18 @@
       }
     }
     const box = chatBox()
+    // 대화 입력칸에 바로 끌어다 놓기 (사람이 할 때도 입력칸에 한 장씩 놓음)
+    if (box) {
+      const before = visibleImages()
+      dropOn(box.parentElement || box, file)
+      if (await uploadSettled(before)) {
+        log("사진을 입력칸에 끌어다 놓아 올렸어요.")
+        return true
+      }
+    }
     let root = box?.parentElement
     for (let i = 0; root && i < 6; i++, root = root.parentElement) {
-      const plus = findButtons(/^(add|\+|첨부|attach.*|add_circle|add_photo_alternate.*)$/i, root)[0]
+      const plus = findButtons(/소재 추가|^(add|\+|첨부|attach.*|add_circle|add_photo_alternate.*)$/i, root)[0]
       if (plus) {
         plus.click()
         await sleep(1000)
@@ -300,12 +338,22 @@
   const PLAY_RE = /동영상 열기|open video|play_circle/i
   const resultThumbs = () => findButtons(PLAY_RE)
 
-  // 이미지 모드: Flow가 만든 큰 사진(<img>)을 찾는다. 작은 아이콘·썸네일은 뺀다
-  const bigImages = () => [...document.querySelectorAll("img")].filter((i) => i.naturalWidth >= 512 && (i.currentSrc || i.src))
-  const currentImageKeys = () => bigImages().map((i) => srcKey(i.currentSrc || i.src))
+  // ---- 이미지 결과 (kind: "image") ----
+  const imgKey = (img) => srcKey(img.currentSrc || img.src || "")
+  const resultImages = () =>
+    [...document.querySelectorAll("img")].filter((img) => {
+      const src = img.currentSrc || img.src || ""
+      // Flow가 만든 결과(구글 저장소·blob). 작은 아이콘·프로필 사진은 뺀다
+      // 대화창 안 결과는 작은 미리보기(가로 300px 안팎)로 뜬다 → 200px 이상이면 결과로 본다 (메이 12/10: 만들어졌는데 못 가져옴)
+      const big = Math.max(img.naturalWidth || 0, img.getBoundingClientRect().width || 0) >= 200 && Math.max(img.naturalHeight || 0, img.getBoundingClientRect().height || 0) >= 200
+      return src && /googleusercontent|ggpht|storage\.googleapis|labs\.google|flow\.google\.com\/asb\/|^blob:|^data:image/.test(src) && big
+    })
+  const currentImageKeys = () => resultImages().map(imgKey)
   function newImage(baseline) {
     const seen = new Set(baseline)
-    return bigImages().find((i) => !seen.has(srcKey(i.currentSrc || i.src))) || null
+    // 세로(9:16)로 만든 결과를 먼저
+    const fresh = resultImages().filter((img) => !seen.has(imgKey(img)))
+    return fresh.find((img) => img.naturalHeight > img.naturalWidth) || fresh[0] || null
   }
 
   function newVideo(baseline) {
@@ -316,10 +364,103 @@
     }) || null
   }
 
+  /**
+   * 원본 크기 이미지 (메이 12/10): Flow 화면의 결과는 286px 미리보기뿐이라, 결과를 열고 「미디어 다운로드 → 1K 원본 크기」를
+   * 눌러 Flow가 만드는 파일을 내려받기 직전에 잡는다(페이지 쪽 갈고리, Downloads 폴더엔 안 남음). 못 잡으면 null.
+   */
+  async function originalImageBytes(img) {
+    await send({ type: "hook-download" })
+    const got = new Promise((resolve) => {
+      const onMsg = (e) => {
+        if (e.source !== window || e.data?.source !== "may-dl" || !(e.data.buffer instanceof ArrayBuffer)) return
+        window.removeEventListener("message", onMsg)
+        resolve({ bytes: new Uint8Array(e.data.buffer), mime: e.data.mime || "image/jpeg" })
+      }
+      window.addEventListener("message", onMsg)
+      setTimeout(() => {
+        window.removeEventListener("message", onMsg)
+        resolve(null)
+      }, 25000)
+    })
+    const opener = img.closest('[aria-label="편집기에서 이미지 열기"], [role="button"], button') || img
+    if (!(await trustedClick(opener))) (opener).click()
+    openedViewer = true
+    let dl = null
+    for (let i = 0; i < 20 && !dl; i++) {
+      await sleep(500)
+      dl = findButtons(/미디어 다운로드|download/i)[0] || null
+    }
+    if (!dl) return null
+    if (!(await trustedClick(dl))) (dl).click()
+    let item = null
+    for (let i = 0; i < 12 && !item; i++) {
+      await sleep(400)
+      // 1K 원본만 (메이 12/10: 2K·4K 업스케일은 크레딧이 들 수 있음)
+      item = [...document.querySelectorAll('[role="menuitem"], button, li')].find((e) => isVisible(e) && /^1K\s*원본|original/i.test((e.textContent || "").trim())) || null
+    }
+    if (!item) return null
+    if (!(await trustedClick(item))) (item).click()
+    return got
+  }
+
+  async function largestAsbImage(src) {
+    const base = src.replace(/=[^/=]*$/, "")
+    let best = null
+    for (const suffix of ["=s0", "=w2160-h3840", "=s2048", "=d", ""]) {
+      try {
+        const res = await fetch(base + suffix, { credentials: "include" })
+        if (!res.ok) continue
+        const blob = await res.blob()
+        if (!/^image\//.test(blob.type)) continue
+        const bm = await createImageBitmap(blob)
+        const area = bm.width * bm.height
+        if (!best || area > best.w * best.h) best = { w: bm.width, h: bm.height, bytes: new Uint8Array(await blob.arrayBuffer()), mime: blob.type }
+        bm.close?.()
+        if (best && Math.max(best.w, best.h) >= 1500) break
+      } catch {
+        /* 이 크기는 안 됨 → 다음 */
+      }
+    }
+    return best && Math.max(best.w, best.h) > 600 && best.bytes.length >= MIN_IMAGE_BYTES ? best : null
+  }
+
+  async function sendBytes(job, bytes, mime) {
+    const CHUNK = 3 * 256 * 1024
+    const total = Math.max(1, Math.ceil(bytes.length / CHUNK))
+    for (let i = 0; i < total; i++) {
+      const part = bytes.subarray(i * CHUNK, (i + 1) * CHUNK)
+      let bin = ""
+      for (let j = 0; j < part.length; j += 0x8000) bin += String.fromCharCode.apply(null, part.subarray(j, j + 0x8000))
+      const r = await send({ type: "video-chunk", jobId: job.jobId, index: i, total, mime, b64: btoa(bin) })
+      if (r && r.ok === false) throw new Error(r.error)
+    }
+  }
+
   async function deliver(video, job) {
-    const src = videoSrc(video)
+    const isImage = job.kind === "image"
+    if (isImage) {
+      const original = await originalImageBytes(video).catch(() => null)
+      if (original && original.bytes.length >= MIN_IMAGE_BYTES) {
+        log("원본 크기(1K)로 받았어요.")
+        return sendBytes(job, original.bytes, original.mime)
+      }
+      log("원본을 못 받아서 화면의 이미지로 보내요.")
+    }
+    let src = isImage ? video.currentSrc || video.src || "" : videoSrc(video)
+    // 미리보기 크기로 줄인 구글 이미지 주소(=w300-h533 등)는 원본 크기(=s0)로 받는다
+    if (isImage && /googleusercontent|ggpht/.test(src) && /=[swh]\d+[^/=]*$/.test(src)) src = src.replace(/=[swh]\d+[^/=]*$/, "=s0")
+    // Flow 결과 주소(flow.google.com/asb/…)는 크기 지정이 없으면 286px 미리보기를 준다 (메이 12/11: 286×512로 들어옴)
+    // → 크기를 붙인 주소들을 받아 보고 가장 큰 그림을 쓴다
+    if (isImage && /flow\.google\.com\/asb\//.test(src)) {
+      const best = await largestAsbImage(src)
+      if (best) {
+        log(`큰 이미지(${best.w}×${best.h})로 받았어요.`)
+        return sendBytes(job, best.bytes, best.mime)
+      }
+    }
+    const MIN_BYTES = isImage ? MIN_IMAGE_BYTES : MIN_VIDEO_BYTES
     let bytes = null
-    let mime = "video/mp4"
+    let mime = isImage ? "image/png" : "video/mp4"
     try {
       const res = await fetch(src, { credentials: "include" })
       if (res.ok) {
@@ -334,10 +475,10 @@
       if (src.startsWith("blob:")) throw new Error("영상 주소를 읽지 못했어요.")
       const res = await send({ type: "fetch-video", jobId: job.jobId, url: new URL(src, location.href).href })
       if (!res?.ok) throw new Error(res?.error || "영상 받기 실패")
-      if (res.size < MIN_VIDEO_BYTES) throw new Error("받은 파일이 영상이 아닌 것 같아요.")
+      if (res.size < MIN_BYTES) throw new Error(isImage ? "받은 파일이 이미지가 아닌 것 같아요." : "받은 파일이 영상이 아닌 것 같아요.")
       return
     }
-    if (bytes.length < MIN_VIDEO_BYTES) throw new Error("받은 파일이 영상이 아닌 것 같아요.")
+    if (bytes.length < MIN_BYTES) throw new Error(isImage ? "받은 파일이 이미지가 아닌 것 같아요." : "받은 파일이 영상이 아닌 것 같아요.")
     const CHUNK = 3 * 256 * 1024
     const total = Math.max(1, Math.ceil(bytes.length / CHUNK))
     for (let i = 0; i < total; i++) {
@@ -351,18 +492,28 @@
 
   // ---- 크레딧 승인 ----
   const oldApprovals = new WeakSet()
-  const approvalNodes = () =>
-    [...document.querySelectorAll('button, [role="button"], [role="option"], [role="menuitem"], [role="menuitemradio"], [role="radio"], li')]
-      .filter((e) => isVisible(e) && enabled(e) && e.getAttribute("aria-checked") !== "true" && e.getAttribute("aria-selected") !== "true")
+  // Flow의 크레딧 질문 선택지(승인·항상 승인·거부)는 button이 아닌 일반 칸이다 (메이 12/11 진단: 버튼 목록에 없음)
+  // → 글자로 찾고, 누를 수 있는 가장 가까운 칸을 고른다
+  const approvalNodes = () => {
+    const out = new Set()
+    for (const e of document.querySelectorAll('button, [role="button"], [role="option"], [role="menuitem"], [role="menuitemradio"], [role="radio"], li, div, span')) {
+      if (!isVisible(e) || !enabled(e) || e.getAttribute("aria-checked") === "true" || e.getAttribute("aria-selected") === "true") continue
+      const t = shownText(e)
+      if (t.length > 20) continue
+      if (!APPROVE_ALWAYS_RE.test(t) && !APPROVE_RE.test(t) && !/^(거부|reject|deny)$/i.test(t)) continue
+      out.add(e) // 글자 칸 자체를 누른다(누르면 선택지 줄로 전달됨). 같은 줄의 큰 칸·작은 칸이 다 잡히면 pick이 가장 작은 칸을 고른다
+    }
+    return [...out]
+  }
   const rememberApprovals = () => approvalNodes().forEach((e) => oldApprovals.add(e))
 
-  function clickApproval() {
+  async function clickApproval() {
     const nodes = approvalNodes().filter((e) => !oldApprovals.has(e))
     const pick = (re) => nodes.filter((e) => re.test(shownText(e))).sort((a, b) => a.getBoundingClientRect().width - b.getBoundingClientRect().width)[0]
     const btn = pick(APPROVE_ALWAYS_RE) || pick(APPROVE_RE)
     if (!btn) return false
     log(`크레딧 승인: "${shownText(btn)}"`)
-    trustedClick(btn).then((ok) => ok || btn.click())
+    if (!(await trustedClick(btn))) btn.click()
     nodes.forEach((e) => oldApprovals.add(e)) // 같은 질문의 다른 선택지(승인·거부)는 다시 누르지 않는다
     return true
   }
@@ -423,14 +574,19 @@
     return !(el && (el === box || box.contains(el) || el.contains(box)))
   }
   const CLOSE_RE = /^(닫기|close|뒤로|back)|arrow_back|^close$|닫기 close/i
+  // 크레딧 질문(승인·항상 승인·거부)이 떠 있는가 — 이때 Esc·닫기를 누르면 「거부」가 된다 (메이 12/11)
+  const approvalShown = () => approvalNodes().filter((e) => !oldApprovals.has(e)).some((e) => APPROVE_ALWAYS_RE.test(shownText(e)) || APPROVE_RE.test(shownText(e)))
+  const REJECT_RE = /거부|거절|reject|deny|decline|cancel|취소/i
   async function closeViewer() {
+    if (approvalShown()) return
     await trusted({ type: "trusted-key", key: "escape" })
     await sleep(800)
     for (let i = 0; i < 3 && chatCovered(); i++) {
       // 대화 패널을 닫는 '닫기 right_panel_close'·'프롬프트 지우기'는 누르지 않는다
-      const btn = findButtons(CLOSE_RE).filter((b) => !/right_panel|프롬프트|prompt/i.test(labelOf(b))).pop()
+      if (approvalShown()) break
+      const btn = findButtons(CLOSE_RE).filter((b) => !/right_panel|프롬프트|prompt/i.test(labelOf(b)) && !REJECT_RE.test(labelOf(b) + " " + shownText(b))).pop()
       if (!btn) break
-      await trustedClick(btn)
+      if (!(await trustedClick(btn))) (btn).click()
       await sleep(800)
     }
     if (projectUrl && location.href !== projectUrl) {
@@ -447,14 +603,33 @@
         await closeViewer()
       }
       const name = `may_${index + 1}_${job.jobId.slice(-4)}.jpg`
+      let refName = ""
+      if (job.refImageDataUrl) {
+        refName = `may_family_${job.jobId.slice(-4)}.jpg`
+        log(`${index + 1}번: 가족 사진을 먼저 올리는 중`)
+        if (!(await uploadImage({ imageDataUrl: job.refImageDataUrl }, refName))) {
+          diagnose("upload-family")
+          await update(job, { status: "failed", error: "Flow에 가족 사진을 올리지 못했어요." })
+          await send({ type: "generation-finished" })
+          return "stop"
+        }
+        await sleep(2000)
+      }
       log(`${index + 1}번 "${job.label}" 사진을 올리는 중`)
-      if (!(await uploadImage(job, name))) {
+      let up = await uploadImage(job, name)
+      if (!up) {
+        log(`${index + 1}번: 한 번 더 올려 볼게요`)
+        if (openedViewer || chatCovered()) await closeViewer()
+        await sleep(3000)
+        up = await uploadImage(job, name)
+      }
+      if (!up) {
         diagnose("upload")
         await update(job, { status: "failed", error: "Flow에 사진을 올리지 못했어요." })
         await send({ type: "generation-finished" })
         return "stop"
       }
-      await update(job, { status: "uploaded", fileName: name })
+      await update(job, { status: "uploaded", fileName: name, refName })
       await sleep(2000)
     }
     if (job.status === "uploaded") {
@@ -462,16 +637,21 @@
         openedViewer = false
         await closeViewer()
       }
-      const isImage = job.kind === "image"
-      const baseline = isImage ? currentImageKeys() : currentVideoKeys()
+      const baseline = job.kind === "image" ? currentImageKeys() : currentVideoKeys()
       const thumbBefore = resultThumbs().length
-      const message = isImage
-        ? `Use only the most recently uploaded image in this project (the photo I uploaded just now) as the reference ` +
-          `and generate exactly 1 image (a still picture, not a video) in vertical 9:16 portrait. ` +
-          `Do not ask me any questions, just start generating. Image prompt: ${job.prompt.replace(/\s+/g, " ")}`
-        : `Use only the most recently uploaded image in this project (the photo I uploaded just now) as the starting frame ` +
-          `and generate exactly 1 video in vertical 9:16 portrait. ` +
-          `Do not ask me any questions, just start generating. Video prompt: ${job.prompt.replace(/\s+/g, " ")}`
+      const message =
+        job.kind === "image" && job.refName
+          ? `Edit the image named ${job.fileName} (the photo I uploaded last) and generate exactly 1 image in vertical 9:16 portrait` +
+            `${job.imageModel ? ` with ${job.imageModel}` : ""}. The image named ${job.refName} is our family: put these same people ` +
+            `(same faces, hair, glasses, hair ties) into the edited ${job.fileName}. Do not make a video. ` +
+            `Do not ask me any questions, just start generating. Image prompt: ${job.prompt.replace(/\s+/g, " ")}`
+          : job.kind === "image"
+          ? `Edit only the most recently uploaded image in this project (the photo I uploaded just now) and generate exactly 1 image ` +
+            `in vertical 9:16 portrait${job.imageModel ? ` with ${job.imageModel}` : ""}. Do not make a video. ` +
+            `Do not ask me any questions, just start generating. Image prompt: ${job.prompt.replace(/\s+/g, " ")}`
+          : `Use only the most recently uploaded image in this project (the photo I uploaded just now) as the starting frame ` +
+            `and generate exactly 1 video in vertical 9:16 portrait, 3 seconds long, with no sound (silent, no audio, no music). ` +
+            `Do not ask me any questions, just start generating. Video prompt: ${job.prompt.replace(/\s+/g, " ")}`
       if (!(await fillChat(message)) || !(await submitChat())) {
         diagnose("send")
         await update(job, { error: "보내기 버튼을 못 눌렀어요. Flow 대화창의 → 를 직접 누르면 이어서 진행해요." })
@@ -484,7 +664,7 @@
         }
       }
       await update(job, { status: "running", sentAt: Date.now(), baseline, thumbBaseline: thumbBefore, error: "" })
-      log(`${index + 1}번 "${job.label}" ${isImage ? "이미지" : "영상"}를 만드는 중`)
+      log(`${index + 1}번 "${job.label}" 영상을 만드는 중`)
     }
 
     while (true) {
@@ -494,16 +674,50 @@
         continue
       }
       if (!(await state()).batch?.generating) return // 초기화·멈추기
-      if (clickApproval()) job.approvedAt = Date.now()
+      if (await clickApproval()) {
+        job.approvedAt = Date.now()
+        await sleep(3000)
+        continue
+      }
+      if (approvalShown()) {
+        // 질문이 아직 떠 있으면 다른 동작(썸네일 열기·Esc)을 하지 않고 기다린다
+        await sleep(POLL_MS)
+        continue
+      }
+      // Flow 생성 실패(「문제가 발생했습니다. 다시 시도해 주세요」+「계속」) → 두 번까지 「계속」을 눌러 다시 시도,
+      // 그래도 안 되면 이 사진만 실패로 넘기고 다음 사진으로 (메이 12/10)
+      if (/문제가 발생했습니다|Something went wrong|오류가 발생했습니다/.test(lastChatReply())) {
+        const retry = findButtons(/^(계속|다시 시도|Retry|Try again|Continue)$/i).pop()
+        if (retry && (job.retries || 0) < 2) {
+          job.retries = (job.retries || 0) + 1
+          log(`${index + 1}번: Flow 생성 실패 → '계속'을 눌러 다시 시도해요 (${job.retries}/2)`)
+          if (!(await trustedClick(retry))) (retry).click()
+          await sleep(8000)
+          continue
+        }
+        if ((job.retries || 0) >= 2) {
+          log(`${index + 1}번: Flow에서 두 번 다시 해도 실패했어요. 이 사진은 넘기고 다음으로 가요.`)
+          await update(job, { status: "failed", error: "Flow에서 생성이 계속 실패했어요.", sentAt: 0, fileName: "", refName: "", retries: 0 })
+          return
+        }
+      }
+      // 크레딧이 모자라면 Flow 는 질문처럼 답하고 영상을 안 만든다 → 기다리지 말고 멈추고 알린다 (메이 12/10: 개인 계정 2크레딧에서 멈춰 있었음)
+      if (/need \d+ credits|only have \d+ credits|not enough credits|get more credits|크레딧이 (부족|모자)/i.test(lastChatReply())) {
+        const msg = "Flow 크레딧이 모자라요. 크레딧이 있는 계정(울트라)으로 바꾸고 새 프로젝트에서 '영상 만들기 시작'을 다시 눌러 주세요."
+        log(msg)
+        for (const j of ((await state()).batch?.jobs || []).filter((x) => ["queued", "uploaded", "running"].includes(x.status))) {
+          await update(j, { status: "failed", error: msg })
+        }
+        return
+      }
       // 1분이 지나도 승인·결과가 없고 Flow 가 물음표로 끝나는 답을 했으면 사람에게 알린다(한 번만)
       if (!job.askedLogged && !job.approvedAt && Date.now() - (job.sentAt || Date.now()) > 60000 && /\?\s*$/.test(lastChatReply())) {
         job.askedLogged = true
         log(`${index + 1}번: Flow가 질문을 했어요. Flow 대화창에서 직접 답해 주면 이어서 기다려요.`)
       }
       const others = ((await state()).batch?.jobs || []).filter((j) => j.jobId !== job.jobId).flatMap((j) => j.claimed || [])
-      const isImage = job.kind === "image"
-      let video = isImage ? newImage([...(job.baseline || []), ...others]) : newVideo([...(job.baseline || []), ...others])
-      if (!video && !isImage) {
+      let video = job.kind === "image" ? newImage([...(job.baseline || []), ...others]) : newVideo([...(job.baseline || []), ...others])
+      if (!video && job.kind !== "image") {
         // 새 결과 썸네일이 생겼으면 마우스를 올려 영상을 불러온다
         const thumbs = resultThumbs()
         // 예전 버전에서 넘어온 작업은 기준 개수가 없다 → 처음부터 차례로 올려 보고, 다른 사진이 가져간 영상은 건너뛴다
@@ -517,7 +731,7 @@
           if (Date.now() - (lastOpen.get(thumb) || 0) > 30000) {
             lastOpen.set(thumb, Date.now())
             projectUrl = location.href
-            await trustedClick(thumb)
+            if (!(await trustedClick(thumb))) (thumb).click()
             for (let i = 0; i < 4 && !video; i++) {
               await sleep(1500)
               video = newVideo([...(job.baseline || []), ...others])
@@ -532,12 +746,12 @@
       }
       if (video) {
         await sleep(3000) // 주소가 자리 잡을 때까지
-        const src = videoSrc(video)
+        const src = job.kind === "image" ? video.currentSrc || video.src || "" : videoSrc(video)
         await update(job, { claimed: [...new Set([...(job.claimed || []), srcKey(src)])] })
         try {
           await deliver(video, job)
           await update(job, { status: "done", error: "" })
-          log(`${index + 1}번 "${job.label}" ${isImage ? "이미지" : "영상"}를 메이로 보냈어요.`)
+          log(`${index + 1}번 "${job.label}" ${job.kind === "image" ? "이미지" : "영상"}를 메이로 보냈어요.`)
           if (openedViewer) {
             openedViewer = false
             await closeViewer()
@@ -554,15 +768,17 @@
       }
       if (Date.now() - (job.sentAt || Date.now()) > JOB_TIMEOUT_MS) {
         diagnose("timeout")
-        const noResult = resultThumbs().length <= (job.thumbBaseline ?? 0)
-        await update(
-          job,
-          noResult
-            ? { status: "uploaded", error: "Flow에 결과가 안 생겼어요. 사진이 Flow에 있는지 확인한 뒤 다시 눌러 주세요." }
-            : { error: "12분 안에 영상을 찾지 못했어요." }
-        )
+        const noResult = resultThumbs().length <= (job.thumbBaseline ?? 0) && !(job.kind === "image" && newImage(job.baseline || []))
+        if (noResult) {
+          // Flow가 결과를 안 만들었다(실패·응답 없음) → 이 사진은 실패로 두고 다음 사진으로. 올린 기록을 지워서
+          // 다 끝난 뒤 「시작」을 다시 누르면 이 사진만 처음부터 새로 만든다 (메이 12/10: 수강생이 매번 손대지 않게)
+          log(`${index + 1}번: 결과가 안 나와서 넘어가요. 다 끝난 뒤 '시작'을 다시 누르면 이 사진만 새로 만들어요.`)
+          await update(job, { status: "failed", error: "Flow에서 결과가 안 나왔어요.", sentAt: 0, fileName: "", refName: "", retries: 0 })
+          return
+        }
+        await update(job, { error: "결과는 있는데 가져오지 못했어요." })
         await send({ type: "generation-finished" })
-        log("영상을 찾지 못해 멈췄어요(크레딧을 더 쓰지 않게). '진단 복사'를 보내 주세요. 다시 누르면 이 사진의 영상을 다시 찾아요.")
+        log("결과를 가져오지 못해 멈췄어요(크레딧을 더 쓰지 않게). '진단 복사'를 보내 주세요. 다시 누르면 가져오기만 다시 해요.")
         return "stop"
       }
       await sleep(POLL_MS)

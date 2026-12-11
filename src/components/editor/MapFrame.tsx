@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
  * 메이의 숙소여행지도 inside the app. The frame grows to its content's height so the page scrolls,
  * not a box inside it (same-origin file in public/, so its height can be read).
  */
-export function MapFrame({ view }: { view: "map" | "hot" }) {
+export function MapFrame({ view, onPick }: { view: "map" | "hot"; onPick?: (name: string, url: string) => void }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(900);
 
@@ -32,12 +32,23 @@ export function MapFrame({ view }: { view: "map" | "hot" }) {
     };
   }, [view]);
 
+  // 「이 숙소로 만들기」 inside the map posts the stay name here.
+  useEffect(() => {
+    if (!onPick) return;
+    const onMessage = (e: MessageEvent) => {
+      if (e.source !== frame.current?.contentWindow || e.data?.source !== "may-map" || e.data?.type !== "pick-stay") return;
+      onPick(String(e.data.name || ""), String(e.data.url || ""));
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [onPick]);
+
   return (
     <iframe
       key={view}
       ref={frame}
       title={view === "hot" ? "오늘 터진 릴스" : "메이의 숙소여행지도"}
-      src={`/travel-map.html?embed=1&view=${view}`}
+      src={`/api/travel-map?embed=1&view=${view}`}
       scrolling="no"
       style={{ height }}
       className="block w-full overflow-hidden border-0 bg-[#f6f7f9]"

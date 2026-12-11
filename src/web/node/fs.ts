@@ -160,8 +160,13 @@ export function existsSync(): boolean {
   return false;
 }
 
+/** No synchronous disk in the browser: callers (ffmpeg lookup) treat this like an empty folder. */
+export function readdirSync(): string[] {
+  throw new Error("readdirSync is not available in the browser");
+}
+
 export const promises = { readFile, writeFile, mkdir, readdir, rm, stat, copyFile, rename, cp, access, unlink, mkdtemp };
 export { readFile, writeFile, mkdir, readdir, rm, stat, copyFile, rename, cp, access, unlink, mkdtemp };
 // "import fs from \"node:fs/promises\"" gets this same default, so the promise functions sit on it too.
-const fsShim = { ...promises, promises, createReadStream, existsSync };
+const fsShim = { ...promises, promises, createReadStream, existsSync, readdirSync };
 export default fsShim;

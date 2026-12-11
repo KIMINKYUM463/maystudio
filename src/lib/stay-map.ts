@@ -12,7 +12,9 @@ export type MapStay = {
   views: number;
   comments: number;
   latest: string;
-  topReel: { url: string; views: number; label: string };
+  topReel: { url: string; views: number; label: string; tx?: string };
+  /** 쿠팡 트래블 상품 링크 (숙소지도의 상품 번호). Picking the stay imports photos·rooms from it right away. */
+  coupangUrl?: string;
 };
 
 /** Sorted by total views, most first. */
@@ -43,9 +45,12 @@ export function formatViews(views: number): string {
 export function productFromMapStay(stay: MapStay): Partial<Product> {
   return {
     name: stay.name,
-    region: stay.region.startsWith("해외") ? "" : stay.region,
+    // "서울 서울특별시" → "서울": the map repeats the city as its own district for some stays.
+    region: stay.region.startsWith("해외") ? "" : [...new Set(stay.region.split(/\s+/).map((w) => w.replace(/(특별시|광역시|특별자치시|특별자치도)$/, "")))].join(" "),
     stayType: STAY_TYPE[stay.type] ?? "숙소",
     category: stay.type === "여행상품" ? "package" : "stay",
-    notes: `다른 채널 릴스 ${stay.reels}개 · 누적 조회수 ${formatViews(stay.views)}회 · 댓글 ${formatViews(stay.comments)}개 (최근 ${stay.latest})`,
+    // Reel stats are shown in the ranking UI only; as "notes" the script AI read them as stay facts ("릴스 11개 합쳐 469만…").
+    refScript: (stay.topReel.tx ?? "").slice(0, 1500),
+    ...(stay.coupangUrl ? { sourceUrl: stay.coupangUrl, platform: "coupang" as const } : {}),
   };
 }

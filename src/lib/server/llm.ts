@@ -1,3 +1,4 @@
+import { CLAUDE_STYLE_POLISH_PROMPT, CLAUDE_STYLE_SYSTEM_PROMPT } from "../script/claude-style-prompt";
 import { z } from "zod";
 import { MAX_HASHTAGS, normalizeTag } from "../script/copy";
 import type { TextOverride } from "../script/generator";
@@ -6,12 +7,9 @@ import {
   cleanScript,
   distributeScript,
   MAY_MAX_CHARS,
-  MAY_POLISH_PROMPT,
   MAY_SHORTEN_PROMPT,
-  MAY_SYSTEM_PROMPT,
   scriptChars,
 } from "../script/may-prompt";
-import { activeLlmProvider } from "../settings-view";
 import type { Project, Scene, Settings } from "../types";
 
 const llmOutputSchema = z.object({
@@ -104,8 +102,33 @@ async function postJson(url: string, body: unknown, headers: Record<string, stri
 }
 
 /** `json`: ask for a JSON object (scene rewrite); off for plain-text scripts. */
+/**
+ * The provider actually used: the one picked in settings if its key is there, otherwise the first one with a key.
+ * Students put a key in but left "대본 AI" on "none", so every script came out as the template (메이 2026-12-10).
+ */
+export function activeProvider(settings: Settings): Settings["llmProvider"] {
+  const keys = { openai: settings.openaiKey, anthropic: settings.anthropicKey, gemini: settings.geminiKey } as const;
+  if (settings.llmProvider !== "none" && keys[settings.llmProvider]) return settings.llmProvider;
+  return (["gemini", "openai", "anthropic"] as const).find((p) => keys[p]) ?? "none";
+}
+
+/**
+ * 대본은 가장 좋은 모델로 고정 (메이 2026-12-10 「대본이 중요」). 제미나이는 3.1 Pro: 4-carbon·4-neon은 한 번에 약 100초라 너무 느리고 계절(「봄」)·숫자(23,125원)도 틀려서 뺌, 4-argon은 새 사용자 막힘. 설정의 모델은 사진 분류·매칭 같은 다른 일에 쓰고,
+ * 대본 쓰기·다듬기만 이 모델로 부른다. MAYSTUDIO_SCRIPT_MODEL_* env 로 바꿀 수 있다.
+ */
+export const SCRIPT_MODELS = {
+  gemini: process.env.MAYSTUDIO_SCRIPT_MODEL_GEMINI ?? "gemini-3.1-pro-preview",
+  anthropic: process.env.MAYSTUDIO_SCRIPT_MODEL_ANTHROPIC ?? "claude-opus-5-5",
+  openai: process.env.MAYSTUDIO_SCRIPT_MODEL_OPENAI ?? "gpt-5",
+} as const;
+
+/** Settings with the provider's top model for script writing. */
+export function scriptSettings(settings: Settings): Settings {
+  return { ...settings, geminiModel: SCRIPT_MODELS.gemini, anthropicModel: SCRIPT_MODELS.anthropic, openaiModel: SCRIPT_MODELS.openai };
+}
+
 export async function callProvider(settings: Settings, system: string, user: string, json = true): Promise<string> {
-  switch (activeLlmProvider(settings.llmProvider, (k) => Boolean(settings[k]))) {
+  switch (activeProvider(settings)) {
     case "openai": {
       const data = (await postJson(
         "https://api.openai.com/v1/chat/completions",
@@ -127,8 +150,7 @@ export async function callProvider(settings: Settings, system: string, user: str
       const data = (await postJson(
         "https://api.anthropic.com/v1/messages",
         { model: settings.anthropicModel, max_tokens: 2000, system, messages: [{ role: "user", content: user }] },
-        // The web edition calls from the browser; Anthropic refuses browser calls without this header.
-        { "x-api-key": settings.anthropicKey, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" },
+        { "x-api-key": settings.anthropicKey, "anthropic-version": "2023-06-01" },
       )) as { content?: Array<{ type: string; text?: string }> };
       return data.content?.find((c) => c.type === "text")?.text ?? "";
     }
@@ -151,10 +173,7 @@ export async function callProvider(settings: Settings, system: string, user: str
 }
 
 export function hasLlm(settings: Settings): boolean {
-  const key = { none: "", openai: settings.openaiKey, anthropic: settings.anthropicKey, gemini: settings.geminiKey }[
-    activeLlmProvider(settings.llmProvider, (k) => Boolean(settings[k]))
-  ];
-  return Boolean(key);
+  return activeProvider(settings) !== "none";
 }
 
 /** `hiddenName`: the stay name, which must not leak into the video (kit rule 1). */
@@ -198,10 +217,18 @@ export function parseLlmOutput(raw: unknown, keyword: string, hiddenName = ""): 
  * pass when it runs past 125 characters, then laid over the scenes sentence by sentence.
  */
 async function writeMayScript(project: Project, scenes: Scene[], settings: Settings): Promise<LlmResult> {
-  const ask = async (user: string) => cleanScript(await callProvider(settings, MAY_SYSTEM_PROMPT, user, false));
+  // 메이 2026-12-10: 클로드 대본 노트 구조 하나만 (훅 스타일 15개 공식 대신)
+  // Top model first; if the account can't use it (not enabled, quota), the settings model writes instead.
+  const ask = async (user: string) =>
+    cleanScript(
+      await callProvider(scriptSettings(settings), CLAUDE_STYLE_SYSTEM_PROMPT, user, false).catch((error) => {
+        console.error("[script] top model failed, using the settings model", error);
+        return callProvider(settings, CLAUDE_STYLE_SYSTEM_PROMPT, user, false);
+      }),
+    );
   let script = await ask(buildMayUserPrompt(project));
   if (!script) throw new Error("AI가 대본을 돌려주지 않았습니다.");
-  const polished = await ask(`${MAY_POLISH_PROMPT}
+  const polished = await ask(`${CLAUDE_STYLE_POLISH_PROMPT}
 
 ${script}`).catch(() => "");
   if (polished) script = polished;
@@ -217,7 +244,9 @@ ${script}`).catch(() => "");
   const overrides: Record<string, TextOverride> = {};
   for (const [id, line] of Object.entries(lines)) {
     // The hook keeps its rule-made cover caption (2 short lines); other captions follow the spoken line.
-    overrides[id] = id === scenes[0]?.id ? { narration: line } : { narration: line, caption: line.slice(0, 60) };
+    // With a reference script the hook is the reference's angle, so the cover says the same thing as the voice.
+    const keepCover = id === scenes[0]?.id && !project.product.refScript;
+    overrides[id] = keepCover ? { narration: line } : { narration: line, caption: line.slice(0, 60) };
   }
   return { overrides, hashtags: [], drop };
 }

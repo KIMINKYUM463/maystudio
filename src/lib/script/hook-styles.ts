@@ -24,7 +24,7 @@ export type HookStyleGuide = {
 
 /**
  * Hook styles templated from shopping-shorts scripts on Instagram, YouTube and TikTok
- * (benchmark 2026-11: @heo.jinny.gogo, @yomimom_travel, @gamsung.bnb, @bringyou_unni, 런비 lecture).
+ * (benchmark 2026-11: top travel reels).
  * Sample scripts use a non-visited voice ("~할 수 있어요") so they stay usable for any stay.
  */
 export const HOOK_STYLE_GUIDES: Record<HookAngle, HookStyleGuide> = {
@@ -41,7 +41,7 @@ export const HOOK_STYLE_GUIDES: Record<HookAngle, HookStyleGuide> = {
     ],
   },
   contrast: {
-    source: "감성비앤비 · 허지니 캡션 공통 · 유형과 시설의 엇갈림",
+    source: "캡션 공통 · 유형과 시설의 엇갈림",
     formula: "[숙소 유형]인데 + [예상 밖의 시설]에 진심",
     bestFor: "한옥·료칸·캠핑처럼 이미지가 정해진 숙소에 반전 시설이 있을 때",
     caution: "반전 시설이 사진에 안 보이면 바로 이탈해요. 첫 화면에 그 시설을 보여주세요.",
@@ -53,7 +53,7 @@ export const HOOK_STYLE_GUIDES: Record<HookAngle, HookStyleGuide> = {
     ],
   },
   curiosity: {
-    source: "런비 대본생성기 Ver1 · \"비행기표 당장 취소하세요\"",
+    source: "대본생성기 Ver1 · \"비행기표 당장 취소하세요\"",
     formula: "답을 숨긴 질문/명령 + 바로 다음 문장에서 힌트",
     bestFor: "사진 한 장으로 \"여기 어디?\"가 나오는 이색 숙소",
     caution: "끝까지 장소를 말하지 않아야 댓글이 달려요. 숙소 이름은 절대 쓰지 마세요.",
@@ -66,7 +66,7 @@ export const HOOK_STYLE_GUIDES: Record<HookAngle, HookStyleGuide> = {
     ],
   },
   empathy: {
-    source: "아이랑여행 민경 · 엄마 1인칭 공감형",
+    source: "엄마 1인칭 공감형",
     formula: "보는 사람의 지친 상황 + 여기선 다 풀린다",
     bestFor: "힐링·스파·독채처럼 '쉼'을 파는 숙소",
     caution: "공감 문장이 길면 이탈해요. 첫 문장은 2초 안에 끝내세요.",
@@ -78,7 +78,7 @@ export const HOOK_STYLE_GUIDES: Record<HookAngle, HookStyleGuide> = {
     ],
   },
   numbers: {
-    source: "고스테이 · 감성비앤비 · 숫자 훅 (\"서울에서 2시간\", \"단 11채\")",
+    source: "숫자 훅 (\"서울에서 2시간\", \"단 11채\")",
     formula: "거리·시간·개수·평점 같은 숫자 하나 + 그 숫자가 만드는 가치",
     bestFor: "접근성이 좋거나 희소한(객실 수 적은) 숙소",
     caution: "숫자는 반드시 사실만. 확인 안 된 수치는 쓰지 마세요.",
@@ -90,7 +90,7 @@ export const HOOK_STYLE_GUIDES: Record<HookAngle, HookStyleGuide> = {
     ],
   },
   twist: {
-    source: "허지니 33만회 · \"문만 열면 바로 낚시를 할 수 있는 말도 안 되는 숙소\"",
+    source: "레퍼런스 33만회 · \"문만 열면 바로 낚시를 할 수 있는 말도 안 되는 숙소\"",
     formula: "평범해 보이는 시작 + 문을 여는 순간의 반전",
     bestFor: "외관은 평범한데 안에 특별한 시설이 있는 숙소",
     caution: "반전 장면은 3초 안에 보여줘야 해요. 늦으면 이미 넘겨요.",
@@ -103,7 +103,7 @@ export const HOOK_STYLE_GUIDES: Record<HookAngle, HookStyleGuide> = {
     ],
   },
   story: {
-    source: "허지니 · 요미맘 · 1인칭 사연형",
+    source: "1인칭 사연형",
     formula: "작은 사건(찾다가/싸웠는데) + 그래서 발견한 곳",
     bestFor: "직접 다녀온 숙소 (다녀오지 않았다면 '찾다가'로만 써요)",
     caution: "가보지 않은 숙소를 다녀온 것처럼 쓰면 표시광고법 위반이에요.",
@@ -115,7 +115,7 @@ export const HOOK_STYLE_GUIDES: Record<HookAngle, HookStyleGuide> = {
     ],
   },
   tip: {
-    source: "감성비앤비 · 고스테이 · 귀띔/저장 유도형",
+    source: "귀띔/저장 유도형",
     formula: "[여행지] 가기 전에 + 이건 꼭 저장",
     bestFor: "인기 여행지(강릉·제주·부산)의 숨은 숙소",
     caution: "'꼭 저장'만 반복하면 광고처럼 보여요. 이유를 한 줄 붙이세요.",
@@ -127,7 +127,7 @@ export const HOOK_STYLE_GUIDES: Record<HookAngle, HookStyleGuide> = {
     ],
   },
   price: {
-    source: "허지니 45.8만회 · \"가장 럭셔리한 온천이 1인당 3만원대라구요?\"",
+    source: "레퍼런스 45.8만회 · \"가장 럭셔리한 온천이 1인당 3만원대라구요?\"",
     formula: "최고급 이미지 + 믿기 힘든 가격 + 물음표",
     bestFor: "가격이 확인된 특가·가성비 숙소",
     caution: "가격은 반드시 현재 판매가로. 특가 종료 후엔 영상이 거짓이 돼요.",
@@ -140,7 +140,7 @@ export const HOOK_STYLE_GUIDES: Record<HookAngle, HookStyleGuide> = {
     ],
   },
   overseas: {
-    source: "허지니 최고 반응(댓글 2.8만) · \"여기 몽골 아니고 한국이라고 합니다\"",
+    source: "레퍼런스 최고 반응(댓글 2.8만) · \"여기 몽골 아니고 한국이라고 합니다\"",
     formula: "해외 지명 + 아니고 한국 + 이국적 디테일",
     bestFor: "이국적인 건축·풍경(료칸, 겔, 유럽 마을, 북유럽 숲)",
     caution: "비교 대상이 사진과 실제로 닮아야 해요. 억지 비교는 역효과예요.",
@@ -152,7 +152,7 @@ export const HOOK_STYLE_GUIDES: Record<HookAngle, HookStyleGuide> = {
     ],
   },
   urgency: {
-    source: "요미맘트래블 44.7만 · \"‼️지금 바로 예약 가능합니다\" (댓글/좋아요 6~10배)",
+    source: "레퍼런스 44.7만 · \"‼️지금 바로 예약 가능합니다\" (댓글/좋아요 6~10배)",
     formula: "지금/곧 마감 + 무엇을 놓치는지",
     bestFor: "성수기·특가·한정 객실처럼 실제로 기간이 있는 숙소",
     caution: "가짜 마감은 금지예요. 실제 기간·재고가 있을 때만 쓰세요.",
@@ -164,7 +164,7 @@ export const HOOK_STYLE_GUIDES: Record<HookAngle, HookStyleGuide> = {
     ],
   },
   secret: {
-    source: "민경 · 감성비앤비 · \"아직 많이들 모르시는\", \"전화 예약만 받는 곳\"",
+    source: "\"아직 많이들 모르시는\", \"전화 예약만 받는 곳\"",
     formula: "아직 모르는 곳 + 나만 알려주는 이유",
     bestFor: "신규 오픈·소규모 독채·검색에 잘 안 나오는 숙소",
     caution: "유명 숙소에 쓰면 신뢰가 깨져요. 정말 덜 알려진 곳에만 쓰세요.",
@@ -176,7 +176,7 @@ export const HOOK_STYLE_GUIDES: Record<HookAngle, HookStyleGuide> = {
     ],
   },
   sensory: {
-    source: "런비 대본생성기 Ver2 · \"당장 물멍하러 떠나고 싶은 분들\"",
+    source: "대본생성기 Ver2 · \"당장 물멍하러 떠나고 싶은 분들\"",
     formula: "감각 욕구(물멍·불멍·온기) + 소리·온도·빛 묘사",
     bestFor: "풍경·물소리·조명이 좋은 감성 숙소",
     caution: "형용사만 쌓으면 흐려져요. 시설 이름을 한 번은 정확히 말하세요.",
@@ -188,7 +188,7 @@ export const HOOK_STYLE_GUIDES: Record<HookAngle, HookStyleGuide> = {
     ],
   },
   target: {
-    source: "런비 대본생성기 Ver3 '타깃 저격' · 민경 · 요미맘",
+    source: "대본생성기 Ver3 '타깃 저격'",
     formula: "딱 그 사람 호출 + 그 사람의 걱정 해결",
     bestFor: "아이·부모님·커플·반려견 등 대상이 분명한 숙소",
     caution: "대상을 하나만 고르세요. 둘 이상이면 아무도 내 얘기라고 안 느껴요.",

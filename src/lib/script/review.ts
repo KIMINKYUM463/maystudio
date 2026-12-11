@@ -19,7 +19,7 @@ import { audienceOf, romanceFor, type Audience } from "./romance";
 import { speechSeconds, wrapLines } from "./subtitles";
 
 /**
- * Story beats of the benchmark reels (@heo.jinny.gogo, ~16.5s, one continuous spoken story):
+ * Story beats of the benchmark reels (benchmark reels, ~16.5s, one continuous spoken story):
  * ① "사우나를 내방처럼 쓸 수 있는 숙소가 있어요." → ② "여기가 요즘 … 한옥감성 온천호텔인데"
  * → ③ "방안에 사우나에, 대형 욕조까지 있어서 가족들 다같이 몸 지지기 너무 좋더라구요."
  * → ④ "무료 조식도 진짜 맛있고 보드게임도 빌려주니까" → ⑤ "우리끼리 주말 힐링 제대로 하고왔어요."
@@ -69,7 +69,7 @@ export function extrasLine(extras: string[], product: Pick<Product, "features" |
   return romanceFor(product).narration;
 }
 
-/** Benchmark (런비) closes on urgency + save ("방 다 차기 전에 무조건 저장부터 해 두세요"). */
+/** Benchmark reels close on urgency + save ("방 다 차기 전에 무조건 저장부터 해 두세요"). */
 /** Rotated so a channel's reels don't all end on the same sentence. */
 const CLOSINGS = [
   (season: string) => `${season} 방 다 차기 전에 꼭 저장해두세요.`,
@@ -83,7 +83,7 @@ export function closingLine(audience: Audience, season: string, visited: boolean
     : CLOSINGS[variant % CLOSINGS.length](season);
 }
 
-/** Water facilities sell stays (런비: "물놀이 시설이 있는 숙소가 돈 되는 숙소"); they open the reel. */
+/** Water facilities sell stays ("물놀이 시설이 있는 숙소가 돈 되는 숙소"); they open the reel. */
 export const WATER_PATTERN = /수영장|풀|스파|자쿠지|온천|노천|욕조|히노끼|사우나|워터/;
 
 /** Beat "kicker": the benchmark saves its strongest point for "심지어 노천탕은 오션뷰에". */

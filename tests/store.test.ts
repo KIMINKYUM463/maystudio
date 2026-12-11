@@ -17,7 +17,8 @@ describe("store", () => {
     const created = await store.createProject({ instagramHandle: "@me", defaultCommentKeyword: "강릉" });
     expect(store.isValidId(created.id)).toBe(true);
     expect(created.style.watermark).toBe("@me");
-    expect(created.copy.commentKeyword).toBe("강릉");
+    // Each reel picks its own keyword from its script now; a new project starts empty.
+    expect(created.copy.commentKeyword).toBe("");
 
     const updated = await store.updateProject(created.id, (p) => ({ ...p, title: "바뀐 제목" }));
     expect(updated.title).toBe("바뀐 제목");
@@ -46,6 +47,6 @@ describe("store", () => {
   it("returns default settings when none are saved", async () => {
     const settings = await store.getSettings();
     expect(settings.llmProvider).toBe("none");
-    expect(settings.defaultCommentKeyword).toBe("숙소");
+    expect(settings.defaultCommentKeyword).toBe("");
   });
 });

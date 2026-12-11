@@ -1,6 +1,6 @@
 import React from "react";
 import { Video } from "@remotion/media";
-import { AbsoluteFill, Img, interpolate, Sequence, spring, useCurrentFrame, useRemotionEnvironment, useVideoConfig } from "remotion";
+import { AbsoluteFill, Freeze, Img, interpolate, Sequence, spring, useCurrentFrame, useRemotionEnvironment, useVideoConfig } from "remotion";
 import type { TimedChunk } from "../lib/script/subtitles";
 import type { CameraMove, Style } from "../lib/types";
 import type { VideoProduct, VideoShot } from "../lib/video/props";
@@ -89,20 +89,49 @@ export function usePremountFrames(): number {
   return useRemotionEnvironment().isPlayer ? 30 : 0;
 }
 
+/** Clips we make are 4s unless the file says otherwise; never play faster than this (메이 12/10: 최대 2배속). */
+const DEFAULT_CLIP_SEC = 4;
+const MAX_CLIP_SPEED = 2;
+const MIN_CLIP_SPEED = 1;
+
 const Shot: React.FC<MediaProps & { shot: VideoShot }> = ({ shot, ...media }) => {
   const { fps } = useVideoConfig();
+  // Show the whole camera move: speed the clip up so what's left after the lead trim fits the cut (1x~2x).
+  // 「여기까지만 쓰기」 (메이 12/11): a clip that warps halfway is used only up to endSec. Too short for the cut → no slow-motion (메이: 0.7배속 너무 느림),
+  // then it holds its last good frame (reads as the camera stopping) instead of playing into the broken part.
+  const clipSec = shot.videoSec ?? DEFAULT_CLIP_SEC;
+  const endSec = shot.endSec ? Math.min(shot.endSec, clipSec) : clipSec;
+  const lead = shot.startSec ? Math.min(shot.startSec, endSec - 0.2) : shot.endSec && endSec < CLIP_LEAD_TRIM_SEC + 1 ? 0 : CLIP_LEAD_TRIM_SEC;
+  const usable = Math.max(0.2, endSec - lead);
+  const cutSec = media.durationInFrames / fps;
+  const rate = Math.min(MAX_CLIP_SPEED, Math.max(MIN_CLIP_SPEED, usable / Math.max(0.1, cutSec)));
+  const playFrames = Math.max(1, Math.floor((usable / rate) * fps));
+  const hold = Boolean(shot.endSec || shot.startSec) && playFrames < media.durationInFrames;
+  const video = (
+    <Video
+      src={shot.videoSrc ?? ""}
+      trimBefore={Math.round(lead * fps)}
+      playbackRate={rate}
+      muted
+      style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", filter: GRADE.clip }}
+    />
+  );
   return (
     <AbsoluteFill>
       <CameraImage src={shot.imageSrc} {...media} intensity={shot.videoSrc ? 0 : media.intensity} />
       {shot.videoSrc ? (
-        <Video
-          src={shot.videoSrc}
-          trimBefore={Math.round(CLIP_LEAD_TRIM_SEC * fps)}
-          // A cut longer than the clip (~3.5s after the trim) replays it instead of freezing on the last frame.
-          loop
-          muted
-          style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", filter: GRADE.clip }}
-        />
+        hold ? (
+          <>
+            <Sequence durationInFrames={playFrames} layout="none">
+              {video}
+            </Sequence>
+            <Sequence from={playFrames} layout="none">
+              <Freeze frame={playFrames - 1}>{video}</Freeze>
+            </Sequence>
+          </>
+        ) : (
+          video
+        )
       ) : null}
       <AbsoluteFill style={{ background: GRADE.vignette }} />
       {shot.videoSrc ? <AiClipLabel /> : null}
@@ -136,17 +165,21 @@ const AiClipLabel: React.FC = () => (
   </div>
 );
 
-/** Splits a scene evenly across its shots (kit: cut every 1~1.5s under one narration line). */
-export const SceneMedia: React.FC<MediaProps & { shots: VideoShot[] }> = ({ shots, camera, durationInFrames, ...rest }) => {
+/**
+ * Shots of one scene. With `cutFrames` (where each shot starts), cuts land where a subtitle phrase starts, so the
+ * picture changes together with the subtitle (메이 12/10 「자막이랑 영상이랑 바뀌는 컷 전환이 안 맞는」); otherwise even split.
+ */
+export const SceneMedia: React.FC<MediaProps & { shots: VideoShot[]; cutFrames?: number[] }> = ({ shots, camera, durationInFrames, cutFrames, ...rest }) => {
   const premountFor = usePremountFrames();
   if (shots.length === 0) return <CameraImage src={null} camera={camera} durationInFrames={durationInFrames} {...rest} />;
   const per = Math.max(1, Math.floor(durationInFrames / shots.length));
+  const starts = cutFrames && cutFrames.length === shots.length ? cutFrames : shots.map((_, i) => i * per);
   const start = Math.max(0, CUT_CAMERAS.indexOf(camera));
   return (
     <>
       {shots.map((shot, i) => {
-        const from = i * per;
-        const length = i === shots.length - 1 ? durationInFrames - from : per;
+        const from = starts[i];
+        const length = Math.max(1, (i === shots.length - 1 ? durationInFrames : starts[i + 1]) - from);
         return (
           <Sequence key={i} from={from} durationInFrames={length} premountFor={premountFor}>
             <Shot
@@ -187,7 +220,8 @@ export const Caption: React.FC<{
   accent: string;
   animate?: boolean;
   delay?: number;
-}> = ({ text, theme, size, accent, animate = true, delay = 0 }) => {
+  lineHeight?: number;
+}> = ({ text, theme, size, accent, animate = true, delay = 0, lineHeight = 1.22 }) => {
   const animated = useEntrance(delay, theme.highlightAccent);
   const { opacity, translateY, scale } = animate ? animated : STATIC_ENTRANCE;
   const lines = text.split("\n").filter((l) => l.trim().length > 0);
@@ -199,7 +233,7 @@ export const Caption: React.FC<{
         fontFamily: theme.captionFont,
         fontWeight: theme.captionWeight,
         fontSize: size,
-        lineHeight: 1.22,
+        lineHeight,
         letterSpacing: theme.letterSpacing,
         color: theme.captionColor,
         textAlign: "center",
@@ -366,7 +400,7 @@ export const Subtitles: React.FC<{
   /** Motion graphics on: numbers in the accent colour and a quick pop as each phrase appears. */
   accent?: string;
   /** 메이 스타일: exact CSS values (weight, letter-spacing, black outline + glow, no band, one line). */
-  may?: { weight: number; letterSpacing: number; shadow: string };
+  may?: { weight: number; letterSpacing: number; shadow: string; strokeColor?: string };
 }> = ({ chunks, font, size, centerY, stroke = 0, accent, may }) => {
   const frame = useCurrentFrame();
   const current = chunks.find((c) => frame >= c.from && frame < c.from + c.durationInFrames);
@@ -400,7 +434,7 @@ export const Subtitles: React.FC<{
           textAlign: "center",
           wordBreak: "keep-all",
           // Stroke is centred on the outline, so 28px draws 14px outside once paint-order puts it behind the fill.
-          WebkitTextStroke: may ? `${stroke}px #000` : stroke ? `${stroke}px #111` : "3px rgba(0,0,0,0.55)",
+          WebkitTextStroke: may ? `${stroke}px ${may.strokeColor ?? "#000"}` : stroke ? `${stroke}px #111` : "3px rgba(0,0,0,0.55)",
           paintOrder: "stroke fill",
           textShadow: may
             ? may.shadow
@@ -425,13 +459,14 @@ export const Overlay: React.FC<{ style: Style; theme: Theme; logoSrc: string | n
       {style.watermark ? (
         <div
           style={{
+            // 메이 12/10 「더 아래로 · 조금 더 크게」: 58% → 70%, 40 → 56px.
             position: "absolute",
-            top: "58%",
+            top: "70%",
             width: "100%",
             textAlign: "center",
             fontFamily: FONT.sans,
             fontWeight: 600,
-            fontSize: 40,
+            fontSize: style.watermarkSize ?? 56,
             color: "rgba(255,255,255,0.3)",
           }}
         >
@@ -461,7 +496,7 @@ const PillOverlay: React.FC<{ style: Style; logoSrc: string | null }> = ({ style
           bottom: SAFE_BOTTOM - 70,
           fontFamily: FONT.sans,
           fontWeight: 700,
-          fontSize: 34,
+          fontSize: Math.round(((style.watermarkSize ?? 56) * 34) / 56),
           color: "rgba(255,255,255,0.75)",
           textShadow: "0 2px 10px rgba(0,0,0,0.6)",
         }}

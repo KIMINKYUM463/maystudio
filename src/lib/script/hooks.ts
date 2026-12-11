@@ -108,7 +108,7 @@ export const HOOK_LIBRARY: Record<HookAngle, HookTemplate[]> = {
 };
 
 /**
- * "review" template (benchmark @heo.jinny.gogo): `caption` is the two-line cover/carousel hook
+ * "review" template (benchmark reels): `caption` is the two-line cover/carousel hook
  * ("프라이빗 사우나가\n방안에 있어요"), `narration` the spoken first sentence of the story
  * ("사우나를 내 방처럼 쓸 수 있는 숙소가 있어요."). The last line of each angle needs no slots.
  */
@@ -125,7 +125,7 @@ export const REVIEW_HOOK_LIBRARY: Record<HookAngle, HookTemplate[]> = {
   curiosity: [
     { caption: "{region}에 숨어있는\n비밀의 {stayType}", narration: "{region}에 이런 {stayType:이} 숨어 있는 거 아셨어요?" },
     { caption: "여기 해외 아니고\n국내입니다", narration: "여기 해외 아니고 국내에 있는 숙소예요." },
-    // 런비 lecture's top hook.
+    // top lecture hook.
     { caption: "비행기표\n당장 취소하세요", narration: "비행기표 당장 취소하세요. 국내에 이런 곳이 숨어 있었어요." },
   ],
   empathy: [
@@ -139,7 +139,7 @@ export const REVIEW_HOOK_LIBRARY: Record<HookAngle, HookTemplate[]> = {
   ],
   twist: [
     { caption: "문만 열고 나가면\n{feature}", narration: "문만 열고 나가면 바로 {feature:이} 있는 숙소가 있어요." },
-    // @heo.jinny.gogo 33만 views: "문만 열면 바로 낚시를 할 수 있는 말도 안되는 숙소가 있어요".
+    // benchmark 33만 views: "문만 열면 바로 낚시를 할 수 있는 말도 안되는 숙소가 있어요".
     { caption: "{feature:이} 있는\n말도 안 되는 숙소", narration: "문만 열면 바로 {feature:이} 있는 말도 안 되는 숙소가 있어요." },
     { caption: "평범한 숙소인 줄\n알았는데", narration: "겉으론 평범한 숙소인 줄 알았는데, 안에 들어가면 얘기가 달라요." },
   ],
@@ -155,7 +155,7 @@ export const REVIEW_HOOK_LIBRARY: Record<HookAngle, HookTemplate[]> = {
     { caption: "{stayType:이}\n{price}라구요?", narration: "{price}에 이런 {stayType:이} 있다고 합니다." },
     { caption: "{price:에}\n{feature}까지 있어요", narration: "{price:에} {feature}까지 누릴 수 있는 곳이 있어요." },
     { caption: "가격 보고\n눈을 의심했어요", narration: "가격 보고 눈을 의심했어요." },
-    // @heo.jinny.gogo 45.8만 views: "가장 럭셔리한 온천이 1인당 3만원대라구요?".
+    // benchmark 45.8만 views: "가장 럭셔리한 온천이 1인당 3만원대라구요?".
     { caption: "{feature:이} 있는데\n{price}라구요?", narration: "{feature:이} 있는 {stayType:이} {price}라구요?" },
   ],
   overseas: [

@@ -9,69 +9,34 @@ import { DEFAULT_REPLICATE_MODEL, REPLICATE_I2V_MODELS } from "@/lib/replicate-m
 import { LLM_PROVIDERS, SECRET_SETTING_KEYS, type Settings } from "@/lib/types";
 import { announceSettingsSaved } from "./SettingsDialog";
 
-const STUDENT = process.env.NEXT_PUBLIC_MAYSTUDIO_STUDENT === "1";
-
 type PlainSettings = Omit<Settings, SecretKey>;
 type PlainKey = keyof PlainSettings;
 
 const PROVIDER_LABELS: Record<Settings["llmProvider"], string> = {
-  none: "자동 (키를 넣은 AI를 써요. 키가 없으면 템플릿 대본)",
+  none: "사용 안 함 (템플릿 대본)",
   openai: "OpenAI (GPT)",
   anthropic: "Anthropic (Claude)",
   gemini: "Google (Gemini)",
 };
 
-const MODEL_FIELD: Record<
-  Exclude<Settings["llmProvider"], "none">,
-  "openaiModel" | "anthropicModel" | "geminiModel"
-> = {
+const MODEL_FIELD: Record<Exclude<Settings["llmProvider"], "none">, "openaiModel" | "anthropicModel" | "geminiModel"> = {
   openai: "openaiModel",
   anthropic: "anthropicModel",
   gemini: "geminiModel",
 };
 
-const SECRETS: Array<{
-  key: SecretKey;
-  label: string;
-  hint: string;
-  href: string;
-}> = [
-  {
-    key: "openaiKey",
-    label: "OpenAI API 키",
-    hint: "AI 대본(GPT)과 OpenAI 음성에 함께 쓰여요.",
-    href: "https://platform.openai.com/api-keys",
-  },
-  {
-    key: "anthropicKey",
-    label: "Anthropic API 키",
-    hint: "Claude로 대본을 쓸 때 필요해요.",
-    href: "https://console.anthropic.com/settings/keys",
-  },
-  {
-    key: "geminiKey",
-    label: "Gemini API 키",
-    hint: "Gemini로 대본을 쓸 때 필요해요.",
-    href: "https://aistudio.google.com/apikey",
-  },
-  {
-    key: "typecastKey",
-    label: "Typecast API 키",
-    hint: "한국어 나레이션 목소리. 키가 있으면 새 숏폼에 자동으로 켜져요.",
-    href: "https://typecast.ai/developers",
-  },
-  {
-    key: "elevenlabsKey",
-    label: "ElevenLabs API 키",
-    hint: "자연스러운 한국어 음성이 필요할 때.",
-    href: "https://elevenlabs.io/app/settings/api-keys",
-  },
+const SECRETS: Array<{ key: SecretKey; label: string; hint: string; href: string }> = [
+  { key: "openaiKey", label: "OpenAI API 키", hint: "AI 대본(GPT)과 OpenAI 음성에 함께 쓰여요.", href: "https://platform.openai.com/api-keys" },
+  { key: "anthropicKey", label: "Anthropic API 키", hint: "Claude로 대본을 쓸 때 필요해요.", href: "https://console.anthropic.com/settings/keys" },
+  { key: "geminiKey", label: "Gemini API 키", hint: "Gemini로 대본을 쓸 때 필요해요.", href: "https://aistudio.google.com/apikey" },
+  { key: "typecastKey", label: "Typecast API 키", hint: "한국어 나레이션 목소리. 키가 있으면 새 숏폼에 자동으로 켜져요.", href: "https://typecast.ai/developers" },
   {
     key: "fishaudioKey",
     label: "Fish Audio API 키",
     hint: "무료 모델(s3-pro-free)로 읽어요. 목소리는 Fish Audio 사이트에서 고른 목소리의 ID를 붙여 넣어요.",
     href: "https://fish.audio/app/api-keys",
   },
+  { key: "elevenlabsKey", label: "ElevenLabs API 키", hint: "자연스러운 한국어 음성이 필요할 때.", href: "https://elevenlabs.io/app/settings/api-keys" },
   {
     key: "replicateKey",
     label: "AI 영상 키 (Replicate)",
@@ -96,14 +61,9 @@ const META_SECRETS: typeof SECRETS = [
 ];
 
 const INTERVALS = [1, 2, 3, 6, 12, 24];
+const SHOW_REEL_COLLECT = false;
 
-type ReelStatus = {
-  reels: number;
-  runs: number;
-  lastRun: number | null;
-  lastError: string | null;
-  failed: { account: string; error: string }[];
-};
+type ReelStatus = { reels: number; runs: number; lastRun: number | null; lastError: string | null; failed: { account: string; error: string }[] };
 
 const SECRET_KEYS = new Set<string>(SECRET_SETTING_KEYS);
 
@@ -120,6 +80,31 @@ export function SettingsForm() {
   const [reelStatus, setReelStatus] = useState<ReelStatus | null>(null);
   const [reelBusy, setReelBusy] = useState<"connect" | "collect" | null>(null);
 
+  const [familyBusy, setFamilyBusy] = useState(false);
+
+  async function familyPhoto(file: File | null) {
+    setFamilyBusy(true);
+    try {
+      let res: Response;
+      if (file) {
+        const body = new FormData();
+        body.set("file", file);
+        res = await fetch("/api/settings/family", { method: "POST", body });
+      } else {
+        res = await fetch("/api/settings/family", { method: "DELETE" });
+      }
+      const data = (await res.json()) as { settings?: MaskedSettings; error?: string };
+      if (!res.ok || !data.settings) throw new Error(data.error || "가족 사진을 저장하지 못했어요.");
+      setSaved(data.settings);
+      setForm((f) => (f ? { ...f, familyPhotoFile: data.settings!.familyPhotoFile } : f));
+      toast.success(file ? "가족 사진을 저장했어요. 숙소마다 계속 이 사진을 써요." : "가족 사진을 지웠어요.");
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setFamilyBusy(false);
+    }
+  }
+
   function adopt(settings: MaskedSettings) {
     setSaved(settings);
     setForm(plainPart(settings));
@@ -130,8 +115,9 @@ export function SettingsForm() {
     api<{ settings: MaskedSettings }>("/api/settings")
       .then(({ settings }) => adopt(settings))
       .catch((error) => toast.error(errorMessage(error)));
-    api<ReelStatus>("/api/reels/collect")
-      .then(setReelStatus)
+    if (SHOW_REEL_COLLECT)
+      api<ReelStatus>("/api/reels/collect")
+        .then(setReelStatus)
       .catch(() => {});
   }, []);
 
@@ -190,9 +176,7 @@ export function SettingsForm() {
     setReelBusy("collect");
     try {
       await persist();
-      const next = await api<ReelStatus>("/api/reels/collect", {
-        method: "POST",
-      });
+      const next = await api<ReelStatus>("/api/reels/collect", { method: "POST" });
       setReelStatus(next);
       if (next.lastError) toast.error(next.lastError);
       else toast.success(`릴스 ${next.reels}개를 모았어요.`);
@@ -213,12 +197,7 @@ export function SettingsForm() {
         hint={
           <>
             {s.hint}{" "}
-            <a
-              href={s.href}
-              target="_blank"
-              rel="noreferrer"
-              className="text-accent underline-offset-2 hover:underline"
-            >
+            <a href={s.href} target="_blank" rel="noreferrer" className="text-accent underline-offset-2 hover:underline">
               키 발급
             </a>
           </>
@@ -254,10 +233,7 @@ export function SettingsForm() {
   return (
     <div className="flex flex-col gap-5">
       <Card>
-        <SectionTitle
-          title="AI 대본"
-          description="키가 없으면 내장 훅 라이브러리로 대본을 만들어요. AI를 쓰면 상품마다 더 자연스러운 문장이 나와요."
-        />
+        <SectionTitle title="AI 대본" description="키가 없으면 내장 훅 라이브러리로 대본을 만들어요. AI를 쓰면 상품마다 더 자연스러운 문장이 나와요." />
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="AI 제공자" htmlFor="llmProvider">
             <select
@@ -282,11 +258,10 @@ export function SettingsForm() {
       </Card>
 
       <Card>
-        <SectionTitle
-          title="API 키"
-          description="이 컴퓨터에만 저장되고, 화면에는 일부만 보여요. 요금은 키 주인 계정으로 나가요."
-        />
-        <div className="flex flex-col gap-4">{SECRETS.map(secretField)}</div>
+        <SectionTitle title="API 키" description="이 컴퓨터의 data/settings.json에만 저장되고, 화면에는 일부만 보여요." />
+        <div className="flex flex-col gap-4">
+          {SECRETS.map(secretField)}
+        </div>
       </Card>
 
       <Card>
@@ -294,19 +269,11 @@ export function SettingsForm() {
           title="사진을 AI 영상으로 (Replicate)"
           description="숙소 사진을 몇 초짜리 움직이는 영상으로 바꿔요. 자막·로고는 자동으로 위에 얹혀요. 만든 만큼 Replicate 요금이 나가요."
         />
-        <Field
-          label="모델"
-          hint={REPLICATE_I2V_MODELS.find((m) => m.id === form.replicateModel)?.hint}
-          htmlFor="replicateModel"
-        >
+        <Field label="모델" hint={REPLICATE_I2V_MODELS.find((m) => m.id === form.replicateModel)?.hint} htmlFor="replicateModel">
           <select
             id="replicateModel"
             className={inputClass}
-            value={
-              REPLICATE_I2V_MODELS.some((m) => m.id === form.replicateModel)
-                ? form.replicateModel
-                : DEFAULT_REPLICATE_MODEL
-            }
+            value={REPLICATE_I2V_MODELS.some((m) => m.id === form.replicateModel) ? form.replicateModel : DEFAULT_REPLICATE_MODEL}
             onChange={(e) => set("replicateModel", e.target.value)}
           >
             {REPLICATE_I2V_MODELS.map((m) => (
@@ -318,123 +285,135 @@ export function SettingsForm() {
         </Field>
       </Card>
 
-      {/* 수강생판엔 릴스 수집·채널 기본값이 없음(강사 PC 전용) */}
-      {STUDENT ? null : (
-        <>
-          <Card>
-            <SectionTitle
-              title="릴스 자동 수집 (메타 공식 연결)"
-              description="지켜볼 여행 릴스 계정의 조회수·댓글을 정해진 시간마다 모아서 숙소 지도의 '오늘 터진 릴스'를 새로 채워요. 앱이 켜져 있는 동안 돌아가요."
-            />
-            <div className="flex flex-col gap-4">
-              {META_SECRETS.map(secretField)}
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="메타 앱 ID (선택)" htmlFor="metaAppId">
-                  <input id="metaAppId" className={inputClass} inputMode="numeric" {...text("metaAppId")} />
-                </Field>
-                <Field
-                  label="연결된 인스타 계정"
-                  htmlFor="igUserId"
-                  hint="키를 넣고 '연결 확인'을 누르면 자동으로 채워져요."
-                >
-                  <div className="flex items-center gap-2">
-                    <input
-                      id="igUserId"
-                      className={inputClass}
-                      readOnly
-                      value={form.igUserId}
-                      placeholder="아직 연결 안 됨"
-                    />
-                    <Button
-                      size="sm"
-                      onClick={connectMeta}
-                      loading={reelBusy === "connect"}
-                      disabled={Boolean(reelBusy)}
-                    >
-                      연결 확인
-                    </Button>
-                  </div>
-                </Field>
-              </div>
-              <Field
-                label="지켜볼 인스타 계정"
-                htmlFor="reelAccounts"
-                hint="한 줄에 하나씩, @아이디나 프로필 주소로 넣어요. 비즈니스·크리에이터 계정만 읽을 수 있어요."
-              >
-                <textarea
-                  id="reelAccounts"
-                  rows={5}
-                  className={`${inputClass} h-auto py-2 font-mono text-[13px]`}
-                  placeholder={"@travel_account1\n@travel_account2"}
-                  {...text("reelAccounts")}
-                />
-              </Field>
-              <div className="flex flex-wrap items-end gap-4">
-                <Field label="수집 간격" htmlFor="reelIntervalHours">
-                  <select
-                    id="reelIntervalHours"
-                    className={inputClass}
-                    value={form.reelIntervalHours}
-                    onChange={(e) => set("reelIntervalHours", Number(e.target.value))}
-                  >
-                    {INTERVALS.map((h) => (
-                      <option key={h} value={h}>
-                        {h}시간마다
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                <Button onClick={collectNow} loading={reelBusy === "collect"} disabled={Boolean(reelBusy)}>
-                  지금 수집
+      {/* 릴스 자동 수집은 우선 숨김 (메이 2026-12-10). 오늘 터진 릴스는 숙소지도 자료로 채워져요. 다시 켜려면 SHOW_REEL_COLLECT = true. */}
+      {SHOW_REEL_COLLECT ? (
+      <Card>
+        <SectionTitle
+          title="릴스 자동 수집 (메타 공식 연결)"
+          description="지켜볼 여행 릴스 계정의 조회수·댓글을 정해진 시간마다 모아서 숙소 지도의 '오늘 터진 릴스'를 새로 채워요. 앱이 켜져 있는 동안 돌아가요."
+        />
+        <div className="flex flex-col gap-4">
+          {META_SECRETS.map(secretField)}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="메타 앱 ID (선택)" htmlFor="metaAppId">
+              <input id="metaAppId" className={inputClass} inputMode="numeric" {...text("metaAppId")} />
+            </Field>
+            <Field label="연결된 인스타 계정" htmlFor="igUserId" hint="키를 넣고 '연결 확인'을 누르면 자동으로 채워져요.">
+              <div className="flex items-center gap-2">
+                <input id="igUserId" className={inputClass} readOnly value={form.igUserId} placeholder="아직 연결 안 됨" />
+                <Button size="sm" onClick={connectMeta} loading={reelBusy === "connect"} disabled={Boolean(reelBusy)}>
+                  연결 확인
                 </Button>
               </div>
-              {reelStatus ? (
-                <p className="text-xs text-muted" role="status">
-                  {reelStatus.lastRun
-                    ? `마지막 수집 ${new Date(reelStatus.lastRun).toLocaleString("ko-KR")} · 릴스 ${reelStatus.reels}개 · 누적 ${reelStatus.runs}회`
-                    : "아직 수집한 적 없어요."}
-                  {reelStatus.failed.length
-                    ? ` · 실패 ${reelStatus.failed.length}개 계정 (${reelStatus.failed
-                        .slice(0, 3)
-                        .map((f) => "@" + f.account)
-                        .join(", ")})`
-                    : ""}
-                  {reelStatus.lastError ? <span className="mt-1 block text-danger">{reelStatus.lastError}</span> : null}
-                </p>
-              ) : null}
-            </div>
-          </Card>
+            </Field>
+          </div>
+          <Field
+            label="지켜볼 인스타 계정"
+            htmlFor="reelAccounts"
+            hint="한 줄에 하나씩, @아이디나 프로필 주소로 넣어요. 비즈니스·크리에이터 계정만 읽을 수 있어요."
+          >
+            <textarea
+              id="reelAccounts"
+              rows={5}
+              className={`${inputClass} h-auto py-2 font-mono text-[13px]`}
+              placeholder={"@travel_account1\n@travel_account2"}
+              {...text("reelAccounts")}
+            />
+          </Field>
+          <div className="flex flex-wrap items-end gap-4">
+            <Field label="수집 간격" htmlFor="reelIntervalHours">
+              <select
+                id="reelIntervalHours"
+                className={inputClass}
+                value={form.reelIntervalHours}
+                onChange={(e) => set("reelIntervalHours", Number(e.target.value))}
+              >
+                {INTERVALS.map((h) => (
+                  <option key={h} value={h}>
+                    {h}시간마다
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Button onClick={collectNow} loading={reelBusy === "collect"} disabled={Boolean(reelBusy)}>
+              지금 수집
+            </Button>
+          </div>
+          {reelStatus ? (
+            <p className="text-xs text-muted" role="status">
+              {reelStatus.lastRun
+                ? `마지막 수집 ${new Date(reelStatus.lastRun).toLocaleString("ko-KR")} · 릴스 ${reelStatus.reels}개 · 누적 ${reelStatus.runs}회`
+                : "아직 수집한 적 없어요."}
+              {reelStatus.failed.length
+                ? ` · 실패 ${reelStatus.failed.length}개 계정 (${reelStatus.failed.slice(0, 3).map((f) => "@" + f.account).join(", ")})`
+                : ""}
+              {reelStatus.lastError ? <span className="mt-1 block text-danger">{reelStatus.lastError}</span> : null}
+            </p>
+          ) : null}
+        </div>
+      </Card>
+      ) : null}
 
-          <Card>
-            <SectionTitle title="채널 기본값" description="새 프로젝트를 만들 때 자동으로 들어가요." />
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="인스타그램 아이디 (워터마크)" htmlFor="instagramHandle">
-                <input
-                  id="instagramHandle"
-                  className={inputClass}
-                  maxLength={30}
-                  placeholder="@my_travel"
-                  {...text("instagramHandle")}
-                />
-              </Field>
-              <Field label="기본 댓글 키워드" htmlFor="defaultCommentKeyword">
-                <input
-                  id="defaultCommentKeyword"
-                  className={inputClass}
-                  maxLength={10}
-                  {...text("defaultCommentKeyword")}
-                />
-              </Field>
-              <Field label="링크 페이지 제목" htmlFor="linkPageTitle">
-                <input id="linkPageTitle" className={inputClass} maxLength={40} {...text("linkPageTitle")} />
-              </Field>
-              <Field label="링크 페이지 소개" htmlFor="linkPageBio">
-                <input id="linkPageBio" className={inputClass} maxLength={120} {...text("linkPageBio")} />
-              </Field>
-            </div>
-          </Card>
-        </>
-      )}
+      <Card>
+        <SectionTitle
+          title="우리 가족"
+          description="한 번 올려 두면 모든 숙소에서 계속 써요. 사진 카드의 「사람」을 「우리 가족」으로 두면 이 가족이 그 장면에 들어가요(카메라 보고 웃어도 돼요)."
+        />
+        <div className="grid gap-4 sm:grid-cols-[160px_1fr]">
+          <div className="flex flex-col gap-2">
+            {form.familyPhotoFile ? (
+              // eslint-disable-next-line @next/next/no-img-element -- our own settings API
+              <img
+                src={`/api/settings/family?v=${encodeURIComponent(form.familyPhotoFile)}`}
+                alt="가족 기준 사진"
+                className="aspect-square w-full rounded-xl border border-line object-cover"
+              />
+            ) : (
+              <div className="flex aspect-square w-full items-center justify-center rounded-xl border border-dashed border-line text-xs text-muted">
+                가족 사진 없음
+              </div>
+            )}
+            <label className="cursor-pointer rounded-lg border border-line bg-surface px-3 py-1.5 text-center text-xs font-semibold hover:border-faint">
+              {familyBusy ? "저장 중…" : form.familyPhotoFile ? "사진 바꾸기" : "가족 사진 올리기"}
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="hidden"
+                disabled={familyBusy}
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = "";
+                  if (f) void familyPhoto(f);
+                }}
+              />
+            </label>
+            {form.familyPhotoFile ? (
+              <button type="button" onClick={() => void familyPhoto(null)} disabled={familyBusy} className="text-xs text-muted hover:text-fg hover:underline">
+                사진 지우기
+              </button>
+            ) : null}
+          </div>
+          <div className="flex flex-col gap-4">
+            <Field label="가족 구성" hint="사진 속 가족을 짧게. 예: 엄마, 아빠, 7살 딸(빨간 곱창밴드), 5살 아들(동그란 안경)" htmlFor="familyMembers">
+              <input id="familyMembers" className={inputClass} maxLength={120} placeholder="엄마, 아빠, 7살 딸, 5살 아들" {...text("familyMembers")} />
+            </Field>
+            <Field label="엄마 소매" hint="비워 두면 계절에 맞춰 자동(겨울 두꺼운 니트·여름 린넨 반팔 등). 적으면 계절과 상관없이 이 옷으로 나와요" htmlFor="momSleeves">
+              <input id="momSleeves" className={inputClass} maxLength={80} placeholder="비우면 계절에 맞게 자동" {...text("momSleeves")} />
+            </Field>
+            <p className="text-xs text-muted">가족 사진은 이미지를 만들 때만 AI에 같이 보내요. 가족·소매 글은 아래 「저장하기」를 눌러야 저장돼요.</p>
+          </div>
+        </div>
+      </Card>
+
+      <Card>
+        <SectionTitle title="채널 기본값" description="새 프로젝트를 만들 때 자동으로 들어가요." />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="인스타그램 아이디 (워터마크)" htmlFor="instagramHandle">
+            <input id="instagramHandle" className={inputClass} maxLength={30} placeholder="@my_travel" {...text("instagramHandle")} />
+          </Field>
+          <p className="self-end text-xs text-muted">댓글 키워드는 숙소마다 대본의 핵심 소구점으로 자동으로 정해져요(예: 온천·바다·캠핑). 훅·대본 단계에서 바꿀 수 있어요.</p>
+        </div>
+      </Card>
 
       <div className="flex justify-end">
         <Button variant="primary" size="lg" onClick={save} loading={saving}>

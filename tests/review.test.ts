@@ -188,8 +188,8 @@ describe("review caption", () => {
   const scenes = generateReviewScript(project, 1).scenes;
   const { caption, pinnedComment, linkNumber } = buildCopy(project, hookLineFor(scenes, "review"), "쉼");
 
-  it("opens with the ad label and the spoken hook", () => {
-    expect(caption.split("\n")[0]).toBe(`[광고] ${scenes[0].narration}😳`);
+  it("opens with the spoken hook (no [광고] in front, 메이 12/10)", () => {
+    expect(caption.split("\n")[0]).toBe(`${scenes[0].narration}😳`);
   });
   it("follows the benchmark layout: story, checks, any-comment DM, numbered profile link, disclosure, tags", () => {
     const order = ["✔️", "한 번쯤은 꼭 가보셨으면 좋겠어요.", "아무 댓글이나", "프로필링크 3번", "🩵 바로가기 : @my_travel", "수수료", "#"];

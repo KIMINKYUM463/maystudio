@@ -1,13 +1,18 @@
 import type { Project, ProjectPatch, Scene } from "./types";
 
-/** Reorders/relabels existing assets (and flips image/video choice); unknown ids are ignored and omitted assets are kept at the end. */
+/** Reorders/relabels existing assets; unknown ids are ignored and omitted assets are kept at the end. */
 function mergeAssets(current: Project["assets"], patch: NonNullable<ProjectPatch["assets"]>): Project["assets"] {
   const byId = new Map(current.map((a) => [a.id, a]));
   const ordered = patch.flatMap((p) => {
     const asset = byId.get(p.id);
     if (!asset) return [];
     byId.delete(p.id);
-    return [{ ...asset, label: p.label ?? asset.label, useImage: p.useImage ?? asset.useImage, picked: p.picked ?? asset.picked, videoPrompt: p.videoPrompt ?? asset.videoPrompt }];
+    return [{ ...asset, label: p.label ?? asset.label, videoPrompt: p.videoPrompt ?? asset.videoPrompt, final: p.final ?? asset.final, people: p.people ?? asset.people, clipEndSec: p.clipEndSec ?? asset.clipEndSec, clipStartSec: p.clipStartSec ?? asset.clipStartSec,
+      // 검수 표시는 화면이 본 회차가 서버와 같을 때만 받는다: 다시 만들어져 「좋음」으로 돌아간 뒤 예전 화면의 자동 저장이
+      // 「영상만 다시」를 되살리지 않게 (메이 12/11)
+      ...((p.revision ?? 0) === (asset.revision ?? 0)
+        ? { review: p.review ?? asset.review, reviewFixes: p.reviewFixes ?? asset.reviewFixes, reviewNote: p.reviewNote ?? asset.reviewNote }
+        : {}) }];
   });
   return [...ordered, ...byId.values()];
 }

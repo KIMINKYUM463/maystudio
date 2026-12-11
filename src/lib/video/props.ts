@@ -1,6 +1,6 @@
 import { THEMES } from "../../remotion/theme";
 import { quoteFromNotes } from "../review-quote";
-import { activeClip, type CameraMove, type Product, type Project, type Scene, type SceneKind, type Style, type TemplateId } from "../types";
+import type { CameraMove, Product, Project, Scene, SceneKind, Style, TemplateId } from "../types";
 
 export const FPS = 30;
 export const VIDEO_WIDTH = 1080;
@@ -16,10 +16,16 @@ export function transitionFramesFor(template: TemplateId): number {
 }
 /** Silence kept after a narration line so it is not cut by the next transition. */
 /** Breath after each line; TTS edge silence is trimmed at generation, so this is the whole gap. */
-const NARRATION_TAIL_SEC = 0.2;
+const NARRATION_TAIL_SEC = 0.08;
 
 /** One cut inside a scene: the photo, plus its AI clip when one was uploaded. */
-export type VideoShot = { imageSrc: string; videoSrc: string | null };
+export type VideoShot = { imageSrc: string; videoSrc: string | null; videoSec?: number; /** 「여기까지만 쓰기」 */ endSec?: number; /** 「여기부터 쓰기」 */ startSec?: number };
+
+/** The clip length saved in its file name by saveVideoClip ("…-clip-xxxx-d4.03.mp4"). */
+export function clipSecFromFile(file: string | undefined): number | undefined {
+  const m = file ? /-d(\d+(?:\.\d+)?)\.[a-z0-9]+$/i.exec(file) : null;
+  return m ? Number(m[1]) : undefined;
+}
 
 export type VideoScene = {
   id: string;
@@ -33,6 +39,10 @@ export type VideoScene = {
   camera: CameraMove;
   durationInFrames: number;
   audioSrc: string | null;
+  /** Word start times in the narration clip (seconds); subtitles appear with the voice when present. */
+  wordStarts?: number[];
+  /** 자막 나누기·합치기 (words per chunk). */
+  subtitleSplits?: number[];
 };
 
 export type VideoProduct = Pick<
@@ -57,9 +67,13 @@ export type CarouselProps = VideoProps & { slideIndex: number };
 export const CAROUSEL_TEXT_SLIDES = 3;
 export const CAROUSEL_MAX_SLIDES = 6;
 
-export function sceneDurationSec(scene: Scene, useAudio: boolean): number {
-  const audio = useAudio && scene.audioFile ? (scene.audioDurationSec ?? 0) + NARRATION_TAIL_SEC : 0;
-  return Math.max(scene.durationSec, audio);
+/**
+ * With narration, a scene lasts exactly as long as its voice plus the sentence gap — the script's planned length
+ * used to win when longer and left dead air after the line (메이 12/10 「무음 구간 남은 곳도 있고」).
+ */
+export function sceneDurationSec(scene: Scene, useAudio: boolean, gapSec = NARRATION_TAIL_SEC): number {
+  if (useAudio && scene.audioFile && scene.audioDurationSec) return Math.max(0.5, scene.audioDurationSec + gapSec);
+  return scene.durationSec;
 }
 
 /**
@@ -73,8 +87,7 @@ export function buildVideoProps(project: Project, resolveFile: (file: string) =>
     const shots = [scene.assetId, ...scene.extraAssetIds].flatMap((assetId) => {
       const asset = assetId ? assetsById.get(assetId) : undefined;
       if (!asset) return [];
-      const clip = activeClip(asset);
-      return [{ imageSrc: resolveFile(asset.file), videoSrc: clip ? resolveFile(clip) : null }];
+      return [{ imageSrc: resolveFile(asset.file), videoSrc: asset.videoFile ? resolveFile(asset.videoFile) : null, videoSec: clipSecFromFile(asset.videoFile), endSec: asset.videoFile && asset.clipEndSec ? asset.clipEndSec : undefined, startSec: asset.videoFile && asset.clipStartSec ? asset.clipStartSec : undefined }];
     });
     return {
       id: scene.id,
@@ -84,8 +97,10 @@ export function buildVideoProps(project: Project, resolveFile: (file: string) =>
       subCaption: scene.subCaption,
       narration: scene.narration,
       camera: scene.camera,
-      durationInFrames: Math.round(sceneDurationSec(scene, useAudio) * FPS),
+      durationInFrames: Math.round(sceneDurationSec(scene, useAudio, project.style.sentenceGapSec ?? NARRATION_TAIL_SEC) * FPS),
       audioSrc: useAudio && scene.audioFile ? resolveFile(scene.audioFile) : null,
+      wordStarts: useAudio && scene.audioFile ? scene.wordStarts : undefined,
+      subtitleSplits: scene.subtitleSplits,
     };
   });
   const { name, region, priceText, originalPriceText, rating, features, platform } = project.product;
@@ -93,7 +108,8 @@ export function buildVideoProps(project: Project, resolveFile: (file: string) =>
   return {
     scenes,
     style: project.style,
-    product: { name, region, priceText, originalPriceText, rating, features, platform, reviewQuote },
+    // The place shows nowhere in the video unless the user turns it on (every template reads product.region).
+    product: { name, region: project.style.showPlace ? region : "", priceText, originalPriceText, rating, features, platform, reviewQuote },
     bgmSrc: project.style.bgmFile ? resolveFile(project.style.bgmFile) : null,
     logoSrc: project.style.logoFile ? resolveFile(project.style.logoFile) : null,
     photos: project.assets.map((a) => resolveFile(a.file)),

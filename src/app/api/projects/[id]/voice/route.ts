@@ -25,7 +25,7 @@ export const POST = route(async (_request: Request, { params }: Ctx) => {
     ...current,
     scenes: current.scenes.map((s) => {
       const v = voiced.get(s.id);
-      return v && v.narration === s.narration ? { ...s, audioFile: v.audioFile, audioDurationSec: v.audioDurationSec } : s;
+      return v && v.narration === s.narration ? { ...s, audioFile: v.audioFile, audioDurationSec: v.audioDurationSec, wordStarts: v.wordStarts } : s;
     }),
   }));
   return Response.json({ project: saved });

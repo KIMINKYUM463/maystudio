@@ -5,7 +5,8 @@ import { createDemoProject } from "@/lib/server/demo";
 import { BadRequestError, readJsonBody, route } from "@/lib/server/http";
 import { createProject, duplicateProject, getClicks, getSettings, listProjects, saveProject } from "@/lib/server/store";
 import { findIdea, IDEA_THEMES, productFromIdea } from "@/lib/stay-ideas";
-import { findMapStay, productFromMapStay } from "@/lib/stay-map";
+import { productFromMapStay } from "@/lib/stay-map";
+import { findMapStayLive } from "@/lib/server/stay-map-live";
 import type { Project } from "@/lib/types";
 import { z } from "zod";
 
@@ -27,7 +28,7 @@ const createSchema = z.object({
 });
 
 async function createFromMapStay(name: string): Promise<Project> {
-  const stay = findMapStay(name);
+  const stay = await findMapStayLive(name);
   if (!stay) throw new BadRequestError("지도에서 찾을 수 없는 숙소입니다.");
   const project = await createProject(await getSettings());
   return saveProject({ ...project, title: stay.name, product: { ...project.product, ...productFromMapStay(stay) } });

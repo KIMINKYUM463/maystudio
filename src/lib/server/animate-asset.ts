@@ -1,7 +1,13 @@
+import { crop916 } from "./season-asset";
+import { ensureFocusX } from "./photo-focus";
 import { promises as fs } from "node:fs";
-import { buildVideoPrompt, detectPromptType, labelHasPeople, type PromptTypeId } from "../script/video-prompts";
+import { buildVideoPrompt, detectPromptType, finalVideoPrompt, labelHasPeople, type PromptTypeId } from "../script/video-prompts";
 import type { Project } from "../types";
 import { deleteProjectFile, saveVideoClip } from "./assets";
+import { smoothClip } from "./video-smooth";
+import { fixText } from "../script/review-fixes";
+import { callProvider } from "./llm";
+import { REVIEW_NOTE_TO_ENGLISH } from "./review-translate";
 import { BadRequestError } from "./http";
 import {
   createI2vPrediction,
@@ -30,7 +36,7 @@ async function setJob(id: string, assetId: string, animateJobId: string | undefi
  * their copy, so the photo never points at a file another poller deleted.
  */
 async function attachClip(id: string, assetId: string, jobId: string, buffer: Buffer): Promise<Project> {
-  const videoFile = await saveVideoClip(id, assetId, buffer);
+  const videoFile = await saveVideoClip(id, assetId, await smoothClip(buffer));
   let previous: string | undefined;
   let attached = false;
   try {
@@ -40,7 +46,14 @@ async function attachClip(id: string, assetId: string, jobId: string, buffer: Bu
       if (asset.animateJobId !== jobId) return p;
       attached = true;
       previous = asset.videoFile;
-      return { ...p, assets: p.assets.map((a) => (a.id === assetId ? { ...a, videoFile, animateJobId: undefined } : a)) };
+      return {
+        ...p,
+        assets: p.assets.map((a) =>
+          a.id === assetId
+            ? { ...a, videoFile, animateJobId: undefined, clipEndSec: undefined, clipStartSec: undefined, ...(a.review === "video" || a.review === "image" ? { review: "ok" as const, reviewFixes: [], reviewNote: "", revision: (a.revision ?? 1) + 1 } : {}) }
+            : a,
+        ),
+      };
     });
     if (!attached) await deleteProjectFile(id, videoFile);
     return project;
@@ -55,16 +68,32 @@ async function attachClip(id: string, assetId: string, jobId: string, buffer: Bu
 export async function startAssetAnimate(
   id: string,
   assetId: string,
-  options: { promptType?: string; withPeople?: boolean; prompt?: string } = {},
+  options: { promptType?: string; withPeople?: boolean; fix?: string } = {},
 ): Promise<AnimateResult> {
   const [project, settings] = await Promise.all([getProject(id), getSettings()]);
   const asset = project.assets.find((a) => a.id === assetId);
   if (!asset) throw new BadRequestError("사진을 찾을 수 없습니다.");
   if (asset.animateJobId) return { project, status: "processing" };
   const type = PROMPT_TYPE_IDS.has(options.promptType ?? "") ? (options.promptType as PromptTypeId) : detectPromptType(asset.label, asset.group);
-  const prompt = options.prompt?.trim() || buildVideoPrompt(type, options.withPeople ?? labelHasPeople(asset.label));
+  // A photo set to 「우리 가족」 has people in it now, so the clip must not be told "no people" (메이 12/10).
+  const people = options.withPeople ?? (asset.people === "family" || labelHasPeople(asset.label));
+  // The AI's per-photo line wins unless the user picked a template type by hand.
+  const base = asset.videoPrompt && !options.promptType ? finalVideoPrompt(asset.videoPrompt, people) : buildVideoPrompt(type, people);
+  // 카드의 「AI 영상 다시 만들기」도 검수 고칠 점(버튼·메모)을 넣는다 (메이 12/11: 바로 다시 만들기 눌렀는데 적용되냐)
+  let fix = options.fix?.trim() ?? "";
+  if (!fix && (asset.review === "video" || asset.review === "image")) {
+    const chips = fixText(asset.reviewFixes, "video");
+    const note = asset.reviewNote?.trim()
+      ? (await callProvider(settings, REVIEW_NOTE_TO_ENGLISH, asset.reviewNote.trim(), false).catch(() => "")).replace(/\s+/g, " ").trim().slice(0, 400)
+      : "";
+    fix = [chips, note].filter(Boolean).join(" ");
+  }
+  const prompt = fix ? `${base} Fix from review: ${fix}` : base;
   const bytes = await fs.readFile(projectFilePath(id, asset.file));
-  const prediction = await createI2vPrediction(settings, imageDataUri(bytes, asset.file), prompt);
+  // Seedance follows the photo's own shape and ignores aspect_ratio: a 4:3 listing photo came back as a 1664×1248 landscape
+  // clip (메이 2026-12-11). Every model gets a 9:16 still, so every clip is vertical.
+  const vertical = await crop916(bytes, await ensureFocusX(id, assetId, bytes).catch(() => 0.5)).catch(() => bytes);
+  const prediction = await createI2vPrediction(settings, imageDataUri(vertical, vertical === bytes ? asset.file : "still.jpg"), prompt);
   return { project: await setJob(id, assetId, prediction.id), status: "starting" };
 }
 

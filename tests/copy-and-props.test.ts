@@ -4,7 +4,7 @@ import {
   buildHashtags,
   COUPANG_DISCLOSURE,
   fillDmLink,
-  hasDisclosureFirst,
+  hasDisclosure,
   LINK_PLACEHOLDER,
   MAX_HASHTAGS,
 } from "@/lib/script/copy";
@@ -17,20 +17,21 @@ describe("copy", () => {
   const { product } = project;
   const coupang = { ...project, product: { ...product, platform: "coupang" as const } };
 
-  it("opens with a disclosure, hides the stay name and ends with the keyword", () => {
+  it("has a disclosure (not in front of the hook), hides the stay name and ends with the keyword", () => {
     const copy = buildCopy(project, "강릉에서 1박 8만원대?\n이 퀄리티 실화", "쉼");
     const lines = copy.caption.split("\n");
-    expect(hasDisclosureFirst(copy.caption)).toBe(true);
-    expect(lines[1]).toBe("강릉에서 1박 8만원대? 이 퀄리티 실화");
+    expect(hasDisclosure(copy.caption)).toBe(true);
+    expect(lines[0]).toBe("강릉에서 1박 8만원대? 이 퀄리티 실화");
     expect(lines.at(-1)).toContain("'쉼'");
     expect(copy.caption).not.toContain(product.name);
     expect(copy.pinnedComment).toContain("'쉼'");
   });
 
-  it("uses Coupang's exact Partners sentence as the first caption line", () => {
+  it("uses Coupang's exact Partners sentence in the caption (below the hook)", () => {
     const { caption, dmTemplate } = buildCopy(coupang, "훅", "쉼");
-    expect(caption.split("\n")[0]).toBe(COUPANG_DISCLOSURE);
-    expect(dmTemplate).toContain(COUPANG_DISCLOSURE);
+    expect(caption.split("\n")[0]).toBe("훅");
+    expect(caption.split("\n")).toContain(COUPANG_DISCLOSURE);
+    expect(dmTemplate).toContain("구매 시 쿠팡파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다");
   });
 
   it("shows the name in the caption only when showName is on", () => {
@@ -39,8 +40,9 @@ describe("copy", () => {
   });
 
   it("detects a caption whose first line lost its disclosure", () => {
-    expect(hasDisclosureFirst("훅\n[광고] ...")).toBe(false);
-    expect(hasDisclosureFirst(`  ${COUPANG_DISCLOSURE}\n훅`)).toBe(true);
+    expect(hasDisclosure("훅\n[광고] ...")).toBe(true);
+    expect(hasDisclosure("훅만 있어요")).toBe(false);
+    expect(hasDisclosure(`  ${COUPANG_DISCLOSURE}\n훅`)).toBe(true);
   });
 
   it("limits hashtags to unique, space-free tags", () => {
@@ -51,11 +53,11 @@ describe("copy", () => {
     expect(tags[0]).toBe("강원숙소");
   });
 
-  it("DM reveals the name, discloses the affiliate link and fills the placeholder", () => {
+  it("DM uses 메이's wording, discloses the affiliate link and fills the placeholder", () => {
     const { dmTemplate } = buildCopy(project, "훅", "숙소");
-    expect(dmTemplate).toContain("오션뷰 감성 스테이예요");
+    expect(dmTemplate.startsWith("안녕하세요! \n요청하신 정보 알려드려요 👇")).toBe(true);
     expect(dmTemplate).toContain(LINK_PLACEHOLDER);
-    expect(dmTemplate).toContain("#광고");
+    expect(dmTemplate).toContain("수수료를 제공받습니다");
     expect(fillDmLink(dmTemplate, "https://x.test/go/1")).toContain("https://x.test/go/1");
     expect(dmTemplate).not.toMatch(/\n\n\n/);
   });
@@ -83,15 +85,15 @@ describe("video props", () => {
       { imageSrc: "assets/a2.jpg", videoSrc: "assets/a2-clip.mp4" },
       { imageSrc: "assets/a3.jpg", videoSrc: null },
     ]);
-    // 사용자가 '이미지'를 고르면 영상은 남겨 두고 사진을 쓴다
-    const still = { ...withClip, assets: withClip.assets.map((a) => (a.id === "a2" ? { ...a, useImage: true } : a)) };
-    expect(buildVideoProps(still, (f) => f).scenes[0].shots[0]).toEqual({ imageSrc: "assets/a2.jpg", videoSrc: null });
   });
 
   it("stretches a scene to fit its narration only when a voice is enabled", () => {
     const scene = { ...project.scenes[0], durationSec: 2, audioFile: "audio/a.mp3", audioDurationSec: 3 };
     expect(sceneDurationSec(scene, false)).toBe(2);
-    expect(sceneDurationSec(scene, true)).toBeCloseTo(3.2);
+    expect(sceneDurationSec(scene, true)).toBeCloseTo(3.08);
+    // A planned length longer than the voice no longer adds dead air.
+    expect(sceneDurationSec({ ...scene, durationSec: 5 }, true)).toBeCloseTo(3.08);
+    expect(sceneDurationSec(scene, true, 0)).toBeCloseTo(3);
     const voiced = { ...project, voice: { ...project.voice, provider: "openai" as const }, scenes: [scene] };
     const props = buildVideoProps(voiced, (f) => f);
     expect(props.scenes[0].audioSrc).toBe("audio/a.mp3");

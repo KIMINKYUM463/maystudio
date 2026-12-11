@@ -32,7 +32,10 @@ const nextConfig: NextConfig = {
           sharp: MISC,
           "@/lib/server/render-job": browser("./src/web/render-job.ts"),
         }
-      : {},
+      : {
+          // The computer edition never runs the in-browser server; bundling it would pull server modules into the page.
+          "@/web/WebBackend": "./src/web/WebBackendOff.tsx",
+        },
   },
 };
 

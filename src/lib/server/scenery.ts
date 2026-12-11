@@ -4,6 +4,7 @@ import { MAX_ASSETS, MAX_SCENE_SHOTS, type Asset, type Project, type Scene, type
 import { deleteProjectFile, saveImageAsset } from "./assets";
 import { callProvider, extractJson, hasLlm } from "./llm";
 import { askVision, visionReady } from "./photo-classify";
+import { resolveSeason } from "../script/season-prompts";
 
 /**
  * Free scenery between the stay's own photos: 1~2 shots that fit what the line says ("바다 보면서" →
@@ -41,17 +42,18 @@ export function sceneryCandidates<T extends { title?: string | null; url: string
   return fresh.filter((r) => words.some((w) => (r.title ?? "").toLowerCase().includes(w)));
 }
 
-const CHECK_PROMPT = (query: string) =>
-  `Is this mainly an outdoor nature or landscape photo that roughly fits "${query}"?
+const CHECK_PROMPT = (query: string, season = "") =>
+  `Is this mainly an outdoor nature or landscape photo that roughly fits "${query}"?${season ? `
+It will play in a ${season} reel: say false if it clearly shows another season (e.g. green summer trees or cherry blossoms in a winter reel).` : ""}
 Say false only if: a building, pool, bath or other facility is the main subject; a person is the main subject;
 it is a frost/ice/texture close-up or abstract pattern; or it shows text or logos.
 JSON only: {"ok":true} or {"ok":false}`;
 
 /** The vision AI confirms the photo really is plain scenery (titles lie: "Pine Forest" was frost on glass). */
-export async function looksLikeScenery(bytes: Buffer, query: string, settings: Settings): Promise<boolean> {
+export async function looksLikeScenery(bytes: Buffer, query: string, settings: Settings, season = ""): Promise<boolean> {
   if (!visionReady(settings)) return true;
   try {
-    const text = await askVision(settings, [{ index: 0, mime: "image/jpeg", data: bytes.toString("base64") }], CHECK_PROMPT(query));
+    const text = await askVision(settings, [{ index: 0, mime: "image/jpeg", data: bytes.toString("base64") }], CHECK_PROMPT(query, season));
     return z.object({ ok: z.boolean() }).parse(extractJson(text)).ok;
   } catch {
     return false;
@@ -59,6 +61,64 @@ export async function looksLikeScenery(bytes: Buffer, query: string, settings: S
 }
 
 const CHECKS_PER_SCENE = 4;
+
+/**
+ * 한국관광공사 포토코리아 (TourAPI PhotoGalleryService1, 2026-12-10 메이): Korean scenery near the stay. Every photo in this
+ * gallery is 공공누리 제1유형 (출처 표시, 변경·상업 이용 가능), so it may be cropped, recoloured and animated.
+ * Used instead of Openverse when the server has TOURAPI_KEY (data.go.kr 일반 인증키).
+ */
+const TOUR_GALLERY = "https://apis.data.go.kr/B551011/PhotoGalleryService1/gallerySearchList1";
+type TourPhoto = { galWebImageUrl?: string; galTitle?: string; galPhotographer?: string; galSearchKeyword?: string };
+
+export async function tourSearch(keyword: string, key = process.env.TOURAPI_KEY ?? ""): Promise<Found[]> {
+  if (!key || !keyword.trim()) return [];
+  const params = new URLSearchParams({ serviceKey: key, MobileOS: "ETC", MobileApp: "maystudio", _type: "json", numOfRows: "20", pageNo: "1", keyword: keyword.trim() });
+  const res = await fetch(`${TOUR_GALLERY}?${params}`, { signal: AbortSignal.timeout(15_000) });
+  if (!res.ok) throw new Error(`관광사진 검색 실패 (${res.status})`);
+  const data = (await res.json()) as { response?: { body?: { items?: { item?: TourPhoto | TourPhoto[] } | "" } } };
+  const items = data.response?.body?.items;
+  const list = items && typeof items === "object" ? items.item : undefined;
+  return (Array.isArray(list) ? list : list ? [list] : [])
+    .filter((p) => p.galWebImageUrl)
+    .map((p) => ({
+      title: p.galTitle ?? "",
+      url: p.galWebImageUrl!,
+      // The caption names the source only: a place title would give the stay's area away.
+      creator: p.galPhotographer ? `한국관광공사 포토코리아 · ${p.galPhotographer.replace(/^한국관광공사\s*/, "")}` : "한국관광공사 포토코리아",
+      license: "kogl1",
+      license_version: "",
+      foreign_landing_url: "https://korean.visitkorea.or.kr",
+      width: 0,
+      height: 0,
+    }));
+}
+
+const TOUR_QUERY_PROMPT = `You pick Korean tourism scenery photos for a travel reel. You get the stay's region and script lines, each with an "id".
+For EACH id write one short KOREAN search keyword (1~2 words) for an outdoor scene near that region that fits the line's mood:
+a mountain, beach, lake, valley, forest, night view, snow scene or famous natural sight of that area (e.g. "설악산", "경포해변", "남산 야경", "눈 덮인 숲").
+Nature, sky and city night views only. Never hotels, pools, hot springs, baths, rooms, restaurants or people.
+Output JSON only, keyed by the given ids: {"queries":{"proof":"남산 야경","closing":"설경"}}`;
+
+/** "서울 중구" → "서울", "강원 양양" → "양양": the most specific place word for a fallback gallery search. */
+export function tourPlace(region: string): string {
+  const words = region.split(/[\s,·]+/).filter(Boolean).map((w) => w.replace(/(특별시|광역시|특별자치도|특별자치시|시|군|구|도)$/, ""));
+  return words.at(-1) || words[0] || "";
+}
+
+async function tourQueriesFor(project: Pick<Project, "product">, scenes: Scene[], settings: Settings): Promise<Record<string, string>> {
+  const place = tourPlace(project.product.region);
+  const fallback = Object.fromEntries(scenes.map((s) => [s.id, place]));
+  if (!hasLlm(settings)) return place ? fallback : {};
+  const user = JSON.stringify({ region: project.product.region, lines: scenes.map((s) => ({ id: s.id, line: s.narration || s.caption })) });
+  try {
+    const parsed = z
+      .object({ queries: z.record(z.string(), z.string().max(40)) })
+      .parse(extractJson(await callProvider(settings, TOUR_QUERY_PROMPT, user)));
+    return Object.fromEntries(scenes.map((s) => [s.id, parsed.queries[s.id] || place]));
+  } catch {
+    return place ? fallback : {};
+  }
+}
 
 /** Always-findable scenery when nothing better is known. */
 const GENERIC = ["forest landscape", "mountain sunrise", "night sky stars", "sea sunset"];
@@ -86,6 +146,7 @@ const resultSchema = z.object({
 type Found = z.infer<typeof resultSchema>["results"][number];
 
 export function licenseLabel(license: string, version?: string | null): string {
+  if (license === "kogl1") return "공공누리 제1유형";
   return license === "cc0" ? "CC0" : `CC ${license.toUpperCase()}${version ? ` ${version}` : ""}`;
 }
 
@@ -157,7 +218,7 @@ export function insertCut(scene: Scene, assetId: string): Scene {
 
 export async function addScenery(
   projectId: string,
-  project: Pick<Project, "product" | "assets">,
+  project: Pick<Project, "product" | "assets"> & Partial<Pick<Project, "style">>,
   scenes: Scene[],
   settings: Settings,
 ): Promise<{ assets: Asset[]; scenes: Scene[] }> {
@@ -165,7 +226,8 @@ export async function addScenery(
   const slots = Math.min(SHOTS, MAX_ASSETS - assets.length);
   const targets = scenes.filter((s) => TARGET_SCENES.includes(s.id)).slice(0, slots);
   if (!targets.length) return { assets, scenes };
-  const queries = await queriesFor(project, targets, settings);
+  const useTour = Boolean(process.env.TOURAPI_KEY);
+  const queries = useTour ? await tourQueriesFor(project, targets, settings) : await queriesFor(project, targets, settings);
   const used = new Set<string>();
   for (const scene of targets) {
     const query = queries[scene.id];
@@ -173,18 +235,22 @@ export async function addScenery(
     try {
       // Long AI queries ("forest hot spring night korea") often match nothing; retry shorter, then the region.
       const words = query.split(/\s+/);
-      const tries = [query, words.slice(-2).join(" "), words.at(-1) ?? "", GENERIC[used.size % GENERIC.length]].filter(Boolean);
+      const tries = useTour
+        ? [query, words[0] ?? "", tourPlace(project.product.region)].filter(Boolean)
+        : [query, words.slice(-2).join(" "), words.at(-1) ?? "", GENERIC[used.size % GENERIC.length]].filter(Boolean);
       let pick: Found | undefined;
       let bytes: Buffer | undefined;
       let checked = 0;
       for (const q of [...new Set(tries)]) {
-        for (const candidate of sceneryCandidates(await search(q), q, used)) {
+        const found = useTour ? (await tourSearch(q)).filter((r) => !used.has(r.url)) : sceneryCandidates(await search(q), q, used);
+        for (const candidate of found) {
           if (checked++ >= CHECKS_PER_SCENE) break;
           used.add(candidate.url);
           const res = await fetch(assertPublicHttpUrl(candidate.url), { signal: AbortSignal.timeout(20_000) });
           if (!res.ok) continue;
           const data = Buffer.from(await res.arrayBuffer());
-          if (await looksLikeScenery(data, q, settings)) {
+          const season = project.style ? { spring: "spring", summer: "summer", autumn: "autumn", winter: "winter" }[resolveSeason(project.style.season)] : "";
+          if (await looksLikeScenery(data, q, settings, season)) {
             [pick, bytes] = [candidate, data];
             break;
           }
@@ -200,7 +266,7 @@ export async function addScenery(
         // Checked to have no people above; skip the face mosaic (it misread water ripples as a face).
         faceChecked: true,
         credit: {
-          title: (pick.title ?? "").slice(0, 200),
+          title: (useTour ? "관광사진" : (pick.title ?? "")).slice(0, 200),
           author: (pick.creator || "작자 미상").slice(0, 120),
           license: licenseLabel(pick.license, pick.license_version),
           url: (pick.foreign_landing_url || pick.url).slice(0, 500),

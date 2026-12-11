@@ -19,12 +19,12 @@ describe("메이 대본 프롬프트", () => {
     expect(scriptChars("아이랑 겨울 온천, 갈 거면 여기예요.")).toBe(14);
   });
 
-  it("sends the style block, every stay field and the visited flag", () => {
+  it("sends every stay field and the visited flag (no hook-style formula since 2026-12-10)", () => {
     const project = createEmptyProject("x", "2026-11-22T00:00:00.000Z");
     project.hookAngle = "twist";
     project.product = { ...project.product, region: "강원 춘천", stayType: "펜션", features: ["노천탕", "불멍"], visited: false };
     const prompt = buildMayUserPrompt(project, new Date(2026, 10, 22));
-    expect(prompt).toContain("[선택한 훅 스타일] 반전형");
+    expect(prompt).not.toContain("[선택한 훅 스타일]");
     expect(prompt).toContain("오늘 계절: 늦가을(11월)");
     expect(prompt).toContain("지역: 강원 춘천");
     expect(prompt).toContain("특징: 노천탕, 불멍");

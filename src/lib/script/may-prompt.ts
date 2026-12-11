@@ -1,5 +1,6 @@
 import type { HookAngle, Project } from "../types";
 import { MAY_HOOK_STYLES } from "./may-prompt-data";
+import { SCRIPT_FRAME_INFO } from "./script-frames";
 import type { ScriptBeat } from "./hook-styles";
 
 export { MAY_HOOK_STYLES, MAY_SYSTEM_PROMPT } from "./may-prompt-data";
@@ -38,18 +39,56 @@ export function scriptChars(text: string): number {
 }
 
 /** The user message from her spec: chosen style block, today's season, every stay field, visited flag. */
-export function buildMayUserPrompt(project: Pick<Project, "hookAngle" | "product">, now = new Date()): string {
-  const s = MAY_HOOK_STYLES[project.hookAngle];
+export function buildMayUserPrompt(
+  project: Pick<Project, "hookAngle" | "product"> & Partial<Pick<Project, "assets" | "style">>,
+  now = new Date(),
+): string {
   const p = project.product;
-  return [
-    `[선택한 훅 스타일] ${s.name}`,
-    `공식: ${s.formula}`,
-    "유형별 지시문:",
-    `훅: ${s.hook}`,
-    `몸통: ${s.body}`,
-    `끝: ${s.end}`,
-    `예시 대본(구조만 참고): ${s.example}`,
+  const ref = (p.refScript ?? "").trim();
+  const photoNames = [...new Set((project.assets ?? []).map((a) => a.label).filter((l) => l && !/^(전경|부대시설|객실|기본|사진|후기 사진)$/.test(l)))];
+  const refBlock = ref
+    ? [
+        "[레퍼런스 대본] 이 숙소로 다른 채널에서 조회수가 가장 높았던 릴스의 받아쓰기다(자동 받아쓰기라 오타가 있을 수 있다).",
+        ref.slice(0, 1500),
+        "레퍼런스 규칙:",
+        (project.style?.scriptFrame ?? "auto") === "auto"
+          ? "- 레퍼런스 첫 문장이 무엇으로 붙잡았는지(대조·가격·인원·남의 반응 등)를 그대로 따라 첫 문장을 쓴다."
+          : "- 첫 문장은 위 [대본 유형]대로 쓰고, 핵심 소구점은 레퍼런스가 맨 앞에 둔 것을 쓴다.",
+        "- 레퍼런스가 말한 소구점을 같은 순서로 쓴다. 숙소 정보 칸과 겹치는 소구점이 가장 중요하다.",
+        "- 문장은 새로 쓴다. 레퍼런스와 15음절 이상 같은 문장 금지(시설 묘사 구절은 겹쳐도 된다).",
+        "- 가격·숫자는 숙소 정보 칸(판매가·정가)에 있을 때만 쓴다. 판매가 칸이 비어 있으면 레퍼런스의 가격은 「가성비」처럼 숫자 없이 바꾼다.",
+        "- 레퍼런스의 지명·상호명은 쓰지 않는다.",
+        "- 레퍼런스에만 있고 숙소 정보 칸·[사진에 보이는 것]에 없는 시설·혜택은 쓰지 않는다. 특히 「방마다·객실마다·모든 객실·전 객실」과 「반값·특가·할인」은 숙소 정보 칸에 그대로 있을 때만 쓴다(레퍼런스가 과장한 경우가 많다).",
+        "- 레퍼런스 소구점 중 숙소 정보 칸이나 아래 [사진에 보이는 것]으로 확인되는 것은 사실로 써도 된다(예: 사진에 「복층 객실」 → 「위아래로 나뉜 침대」).",
+        "",
+      ]
+    : [];
+  // 훅 스타일 15개 공식은 쓰지 않는다(메이 2026-12-10 「그 구조만」): 레퍼런스가 있으면 레퍼런스, 없으면 핵심 소구점으로 연다.
+  const frameKey = project.style?.scriptFrame ?? "auto";
+  const frame = SCRIPT_FRAME_INFO[frameKey];
+  // 가격은 가격형·기록형을 골랐거나 레퍼런스가 가격을 말했을 때만 넘긴다. 레퍼런스가 안 한 가격 얘기를 대본이 지어내지 않게 (메이 12/10).
+  const usePrice = frameKey === "A" || frameKey === "G" || (!ref && frameKey === "auto") || /\d\s*(만\s*)?원|가격|가성비|반값|저렴/.test(ref);
+  // 가격형을 골랐는데 비싼 숙소라 시스템 규칙(「싸게 느껴질 때만」)에 막혀 가격이 아예 빠졌다 (메이 2026-12-11 인스케이프 양양).
+  // Price frames always open with the lowest confirmed room price, rounded to 「○만 원대」.
+  const priceFrame = frameKey === "A" || frameKey === "G";
+  const lowest = priceFrame ? lowestPrice(p.priceText, p.notes) : 0;
+  const priceLine = lowest ? `1박 ${Math.floor(lowest / 10000)}만 원대` : "";
+  const styleBlock: string[] = [
+    `[대본 유형] ${frame.label}`,
+    `쓰는 법: ${frame.rule}`,
+    `예시(구조만 참고, 단어는 새로): ${frame.example}`,
+    ...(priceLine
+      ? [
+          `[가격형 필수] 이 유형을 골랐으니 첫 문장에 반드시 「${priceLine}」를 넣는다. 싸지 않아도 넣는다(시스템의 「싸게 느껴질 때만」 규칙보다 이게 우선).`,
+          "비싼 편이면 「이 값에 이걸」로 — 그 값에 받는 가장 센 혜택(레퍼런스가 맨 앞에 둔 소구점, 확인된 것만)을 같은 문장에 붙인다. 할인·반값·특가는 판매가 칸에 없으면 쓰지 않는다.",
+        ]
+      : []),
     "",
+  ];
+  return [
+    ...refBlock,
+    ...styleBlock,
+    ...(photoNames.length ? [`[사진에 보이는 것] ${photoNames.join(", ")}`, ""] : []),
     "[숙소 정보]",
     `오늘 계절: ${seasonLine(now)}`,
     `지역: ${p.region}`,
@@ -57,9 +96,9 @@ export function buildMayUserPrompt(project: Pick<Project, "hookAngle" | "product
     `추천 대상: ${p.target}`,
     `거리: ${p.access}`,
     `여행 상황: ${p.occasion}`,
-    `판매가: ${p.priceText}`,
-    `정가: ${p.originalPriceText}`,
-    `평점: ${p.rating}`,
+    `판매가: ${priceLine ? `${priceLine} (가장 싼 객실 기준)` : usePrice ? p.priceText.replace(/\s*·\s*\d+인이면 1인 [^·]+/g, "") : ""}`,
+    `정가: ${usePrice ? p.originalPriceText : ""}`,
+    // 평점은 대본에 넘기지 않는다 (메이 2026-12-11 「평점 5점 만점일 만큼 포근하니까」 — 억지로 끼워 넣어 어색해짐). 캡션에서만 쓴다.
     `특징: ${p.features.join(", ")}`,
     `리뷰 메모: ${p.notes.slice(0, 1500).replace(/\s*\n\s*/g, " ")}`,
     `직접 다녀온 숙소: ${p.visited ? "예" : "아니오"}`,
@@ -148,4 +187,12 @@ export function mayBeats(angle: HookAngle): ScriptBeat[] {
     { time: "20~25초", role: "마무리", line: lines.closing ?? "", why: s.end },
   ];
   return beats.filter((beat) => beat.line);
+}
+
+/** The cheapest room price we know: the 판매가 field and every room price in the notes ("…, 227,700원)"). */
+export function lowestPrice(priceText: string, notes: string): number {
+  const nums = [...`${priceText} ${notes}`.matchAll(/(\d{1,3}(?:,\d{3})+|\d{5,7})\s*원/g)]
+    .map((m) => Number(m[1].replace(/,/g, "")))
+    .filter((n) => n >= 10000 && n <= 5_000_000);
+  return nums.length ? Math.min(...nums) : 0;
 }

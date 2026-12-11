@@ -5,19 +5,16 @@ import { useState } from "react";
 import { toast } from "@/components/toast";
 import { Badge, Button, Card, Field, inputClass, SectionTitle, cx } from "@/components/ui";
 import { api, errorMessage, projectFileUrl } from "@/lib/client/api";
-import { HOOK_ANGLE_LABELS } from "@/lib/script/hooks";
-import { HookStyleDialog } from "./HookStyleDialog";
+import { ScriptFrameDialog } from "./ScriptFrameDialog";
+import { FEATURED_FRAMES, SCRIPT_FRAME_INFO, SCRIPT_FRAMES } from "@/lib/script/script-frames";
 import { SCENE_DURATIONS } from "@/lib/script/generator";
 import { romanceSuggestions } from "@/lib/script/romance";
 import { speechSeconds } from "@/lib/script/subtitles";
 import { llmReady } from "@/lib/settings-view";
 import {
-  activeClip,
   CAMERA_MOVES,
-  HOOK_ANGLES,
   MAX_SCENE_SHOTS,
   type CameraMove,
-  type HookAngle,
   type Project,
   type Scene,
   type SceneKind,
@@ -47,9 +44,12 @@ const REVIEW_KIND_LABELS: Record<SceneKind, string> = {
 const KEYWORD_SUGGESTIONS = ["쉼", "여기", "정보", "온천", "한옥", "겨울", "숙소"];
 
 /** Styles shown on the card grid (benchmark top performers); the rest live in the 더보기 popup. */
-const FEATURED_ANGLES: HookAngle[] = ["price", "twist", "overseas", "curiosity", "sensory"];
 
-export function ScriptStep({ project, editor, settings }: StepProps) {
+/**
+ * "text" = 훅·대본 step (hook style, generate, captions and narration).
+ * "photos" = 장면 사진 step: the same scenes, but only which photos each line shows, plus camera and length (메이 2026-12-10).
+ */
+export function ScriptStep({ project, editor, settings, part = "text" }: StepProps & { part?: "text" | "photos" }) {
   const aiReady = llmReady(settings);
   const [useAi, setUseAi] = useState(true);
   const [generating, setGenerating] = useState(false);
@@ -124,48 +124,57 @@ export function ScriptStep({ project, editor, settings }: StepProps) {
     });
   }
 
-  // Featured styles first; the one in use always stays visible even if it lives only in the popup.
-  const visibleAngles = FEATURED_ANGLES.includes(project.hookAngle)
-    ? FEATURED_ANGLES
-    : [...FEATURED_ANGLES.slice(0, FEATURED_ANGLES.length - 1), project.hookAngle];
-
+  const photoMode = part === "photos";
+  const currentFrame = project.style.scriptFrame ?? "auto";
   return (
     <div className="flex flex-col gap-5">
+      {photoMode ? null : (
+      <>
       <Card>
+        {/* 대본 유형: 메이 대본 노트의 틀(E·A·B·C·D·G·K·S) — 메이스튜디오 훅 스타일 15개 대신 (2026-12-10) */}
         <SectionTitle
-          title="훅 스타일"
-          description="첫 문장이 조회수를 결정해요. 반응이 없으면 영상은 그대로 두고 훅만 바꿔 다시 올려보세요."
+          title="대본 유형"
+          description={
+            project.product.refScript
+              ? "고른 유형으로 첫 문장을 열고, 소구점과 순서는 이 숙소 조회 1등 릴스를 따라요. 반응이 없으면 유형만 바꿔 다시 만들어 보세요."
+              : "고른 유형으로 첫 문장을 열고, 확인된 정보로만 써요. (숙소 고르기에서 반응 랭킹 숙소를 고르면 레퍼런스 구조도 따라요)"
+          }
         />
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {visibleAngles.map((angle) => (
-            <button
-              key={angle}
-              type="button"
-              onClick={() => editor.change("hookAngle", angle)}
-              className={cx(
-                "rounded-xl border p-3 text-left transition",
-                project.hookAngle === angle ? "border-accent bg-accent/10" : "border-line bg-surface-2 hover:border-faint",
-              )}
-            >
-              <p className="text-sm font-bold">{HOOK_ANGLE_LABELS[angle].label}</p>
-              <p className="mt-1 text-xs text-muted">{HOOK_ANGLE_LABELS[angle].description}</p>
-              <p className="mt-1.5 text-xs text-faint">&ldquo;{HOOK_ANGLE_LABELS[angle].example}&rdquo;</p>
-            </button>
-          ))}
+          {(FEATURED_FRAMES.includes(currentFrame) ? FEATURED_FRAMES : [...FEATURED_FRAMES.slice(0, -1), currentFrame]).map((f) => {
+            const info = SCRIPT_FRAME_INFO[f];
+            const active = currentFrame === f;
+            return (
+              <button
+                key={f}
+                type="button"
+                onClick={() => editor.change("style", (st) => ({ ...st, scriptFrame: f }))}
+                className={cx(
+                  "rounded-xl border p-3 text-left transition",
+                  active ? "border-accent bg-accent/10" : "border-line bg-surface-2 hover:border-faint",
+                )}
+              >
+                <p className="text-sm font-bold">{info.label}</p>
+                <p className="mt-1 text-xs text-muted">{info.description}</p>
+                <p className="mt-1.5 text-xs text-faint">&ldquo;{info.example}&rdquo;</p>
+              </button>
+            );
+          })}
           <button
             type="button"
             onClick={() => setStylesOpen(true)}
             className="flex flex-col items-start justify-center rounded-xl border border-dashed border-accent/50 bg-accent/[0.04] p-3 text-left transition hover:bg-accent/10"
           >
-            <p className="text-sm font-bold text-accent">더보기 · 전체 {HOOK_ANGLES.length}가지</p>
-            <p className="mt-1 text-xs text-muted">스타일별 예시 대본과 구조 분석을 볼 수 있어요</p>
+            <p className="text-sm font-bold text-accent">더보기 · 전체 {SCRIPT_FRAMES.length}가지</p>
+            <p className="mt-1 text-xs text-muted">유형별 예시 대본과 구조 분석을 볼 수 있어요</p>
           </button>
         </div>
-        <HookStyleDialog
+        <ScriptFrameDialog
+          key={stylesOpen ? "open" : "closed"}
           open={stylesOpen}
-          current={project.hookAngle}
+          current={currentFrame}
           onClose={() => setStylesOpen(false)}
-          onPick={(angle) => editor.change("hookAngle", angle)}
+          onPick={(f) => editor.change("style", (st) => ({ ...st, scriptFrame: f }))}
         />
 
         <div className="mt-5 grid gap-4 sm:grid-cols-[200px_1fr] sm:items-end">
@@ -174,9 +183,10 @@ export function ScriptStep({ project, editor, settings }: StepProps) {
               이 템플릿은 키워드 대신 <b className="text-fg">아무 댓글</b>이나 달면 DM이 가는 방식이에요. 영상 끝에 CTA 장면도 없어요.
             </p>
           ) : (
-          <Field label="댓글 키워드" hint="짧고 영상 분위기에 맞는 말일수록 댓글이 많아요" htmlFor="keyword">
+          <Field label="댓글 키워드" hint="2글자 이하. 비워 두면 대본의 핵심 소구점으로 정하고, 맞는 말이 없으면 「아무 댓글」로 받아요" htmlFor="keyword">
             <input
               id="keyword"
+              placeholder="비우면 대본 보고 자동 · 없으면 아무 댓글"
               className={inputClass}
               maxLength={10}
               value={project.copy.commentKeyword}
@@ -256,23 +266,34 @@ export function ScriptStep({ project, editor, settings }: StepProps) {
         </Card>
       ) : null}
 
+      </>
+      )}
+
       {scenes.length === 0 ? (
         <Card className="py-12 text-center text-sm text-muted">
-          아직 대본이 없어요. 상품 정보와 사진을 넣고 <b className="text-fg">대본 자동 생성</b>을 눌러보세요.
+          {photoMode ? (
+            <>아직 대본이 없어요. <b className="text-fg">훅·대본</b> 단계에서 대본을 먼저 만들면, 문장마다 사진이 골라져요.</>
+          ) : (
+            <>아직 대본이 없어요. 숙소 정보를 넣고 <b className="text-fg">대본 자동 생성</b>을 눌러보세요.</>
+          )}
         </Card>
       ) : (
         <Card>
           <SectionTitle
-            title={`장면 ${scenes.length}개`}
+            title={photoMode ? `장면별 사진 ${scenes.length}개` : `장면 ${scenes.length}개`}
             description={
-              isReview
+              photoMode
+                ? "대본 문장마다 AI가 고른 사진이에요. 사진을 바꾸거나 컷을 더하고, 카메라 움직임과 길이를 정해요."
+                : isReview
                 ? "영상에는 나레이션이 말하는 속도에 맞춰 몇 글자씩 끊겨 나와요. 커버·캐러셀 문구는 사진 위에 올라가는 글이에요."
                 : "자막은 줄바꿈(Enter)으로 두 줄까지 쓰는 게 좋아요. 나레이션을 고치면 그 장면의 음성은 다시 만들어야 해요."
             }
             action={
-              <Button size="sm" onClick={addScene} disabled={scenes.length >= 16}>
-                + 장면 추가
-              </Button>
+              photoMode ? undefined : (
+                <Button size="sm" onClick={addScene} disabled={scenes.length >= 16}>
+                  + 장면 추가
+                </Button>
+              )
             }
           />
           <ol className="flex flex-col gap-3">
@@ -284,7 +305,7 @@ export function ScriptStep({ project, editor, settings }: StepProps) {
                     {kindLabels[scene.kind]}
                   </Badge>
                   {scene.audioFile ? <Badge tone="success">🔊 {scene.audioDurationSec?.toFixed(1)}초</Badge> : null}
-                  <div className="ml-auto flex gap-1">
+                  <div className={cx("ml-auto flex gap-1", photoMode && "hidden")}>
                     <Button size="sm" variant="ghost" onClick={() => moveScene(i, -1)} disabled={i === 0} aria-label="위로">
                       ↑
                     </Button>
@@ -309,6 +330,7 @@ export function ScriptStep({ project, editor, settings }: StepProps) {
                   </div>
                 </div>
 
+                {photoMode ? (
                 <div className="grid gap-3 md:grid-cols-[96px_1fr]">
                   <AssetPicker
                     projectId={project.id}
@@ -318,6 +340,38 @@ export function ScriptStep({ project, editor, settings }: StepProps) {
                     onChange={(assetId) => updateScene(scene.id, { assetId })}
                     onExtrasChange={(extraAssetIds) => updateScene(scene.id, { extraAssetIds })}
                   />
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <p className="sm:col-span-2 rounded-lg bg-surface px-3 py-2 text-sm text-fg">🎬 {scene.narration || scene.caption}</p>
+                    <Field label="카메라">
+                      <select
+                        className={inputClass}
+                        value={scene.camera}
+                        onChange={(e) => updateScene(scene.id, { camera: e.target.value as CameraMove })}
+                      >
+                        {CAMERA_MOVES.map((m) => (
+                          <option key={m} value={m}>
+                            {CAMERA_LABELS[m]}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                    <Field label="길이(초)">
+                      <input
+                        type="number"
+                        min={1}
+                        max={10}
+                        step={0.1}
+                        className={inputClass}
+                        value={scene.durationSec}
+                        onChange={(e) => {
+                          const value = Number(e.target.value);
+                          if (value >= 1 && value <= 10) updateScene(scene.id, { durationSec: value });
+                        }}
+                      />
+                    </Field>
+                  </div>
+                </div>
+                ) : (
                   <div className="grid gap-3 sm:grid-cols-2">
                     <Field label={isReview ? "커버·캐러셀 문구" : "자막"} className="sm:col-span-2">
                       <textarea
@@ -338,35 +392,6 @@ export function ScriptStep({ project, editor, settings }: StepProps) {
                         />
                       </Field>
                     )}
-                    <div className={cx("grid grid-cols-2 gap-3", isReview && "sm:col-span-2")}>
-                      <Field label="카메라">
-                        <select
-                          className={inputClass}
-                          value={scene.camera}
-                          onChange={(e) => updateScene(scene.id, { camera: e.target.value as CameraMove })}
-                        >
-                          {CAMERA_MOVES.map((m) => (
-                            <option key={m} value={m}>
-                              {CAMERA_LABELS[m]}
-                            </option>
-                          ))}
-                        </select>
-                      </Field>
-                      <Field label="길이(초)">
-                        <input
-                          type="number"
-                          min={1}
-                          max={10}
-                          step={0.1}
-                          className={inputClass}
-                          value={scene.durationSec}
-                          onChange={(e) => {
-                            const value = Number(e.target.value);
-                            if (value >= 1 && value <= 10) updateScene(scene.id, { durationSec: value });
-                          }}
-                        />
-                      </Field>
-                    </div>
                     <Field label={isReview ? "나레이션 (영상 자막)" : "나레이션"} className="sm:col-span-2">
                       <textarea
                         rows={2}
@@ -377,12 +402,63 @@ export function ScriptStep({ project, editor, settings }: StepProps) {
                       />
                     </Field>
                   </div>
-                </div>
+                )}
               </li>
             ))}
           </ol>
         </Card>
       )}
+    </div>
+  );
+}
+
+/** Photo grid to choose from (메이 2026-12-10: pick by looking at the photos, not from a text list). */
+function PhotoGrid({
+  projectId,
+  assets,
+  disabled,
+  onPick,
+  onClose,
+}: {
+  projectId: string;
+  assets: Project["assets"];
+  disabled?: Set<string>;
+  onPick: (assetId: string) => void;
+  onClose: () => void;
+}) {
+  return (
+    <div className="absolute top-full left-0 z-30 mt-2 w-[min(560px,85vw)] rounded-xl border border-line bg-surface p-2 shadow-[var(--shadow-card)]">
+      <div className="mb-2 flex items-center justify-between px-1">
+        <p className="text-xs font-semibold text-muted">사진을 눌러 고르세요</p>
+        <button type="button" onClick={onClose} className="text-xs text-muted hover:text-fg">
+          닫기
+        </button>
+      </div>
+      <ul className="grid grid-cols-4 gap-1.5 sm:grid-cols-6">
+        {assets.map((a, i) => {
+          const off = disabled?.has(a.id);
+          return (
+            <li key={a.id}>
+              <button
+                type="button"
+                disabled={off}
+                onClick={() => onPick(a.id)}
+                title={a.label}
+                className={cx(
+                  "relative block aspect-[4/5] w-full overflow-hidden rounded-md bg-surface-3 outline-none ring-accent focus-visible:ring-2",
+                  off ? "opacity-35" : "hover:ring-2",
+                )}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element -- user media served by our own API */}
+                <img src={projectFileUrl(projectId, a.file)} alt={a.label} className="size-full object-cover" />
+                <span className="absolute top-0.5 left-0.5 rounded bg-black/70 px-1 text-[10px] font-bold text-white">{i + 1}</span>
+                {a.videoFile ? <span className="absolute top-0.5 right-0.5 rounded bg-black/70 px-1 text-[10px] text-white">🎬</span> : null}
+                <span className="absolute inset-x-0 bottom-0 truncate bg-black/55 px-1 text-[10px] text-white">{a.label || "사진"}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }
@@ -402,41 +478,34 @@ function AssetPicker({
   onChange: (assetId: string | null) => void;
   onExtrasChange: (extraAssetIds: string[]) => void;
 }) {
+  const [open, setOpen] = useState<"main" | "add" | null>(null);
   const current = assets.find((a) => a.id === value);
-  const used = new Set([value, ...extras]);
-  const addable = assets.filter((a) => !used.has(a.id));
-  const canAdd = value !== null && extras.length < MAX_SCENE_SHOTS - 1 && addable.length > 0;
+  const used = new Set([value ?? "", ...extras]);
+  const canAdd = value !== null && extras.length < MAX_SCENE_SHOTS - 1 && assets.some((a) => !used.has(a.id));
   return (
-    <div className="flex flex-row flex-wrap gap-2 md:flex-col">
-      <div className="relative aspect-[9/16] w-24 overflow-hidden rounded-lg bg-surface-3">
+    <div className="relative flex flex-row flex-wrap gap-2 md:flex-col">
+      <button
+        type="button"
+        aria-label="장면 사진 바꾸기"
+        onClick={() => setOpen(open === "main" ? null : "main")}
+        className="group relative aspect-[9/16] w-24 overflow-hidden rounded-lg bg-surface-3 outline-none ring-accent focus-visible:ring-2"
+      >
         {current ? (
           // eslint-disable-next-line @next/next/no-img-element -- user media served by our own API
           <img src={projectFileUrl(projectId, current.file)} alt={current.label} className="size-full object-cover" />
         ) : (
-          <span className="absolute inset-0 flex items-center justify-center text-xs text-faint">사진 없음</span>
+          <span className="absolute inset-0 flex items-center justify-center text-xs text-faint">사진 고르기</span>
         )}
-        {current && activeClip(current) ? (
+        {current?.videoFile ? (
           <span className="absolute top-1 left-1 rounded bg-black/70 px-1 text-[10px] text-white">🎬</span>
         ) : null}
         {extras.length ? (
-          <span className="absolute right-1 bottom-1 rounded bg-black/70 px-1 text-[10px] font-bold text-white">
-            +{extras.length}컷
-          </span>
+          <span className="absolute right-1 bottom-1 rounded bg-black/70 px-1 text-[10px] font-bold text-white">+{extras.length}컷</span>
         ) : null}
-      </div>
-      <select
-        aria-label="장면 사진"
-        className={cx(inputClass, "w-24 px-2 py-1 text-xs")}
-        value={value ?? ""}
-        onChange={(e) => onChange(e.target.value || null)}
-      >
-        <option value="">사진 없음</option>
-        {assets.map((a, i) => (
-          <option key={a.id} value={a.id}>
-            {i + 1}. {a.label || "사진"}
-          </option>
-        ))}
-      </select>
+        <span className="absolute inset-x-0 bottom-0 hidden bg-accent/90 py-0.5 text-center text-[10px] font-bold text-white group-hover:block">
+          사진 바꾸기
+        </span>
+      </button>
       {extras.length ? (
         <ul className="flex w-24 flex-wrap gap-1" aria-label="이어지는 컷">
           {extras.map((id) => {
@@ -460,19 +529,26 @@ function AssetPicker({
         </ul>
       ) : null}
       {canAdd ? (
-        <select
-          aria-label="컷 추가"
-          className={cx(inputClass, "w-24 px-2 py-1 text-xs")}
-          value=""
-          onChange={(e) => e.target.value && onExtrasChange([...extras, e.target.value])}
+        <button
+          type="button"
+          onClick={() => setOpen(open === "add" ? null : "add")}
+          className="w-24 rounded-lg border border-dashed border-accent/50 py-1.5 text-xs font-semibold text-accent hover:bg-accent/10"
         >
-          <option value="">+ 컷 추가</option>
-          {addable.map((a) => (
-            <option key={a.id} value={a.id}>
-              {assets.indexOf(a) + 1}. {a.label || "사진"}
-            </option>
-          ))}
-        </select>
+          + 컷 추가
+        </button>
+      ) : null}
+      {open ? (
+        <PhotoGrid
+          projectId={projectId}
+          assets={assets}
+          disabled={open === "add" ? used : undefined}
+          onClose={() => setOpen(null)}
+          onPick={(id) => {
+            if (open === "main") onChange(id);
+            else onExtrasChange([...extras, id]);
+            setOpen(null);
+          }}
+        />
       ) : null}
     </div>
   );

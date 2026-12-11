@@ -32,7 +32,7 @@ export type Theme = {
 
 export const THEMES: Record<TemplateId, Theme> = {
   review: {
-    label: "1인칭 후기 (벤치마크)",
+    label: "기본 스타일",
     description: "말하듯 끊기는 명조 자막 · 컷 편집 · 커버+캐러셀",
     captionFont: FONT.sans,
     captionWeight: 800,
@@ -117,9 +117,25 @@ export function themeFor(style: Pick<Style, "template" | "font">): Theme {
  * 메이 강사님 스타일 (메이_썸네일_자막_스타일.css, 1080x1920): subtitle centred at y 561, KonKon 96px
  * (Gmarket 86px, Pretendard SemiBold 96px), letter-spacing 8px, 14px black outline + 16px black glow.
  */
-export const MAY_SUBTITLE = { centerY: 561 / 1920, letterSpacing: 8, stroke: 28, shadow: "0 0 16px #000", maxChars: 9 };
+/**
+ * 메이 12/10 「테두리가 너무 진해 · 메이 대본에서 쓰는 그림자 스타일」: our preview subtitles are ASS outline 14 + \\blur16,
+ * which reads as a soft black halo, not a hard outline. CSS: no stroke, stacked black glows.
+ */
+export const MAY_SUBTITLE = {
+  centerY: 561 / 1920,
+  letterSpacing: 8,
+  stroke: 0,
+  strokeColor: "transparent",
+  // 메이 12/10 「뒤에 글로우가 더 들어가야지」: wider, fuller halo behind the letters.
+  shadow: "0 0 3px #000, 0 0 8px rgba(0,0,0,0.95), 0 0 16px rgba(0,0,0,0.9), 0 0 26px rgba(0,0,0,0.85), 0 0 40px rgba(0,0,0,0.7), 0 0 56px rgba(0,0,0,0.5)",
+  maxChars: 9,
+};
 
-export function maySubtitleFont(style: Pick<Style, "font">): { family: string; size: number; weight: number } {
+export function maySubtitleFont(style: Pick<Style, "font">): { family: string; size: number; weight: number; letterSpacing?: number } {
+  // 강원모두체 is already wide: 메이 12/10 「메이 스타일일 때 자간을 줄여줘」 (8 → 1).
+  if (style.font === "gangwon") return { family: fontFamilyFor("gangwon") ?? "GangwonModuBold", size: 96, weight: 700, letterSpacing: 1 };
+  // 고운돋움도 메이 스타일에선 자간을 줄인다 (메이 12/11)
+  if (style.font === "gowun") return { family: fontFamilyFor("gowun") ?? "GowunDodum", size: 96, weight: 700, letterSpacing: 1 };
   if (style.font === "gmarket") return { family: "GmarketSansBold", size: 86, weight: 400 };
   if (style.font === "pretendard") return { family: FONT.sans, size: 96, weight: 600 };
   return { family: fontFamilyFor(style.font === "auto" ? "konkon" : style.font) ?? "OnglyphKonKon", size: 96, weight: 700 };

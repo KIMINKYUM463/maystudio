@@ -19,10 +19,9 @@ import {
   CAPTION_POSITIONS,
   SUBTITLE_STYLES,
   ELEVENLABS_DEFAULT_VOICE,
-  ELEVENLABS_VOICES,
+  ELEVENLABS_VOICES, FISHAUDIO_VOICES,
   GEMINI_VOICES,
   TYPECAST_VOICES,
-  FISHAUDIO_VOICES,
   OPENAI_VOICES,
   TEMPLATE_IDS,
   CUT_PACES,
@@ -124,7 +123,7 @@ const VOICE_CHARACTERS: {
     id: v.id,
     name: v.name,
     tone: v.tone,
-    gender: v.gender,
+    gender: v.gender as "female" | "male",
   })),
   ...ELEVENLABS_VOICES.map((v) => ({
     provider: "elevenlabs" as const,
@@ -466,6 +465,19 @@ export function StyleStep({
               value={style.watermark}
               onChange={(e) => setStyle({ watermark: e.target.value })}
             />
+            <label className="mt-3 flex items-center gap-3 text-xs font-semibold text-muted">
+              <span className="w-24 shrink-0">글자 크기 {style.watermarkSize ?? 56}</span>
+              <input
+                type="range"
+                min={30}
+                max={110}
+                step={2}
+                className="flex-1"
+                aria-label="워터마크 글자 크기"
+                value={style.watermarkSize ?? 56}
+                onChange={(e) => setStyle({ watermarkSize: Number(e.target.value) })}
+              />
+            </label>
           </Field>
           <div className="flex flex-col gap-3">
             <Toggle
@@ -482,6 +494,12 @@ export function StyleStep({
               checked={style.showPriceBadge}
               onChange={(showPriceBadge) => setStyle({ showPriceBadge })}
               label="가격 배지 표시"
+            />
+            <Toggle
+              checked={style.showPlace}
+              onChange={(showPlace) => setStyle({ showPlace })}
+              label="지역 표시 (📍)"
+              hint="켜면 첫 장면·카드에 지역이 나와요."
             />
             <Toggle
               checked={style.showName}
@@ -756,35 +774,21 @@ export function StyleStep({
           {voice.provider !== "none" ? (
             <>
               <div className="grid gap-4 sm:grid-cols-2">
-                {voice.provider === "fishaudio" ? (
+                {voice.provider === "elevenlabs" || voice.provider === "fishaudio" ? (
                   <Field
-                    label="목소리 ID"
-                    hint="fish.audio 에서 마음에 드는 목소리를 열고, 주소 끝의 ID(영문·숫자 32자)를 붙여 넣으세요"
+                    label={voice.provider === "fishaudio" ? "목소리 ID" : "Voice ID (선택)"}
+                    hint={
+                      voice.provider === "fishaudio"
+                        ? "fish.audio 에서 마음에 드는 목소리를 열고, 주소 끝의 ID(영문·숫자 32자)를 붙여 넣으세요"
+                        : "ElevenLabs 보이스 라이브러리에서 복사한 ID (비우면 기본 목소리)"
+                    }
                     htmlFor="voiceId"
                   >
                     <input
                       id="voiceId"
                       className={inputClass}
                       maxLength={60}
-                      placeholder="예: 7f92f8afb8ec43bf81429cc1c9199cb1"
-                      value={voice.voiceId}
-                      onChange={(e) =>
-                        setVoice({ voiceId: e.target.value.trim().split("/").pop() ?? "" })
-                      }
-                    />
-                  </Field>
-                ) : null}
-                {voice.provider === "elevenlabs" ? (
-                  <Field
-                    label="Voice ID (선택)"
-                    hint="ElevenLabs 보이스 라이브러리에서 복사한 ID (비우면 기본 목소리)"
-                    htmlFor="voiceId"
-                  >
-                    <input
-                      id="voiceId"
-                      className={inputClass}
-                      maxLength={60}
-                      placeholder={ELEVENLABS_DEFAULT_VOICE}
+                      placeholder={voice.provider === "fishaudio" ? FISHAUDIO_VOICES[0].id : ELEVENLABS_DEFAULT_VOICE}
                       value={voice.voiceId}
                       onChange={(e) =>
                         setVoice({ voiceId: e.target.value.trim() })
@@ -803,6 +807,27 @@ export function StyleStep({
                       setVoice({ speed: Number(e.target.value) })
                     }
                   />
+                </Field>
+                <Field label={`문장 사이 쉼 ${(style.sentenceGapSec ?? 0.08).toFixed(2)}초`} hint="문장이 끝나고 다음 문장까지 비는 시간이에요. 다시 만들지 않아도 바로 반영돼요.">
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="range"
+                      min={0}
+                      max={0.6}
+                      step={0.02}
+                      className="flex-1"
+                      aria-label="문장 사이 쉼"
+                      value={style.sentenceGapSec ?? 0.08}
+                      onChange={(e) => setStyle({ sentenceGapSec: Number(e.target.value) })}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setStyle({ sentenceGapSec: 0.02 })}
+                      className="shrink-0 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-semibold hover:border-faint"
+                    >
+                      무음 구간 줄이기
+                    </button>
+                  </div>
                 </Field>
               </div>
               {!voiceKeyReady ? (

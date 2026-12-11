@@ -1,6 +1,8 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import { buildSeasonPrompt, resolveSeason } from "../script/season-prompts";
+import { ensureFocusX } from "./photo-focus";
+import sharp from "sharp";
+import { buildSeasonPrompt, defaultPeople, effectivePeople, resolveSeason } from "../script/season-prompts";
 import type { Asset, Project } from "../types";
 import { deleteProjectFile, inspectImage } from "./assets";
 import { BadRequestError } from "./http";
@@ -11,7 +13,7 @@ import {
   imageDataUri,
   outputFileUrl,
 } from "./replicate";
-import { getProject, getSettings, newId, projectFilePath, updateProject } from "./store";
+import { getProject, getSettings, newId, projectFilePath, resolveDataPath, updateProject } from "./store";
 
 export type SeasonStatus = "starting" | "processing" | "succeeded" | "failed";
 export type SeasonResult = { project: Project; status: SeasonStatus; error?: string };
@@ -35,6 +37,49 @@ async function setJob(id: string, assetId: string, seasonJobId: string | undefin
   }));
 }
 
+/**
+ * Cuts the photo to 9:16 first (around its most eye-catching part) so the model only changes the season.
+ * Asked to "extend" a wide photo to 9:16, it invented the missing top and bottom — a new roof and sky over the
+ * open-air bath (메이 12/10, 청송 노천탕 겨울). Same as our rule: 원본 9:16으로 자르고 빛·계절만.
+ */
+export async function crop916(bytes: Buffer, focusX = 0.5): Promise<Buffer> {
+  const base = await sharp(bytes).rotate().toBuffer();
+  const meta = await sharp(base).metadata();
+  const w = meta.width ?? 0;
+  const h = meta.height ?? 0;
+  if (!w || !h) return bytes;
+  const width = Math.min(w, Math.round((h * 9) / 16));
+  const height = Math.min(h, Math.round((w * 16) / 9));
+  // Cut around the photo's subject (focusX, from ensureFocusX), not sharp's "attention" pick, which kept a pillar and
+  // dropped the hot tub (메이 2026-12-11). Tall photos are cut around the middle.
+  const left = Math.max(0, Math.min(w - width, Math.round(focusX * w - width / 2)));
+  const top = Math.max(0, Math.round((h - height) / 2));
+  return sharp(base).extract({ left, top, width, height }).jpeg({ quality: 92 }).toBuffer();
+}
+
+/** Season image model on the Gemini API (same one our Google Cloud runs used for most cuts: nb21). */
+export const GEMINI_SEASON_MODEL = process.env.MAYSTUDIO_SEASON_MODEL ?? "gemini-nano-banana-2.1";
+
+async function geminiSeasonImage(key: string, jpeg: Buffer, prompt: string, family: Buffer | null = null): Promise<Buffer> {
+  const familyPart = family ? [{ inlineData: { mimeType: "image/jpeg", data: (await sharp(family).rotate().jpeg({ quality: 90 }).toBuffer()).toString("base64") } }] : [];
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_SEASON_MODEL}:generateContent`, {
+    method: "POST",
+    headers: { "x-goog-api-key": key, "content-type": "application/json" },
+    body: JSON.stringify({
+      contents: [{ parts: [{ inlineData: { mimeType: "image/jpeg", data: jpeg.toString("base64") } }, ...familyPart, { text: prompt }] }],
+      generationConfig: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: "9:16" } },
+    }),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    error?: { message?: string };
+    candidates?: { content?: { parts?: { inlineData?: { data?: string } }[] } }[];
+  };
+  if (!res.ok) throw new BadRequestError(`제미나이 계절 이미지 실패: ${data.error?.message ?? res.status}`);
+  const b64 = data.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData?.data;
+  if (!b64) throw new BadRequestError("제미나이가 이미지를 주지 않았어요. 다시 눌러 주세요.");
+  return Buffer.from(b64, "base64");
+}
+
 export async function startSeasonImage(id: string, assetId: string): Promise<SeasonResult> {
   const [project, settings] = await Promise.all([getProject(id), getSettings()]);
   const asset = findAsset(project, assetId);
@@ -46,11 +91,34 @@ export async function startSeasonImage(id: string, assetId: string): Promise<Sea
   const season = resolveSeason(project.style.season);
   // Always repaint from the photo before any earlier season image, so seasons can be switched cleanly.
   const source = asset.preSeasonFile ?? asset.file;
-  const bytes = await fs.readFile(projectFilePath(id, source));
+  const raw = await fs.readFile(projectFilePath(id, source));
+  const bytes = await crop916(raw, source === asset.file ? await ensureFocusX(id, assetId, raw) : 0.5);
+  const people = effectivePeople(asset.people ?? defaultPeople(asset.label), asset.label);
+  const familyPhoto =
+    people === "family" && settings.familyPhotoFile ? await fs.readFile(resolveDataPath(settings.familyPhotoFile)).catch(() => null) : null;
+  const prompt = buildSeasonPrompt(season, sceneLineFor(project, assetId), {
+    people,
+    familyMembers: settings.familyMembers,
+    momSleeves: settings.momSleeves,
+    hasFamilyPhoto: Boolean(familyPhoto),
+  });
+  // Gemini key first: Nano Banana 2.1 straight from Google (about 48원, newer than Replicate's nano-banana at 55원).
+  if (settings.geminiKey.trim()) {
+    const jobId = `gemini-${newId()}`;
+    await setJob(id, assetId, jobId);
+    try {
+      const image = await geminiSeasonImage(settings.geminiKey.trim(), bytes, prompt, familyPhoto);
+      return { project: await attachSeasonImage(id, assetId, jobId, image), status: "succeeded" };
+    } catch (error) {
+      await setJob(id, assetId, undefined);
+      throw error;
+    }
+  }
   const prediction = await createSeasonImagePrediction(
     settings,
-    imageDataUri(bytes, source),
-    buildSeasonPrompt(season, sceneLineFor(project, assetId)),
+    imageDataUri(bytes, "photo.jpg"),
+    prompt,
+    familyPhoto ? [imageDataUri(familyPhoto, settings.familyPhotoFile ?? "family.jpg")] : [],
   );
   return { project: await setJob(id, assetId, prediction.id), status: "starting" };
 }

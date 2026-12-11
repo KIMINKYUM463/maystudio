@@ -7,7 +7,7 @@ import { buttonClass, cx, Spinner } from "@/components/ui";
 import { api, errorMessage, projectFileUrl } from "@/lib/client/api";
 import { speechSeconds } from "@/lib/script/subtitles";
 import { COVER_FONTS, type CoverTemplate, type Project, type Scene } from "@/lib/types";
-import { FPS, transitionFramesFor, type VideoProps } from "@/lib/video/props";
+import { clipSecFromFile, FPS, transitionFramesFor, type VideoProps } from "@/lib/video/props";
 import { BigPreview, ExpandIcon } from "./BigPreview";
 import { CopyStep } from "./CopyStep";
 import type { EditorPlayerHandle } from "./EditorPlayer";
@@ -28,12 +28,9 @@ const CoverPreview = dynamic(() => import("./CoverPreview"), {
 const COVER_OPTIONS: { id: CoverTemplate; label: string; hint: string }[] = [
   { id: "auto", label: "자동", hint: "영상 스타일에 맞춰요" },
   { id: "bold", label: "굵은 한 방", hint: "두꺼운 테두리 글씨" },
-  { id: "magazine", label: "매거진", hint: "명조 제목 · 지역" },
-  { id: "card", label: "정보 카드", hint: "지역 · 가격 카드" },
-  { id: "price", label: "가격 강조", hint: "큰 가격 스티커" },
-  { id: "frame", label: "감성 프레임", hint: "사진 액자 · 종이" },
-  { id: "split", label: "위아래 분할", hint: "사진 + 색 블록" },
   { id: "may", label: "메이 썸네일", hint: "색 한 줄 + 흰 한 줄" },
+  { id: "magazine", label: "매거진", hint: "명조 제목" },
+  // 정보 카드·가격 강조·감성 프레임·위아래 분할은 뺌 (메이 12/10 「이 종류는 그냥 빼줘」). Old projects using them fall back to 자동.
 ];
 
 /** 메이 썸네일 first-line colours from her CSS; any other colour can be typed in. */
@@ -121,6 +118,19 @@ export function VideoEditorDialog({
     void audio.current.play();
   }
 
+  const [coverWriting, setCoverWriting] = useState(false);
+  async function writeCover() {
+    setCoverWriting(true);
+    try {
+      await editor.run(() => api<{ project: Project }>(`/api/projects/${project.id}/cover`, { method: "POST" }));
+      toast.success("썸네일 문구 2줄을 새로 썼어요.");
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setCoverWriting(false);
+    }
+  }
+
   async function regenerateVoice() {
     setVoicing(true);
     try {
@@ -205,7 +215,7 @@ export function VideoEditorDialog({
                 <button
                   type="button"
                   aria-label={playing ? "일시정지" : "재생"}
-                  onClick={() => player.current?.toggle()}
+                  onClick={(e) => player.current?.toggle(e)}
                   className="flex size-9 items-center justify-center rounded-full bg-accent text-white"
                 >
                   {playing ? "❚❚" : "▶"}
@@ -311,6 +321,20 @@ export function VideoEditorDialog({
                               }
                               className="mt-2 w-full resize-none rounded-xl border border-line bg-surface-2 px-3 py-2 text-sm leading-relaxed outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
                             />
+                            {[scene.assetId, ...scene.extraAssetIds].map((aid, k) => {
+                              const asset = aid ? project.assets.find((a) => a.id === aid && a.videoFile) : undefined;
+                              return asset ? (
+                                <ClipTrim
+                                  key={`${aid}-${k}`}
+                                  src={projectFileUrl(project.id, asset.videoFile!)}
+                                  clipSec={clipSecFromFile(asset.videoFile) ?? 4}
+                                  startSec={asset.clipStartSec || 0}
+                                  endSec={asset.clipEndSec || 0}
+                                  label={`컷 ${k + 1}${asset.label ? ` · ${asset.label}` : ""}`}
+                                  onChange={(range) => editor.change("assets", (list) => list.map((a) => (a.id === asset.id ? { ...a, ...range } : a)))}
+                                />
+                              ) : null;
+                            })}
                           </div>
                         </div>
                       );
@@ -380,6 +404,36 @@ export function VideoEditorDialog({
                           <span className="sr-only">{project.style.coverInVideo ? "켜짐" : "꺼짐"}</span>
                         </button>
                       </label>
+                      {project.style.coverTemplate === "bold" ? (
+                        <div className="mt-4 rounded-xl border border-line bg-surface-2 px-4 py-3">
+                          <p className="text-sm font-bold">색 줄 색</p>
+                          <div className="mt-2 flex items-center gap-1.5" role="radiogroup" aria-label="굵은 한 방 색 줄 색">
+                            {MAY_LINE_COLORS.map((color) => {
+                              const current = project.style.coverBoldColor || project.style.accentColor;
+                              return (
+                                <button
+                                  key={color}
+                                  type="button"
+                                  role="radio"
+                                  aria-checked={current === color}
+                                  aria-label={color}
+                                  onClick={() => editor.change("style", (s) => ({ ...s, coverBoldColor: color }))}
+                                  className={cx("size-7 rounded-full border-2 transition", current === color ? "border-fg" : "border-white shadow")}
+                                  style={{ background: color }}
+                                />
+                              );
+                            })}
+                            <input
+                              type="color"
+                              aria-label="색 줄 색 직접 고르기"
+                              value={project.style.coverBoldColor || project.style.accentColor}
+                              onChange={(e) => editor.change("style", (s) => ({ ...s, coverBoldColor: e.target.value.toUpperCase() }))}
+                              className="size-7 cursor-pointer rounded-full border border-line bg-transparent"
+                            />
+                          </div>
+                          <p className="mt-2 text-[11px] text-muted">둘째 줄 색이에요. 고르지 않으면 스타일·음성의 포인트 색을 써요.</p>
+                        </div>
+                      ) : null}
                       {project.style.coverTemplate === "may" ? (
                         <div className="mt-4 grid gap-4 rounded-xl border border-line bg-surface-2 px-4 py-3 sm:grid-cols-2">
                           <div>
@@ -432,8 +486,18 @@ export function VideoEditorDialog({
                           <p className="text-[11px] text-muted sm:col-span-2">둘째 줄은 항상 흰색이에요. 글자가 넘치면 150px에서 4px씩 줄여 최소 110px까지 맞춰요.</p>
                         </div>
                       ) : null}
-                      <p className="mt-6 text-sm font-bold">커버 문구</p>
-                      <p className="mt-1 text-xs text-muted">2줄, 숫자·가격이 앞에 오면 프로필 격자에서 잘 보여요.</p>
+                      <div className="mt-6 flex items-center justify-between gap-3">
+                        <p className="text-sm font-bold">커버 문구</p>
+                        <button
+                          type="button"
+                          onClick={() => void writeCover()}
+                          disabled={coverWriting}
+                          className="rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-semibold hover:border-faint disabled:opacity-50"
+                        >
+                          {coverWriting ? "쓰는 중…" : "AI로 썸네일 문구 쓰기"}
+                        </button>
+                      </div>
+                      <p className="mt-1 text-xs text-muted">2줄, 숫자·소구점이 앞에 오면 프로필 격자에서 잘 보여요. 자막과 따로예요.</p>
                       {scenes[0] ? (
                         <textarea
                           aria-label="커버 문구"
@@ -467,11 +531,112 @@ export function VideoEditorDialog({
 
           {scenes.length ? (
             <div className="mx-auto mt-5 max-w-[1400px]">
-              <Timeline props={videoProps} currentFrame={frame} onSeek={seek} activeScene={activeScene} />
+              <Timeline props={videoProps} currentFrame={frame} onSeek={seek} activeScene={activeScene} onSplits={(id, subtitleSplits) => updateScene(id, { subtitleSplits })} />
             </div>
           ) : null}
         </div>
       </div>
     </dialog>
+  );
+}
+
+/**
+ * 「여기부터·여기까지만 쓰기」 (메이 2026-12-11): an AI clip that warps at the start or halfway is used only between the two
+ * seconds. The little player jumps to the handle being dragged; past the end the video holds that frame instead of playing on.
+ */
+function ClipTrim({
+  src,
+  clipSec,
+  startSec,
+  endSec,
+  label,
+  onChange,
+}: {
+  src: string;
+  clipSec: number;
+  startSec: number;
+  endSec: number;
+  label: string;
+  onChange: (range: { clipStartSec?: number; clipEndSec?: number }) => void;
+}) {
+  const video = useRef<HTMLVideoElement>(null);
+  const end = endSec > 0 ? Math.min(endSec, clipSec) : clipSec;
+  const start = Math.min(startSec, end - 0.5);
+  const show = (sec: number) => {
+    const v = video.current;
+    if (v) {
+      v.pause();
+      v.currentTime = Math.max(0, Math.min(sec, clipSec) - 0.05);
+    }
+  };
+  const playKept = () => {
+    const v = video.current;
+    if (!v) return;
+    v.currentTime = start;
+    void v.play();
+    const stop = () => {
+      if (v.currentTime >= end - 0.05) {
+        v.pause();
+        v.removeEventListener("timeupdate", stop);
+      }
+    };
+    v.addEventListener("timeupdate", stop);
+  };
+  const trimmed = startSec > 0 || endSec > 0;
+  const slider = "w-full accent-[var(--color-accent)]";
+  return (
+    <div className="mt-2 flex items-center gap-3 rounded-xl border border-line bg-surface-2 p-2">
+      <video ref={video} src={src} muted playsInline preload="metadata" className="h-24 w-[54px] shrink-0 rounded-md bg-black object-cover" />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2 text-[11px] font-semibold text-muted">
+          <span className="truncate">{label}</span>
+          <span className="tabular ml-auto text-fg">{trimmed ? `${start.toFixed(1)}~${end.toFixed(1)}초만 쓰기` : `전체 (${clipSec.toFixed(1)}초)`}</span>
+        </div>
+        <label className="mt-1 flex items-center gap-2 text-[11px] text-muted">
+          <span className="w-14 shrink-0">여기부터</span>
+          <input
+            type="range"
+            aria-label={`${label} 여기부터 쓰기`}
+            min={0}
+            max={clipSec}
+            step={0.1}
+            value={start}
+            onChange={(e) => {
+              const sec = Math.min(Number(e.target.value), end - 0.5);
+              show(sec);
+              onChange({ clipStartSec: sec <= 0.05 ? 0 : Math.max(0, sec) });
+            }}
+            className={slider}
+          />
+        </label>
+        <label className="flex items-center gap-2 text-[11px] text-muted">
+          <span className="w-14 shrink-0">여기까지</span>
+          <input
+            type="range"
+            aria-label={`${label} 여기까지만 쓰기`}
+            min={0}
+            max={clipSec}
+            step={0.1}
+            value={end}
+            onChange={(e) => {
+              const sec = Math.max(Number(e.target.value), start + 0.5);
+              show(sec);
+              onChange({ clipEndSec: sec >= clipSec - 0.05 ? 0 : sec });
+            }}
+            className={slider}
+          />
+        </label>
+        <div className="flex gap-2 text-[11px]">
+          <button type="button" onClick={playKept} className="rounded-full border border-line px-2 py-0.5 font-semibold text-fg hover:border-accent">
+            ▶ 쓰는 구간 보기
+          </button>
+          {trimmed ? (
+            <button type="button" onClick={() => onChange({ clipStartSec: 0, clipEndSec: 0 })} className="rounded-full border border-line px-2 py-0.5 font-semibold text-muted hover:text-fg">
+              전체 쓰기
+            </button>
+          ) : null}
+        </div>
+      </div>
+    </div>
   );
 }

@@ -1,12 +1,17 @@
-import { buildCopy, hookLineFor } from "@/lib/script/copy";
+import { buildCopy, hookLineFor, withoutPlaceTags } from "@/lib/script/copy";
 import { applyTextOverrides } from "@/lib/script/generator";
+import { AUTO_KEYWORDS, pickKeyword } from "@/lib/script/keyword";
 import { refitReviewShots, scriptFor, shotSecFor } from "@/lib/script/review";
-import { readJsonBody, route } from "@/lib/server/http";
+import { BadRequestError, readJsonBody, route } from "@/lib/server/http";
 import { blurNewFaces } from "@/lib/server/face-blur";
 import { hasLlm, rewriteWithLlm } from "@/lib/server/llm";
 import { addScenery, removeOldScenery } from "@/lib/server/scenery";
 import { matchShotsByVision } from "@/lib/server/shot-match";
-import { getProject, getSettings, nextLinkNumber, saveProject } from "@/lib/server/store";
+import { writePhotoPrompts } from "@/lib/server/photo-prompts";
+import { writeCoverText } from "@/lib/server/cover-text";
+import { writeCaption } from "@/lib/server/caption-text";
+import { getProject, getSettings, nextLinkNumber, saveProject, updateProject } from "@/lib/server/store";
+import { getMapStays } from "@/lib/server/stay-map-live";
 import { clearNarration } from "@/lib/server/tts";
 import { hookAngleSchema } from "@/lib/types";
 import { z } from "zod";
@@ -21,13 +26,35 @@ const bodySchema = z.object({
 export const POST = route(async (request: Request, { params }: Ctx) => {
   const { id } = await params;
   const body = bodySchema.parse(await readJsonBody(request));
-  const [current, settings] = await Promise.all([getProject(id), getSettings()]);
-  const keyword = current.copy.commentKeyword || settings.defaultCommentKeyword || "숙소";
+  const [loaded, settings] = await Promise.all([getProject(id), getSettings()]);
+  // The reference must match by itself (메이 2026-12-11): a stay that came in by link or was typed by name still gets the map's
+  // best reel script before writing, and keeps it for the next run.
+  let current = loaded;
+  if (!loaded.product.refScript.trim() && loaded.product.name.trim().length >= 4) {
+    const norm = (s: string) => s.toLowerCase().replace(/[\s()[\]·&.,-]/g, "");
+    const want = norm(loaded.product.name);
+    const stay = (await getMapStays()).find((s) => {
+      const n = norm(s.name);
+      return n.length >= 4 && (n.includes(want) || want.includes(n));
+    });
+    if (stay?.topReel.tx) {
+      current = await updateProject(id, (p) => ({ ...p, product: { ...p.product, refScript: stay.topReel.tx!.slice(0, 1500) } }));
+    }
+  }
+  // No selling points at all → the AI would invent a generic stay (메이 2026-12-11, 인스케이프 양양 빈 프로젝트에 자쿠지·바비큐).
+  const p0 = current.product;
+  if (!p0.features.some((f) => f.trim()) && !p0.notes.trim() && !p0.refScript.trim()) {
+    throw new BadRequestError("숙소 소구점을 넣어주세요");
+  }
+  // A keyword the user typed stays; otherwise each reel gets its own from the script (picked below).
+  const ownKeyword = AUTO_KEYWORDS.has(current.copy.commentKeyword.trim()) ? "" : current.copy.commentKeyword.trim();
+  let keyword = ownKeyword;
   const linkNumber = current.copy.linkNumber ?? (current.style.template === "review" ? await nextLinkNumber() : undefined);
+  // "↓ 최종에 넣기": when the user sent photos to the final lane, the script uses only those (in that order).
+  const finals = current.assets.filter((a) => a.final && !a.scenery);
   const project = {
     ...current,
-    // Ticked photos only (the rest are spares); nothing ticked = all photos, as before.
-    assets: current.assets.some((a) => a.picked) ? current.assets.filter((a) => a.picked) : current.assets,
+    assets: finals.length ? finals : current.assets,
     hookAngle: body.hookAngle ?? current.hookAngle,
     copy: { ...current.copy, commentKeyword: keyword, linkNumber },
   };
@@ -45,10 +72,18 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
       if (project.style.template === "review") {
         scenes = refitReviewShots(scenes, project.assets, shotSecFor(project.style));
       }
-      aiHashtags = result.hashtags;
+      aiHashtags = project.style.showPlace ? result.hashtags : withoutPlaceTags(result.hashtags, project.product);
       source = "ai";
     } catch (error) {
-      warning = `AI 대본 생성에 실패해 템플릿 대본을 사용했습니다. (${error instanceof Error ? error.message : "알 수 없는 오류"})`;
+      // 메이 12/11: a failed AI call used to replace the script with the template ("최대 4인 객실이 방안에 있어요"). Now nothing
+      // is saved — the old script stays — and the reason is said plainly.
+      const message = error instanceof Error ? error.message : "알 수 없는 오류";
+      if (/402|prepayment credits|RESOURCE_EXHAUSTED|quota|billing/i.test(message)) {
+        throw new BadRequestError(
+          "AI 크레딧이 다 떨어졌어요. Google AI Studio(aistudio.google.com)의 결제 화면에서 선불 크레딧을 충전하거나, 설정에서 다른 AI 키를 넣어 주세요. 지금 대본은 그대로 뒀어요.",
+        );
+      }
+      throw new BadRequestError(`AI 대본을 만들지 못했어요. 지금 대본은 그대로 뒀어요. 잠시 뒤 다시 눌러 주세요. (${message.slice(0, 200)})`);
     }
   }
 
@@ -59,8 +94,17 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
     console.error("[shots]", error);
   }
 
+  // One video prompt per photo, written from the photo and its line (never blocks the script).
+  let pool = project.assets;
+  try {
+    pool = await writePhotoPrompts(project, scenes, settings);
+  } catch (error) {
+    console.error("[photo-prompts]", error);
+  }
+  // Back to the full photo list (photos left out of the final lane stay as candidates).
+  const written = new Map(pool.map((a) => [a.id, a]));
+  let assets = current.assets.map((a) => written.get(a.id) ?? a);
   // Free scenery that fits the lines, swapped fresh on every regeneration (never blocks the script).
-  let assets = current.assets;
   ({ assets, scenes } = await removeOldScenery(id, assets, scenes));
   if (project.style.autoScenery) {
     try {
@@ -70,8 +114,30 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
     }
   }
 
+  // 썸네일 문구 2줄 → the hook scene's caption (the cover), instead of the spoken first sentence.
+  if (source === "ai") {
+    try {
+      const cover = await writeCoverText(project, scenes, settings);
+      if (cover) scenes = scenes.map((s, i) => (i === 0 ? { ...s, caption: cover } : s));
+    } catch (error) {
+      console.error("[cover]", error);
+    }
+  }
+  if (!ownKeyword) keyword = pickKeyword(scenes.map((s) => s.narration || s.caption).join(" "));
   const copy = buildCopy({ ...project, assets, scenes }, hookLineFor(scenes, project.style.template), keyword);
-  if (aiHashtags.length) {
+  // 릴스 캡션: our format (💙 훅 / 요약 / ✔ 3줄 / 📌⚠️❤️ / 마무리 / 대가성 / 태그), written by AI from the script.
+  let aiCaption: { caption: string; hashtags: string[] } | null = null;
+  if (source === "ai") {
+    try {
+      aiCaption = await writeCaption({ ...project, copy: { ...project.copy, linkNumber } }, scenes, settings);
+    } catch (error) {
+      console.error("[caption]", error);
+    }
+  }
+  if (aiCaption) {
+    copy.caption = aiCaption.caption;
+    copy.hashtags = aiCaption.hashtags;
+  } else if (aiHashtags.length) {
     copy.caption = copy.caption.replace(copy.hashtags.map((t) => `#${t}`).join(" "), aiHashtags.map((t) => `#${t}`).join(" "));
     copy.hashtags = aiHashtags;
   }
@@ -81,7 +147,7 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
     ...cleared,
     assets,
     scenes,
-    copy,
+    copy: { ...copy, commentKeyword: keyword },
     status: cleared.status === "draft" ? "scripted" : cleared.status,
   });
   // Scenery can show people too: same mosaic as the stay's own photos.

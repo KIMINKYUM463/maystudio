@@ -1,6 +1,6 @@
 import React, { useMemo } from "react";
 import { Audio } from "@remotion/media";
-import { AbsoluteFill, interpolate, useCurrentFrame } from "remotion";
+import { AbsoluteFill, interpolate, useCurrentFrame, useVideoConfig } from "remotion";
 import { timeChunks } from "../lib/script/subtitles";
 import type { Style } from "../lib/types";
 import type { VideoProduct, VideoScene } from "../lib/video/props";
@@ -180,16 +180,21 @@ const CtaScene: React.FC<SceneProps> = ({ scene, style, theme }) => {
   );
 };
 
-/** 런비 shorts: heavy gothic with a black outline, dead centre, 2~6 characters at a time. */
-const BOLD_SUBTITLES = { font: FONT.display, size: 120, centerY: 0.5, stroke: 18, maxChars: 6 };
+/** Bold shorts: heavy gothic with a black outline, dead centre, 2~6 characters at a time. */
+// 메이 12/10 「굵은 고딕 말자막은 사이즈를 좀 더 작게」: 120 → 90 (outline 18 → 14, phrases up to 8 letters).
+export const BOLD_SUBTITLES = { font: FONT.display, size: 90, centerY: 0.5, stroke: 14, maxChars: 8 };
 
 const SubtitleScene: React.FC<SceneProps> = ({ scene, theme, style }) => {
   const bold = style.subtitleStyle === "bold";
   const may = style.subtitleStyle === "may";
   const maxChars = bold ? BOLD_SUBTITLES.maxChars : may ? MAY_SUBTITLE.maxChars : undefined;
+  const { fps } = useVideoConfig();
   const chunks = useMemo(
-    () => timeChunks(scene.narration || scene.caption.replace(/\n/g, " "), scene.durationInFrames, maxChars),
-    [scene.narration, scene.caption, scene.durationInFrames, maxChars],
+    () =>
+      scene.narration && scene.wordStarts
+        ? timeChunks(scene.narration, scene.durationInFrames, maxChars, scene.wordStarts, fps, scene.subtitleSplits)
+        : timeChunks(scene.narration || scene.caption.replace(/\n/g, " "), scene.durationInFrames, maxChars, undefined, fps, scene.subtitleSplits),
+    [scene.narration, scene.caption, scene.durationInFrames, maxChars, scene.wordStarts, fps, scene.subtitleSplits],
   );
   if (!theme.subtitles) return null;
   if (may) {
@@ -201,7 +206,7 @@ const SubtitleScene: React.FC<SceneProps> = ({ scene, theme, style }) => {
         size={font.size}
         centerY={MAY_SUBTITLE.centerY}
         stroke={MAY_SUBTITLE.stroke}
-        may={{ weight: font.weight, letterSpacing: MAY_SUBTITLE.letterSpacing, shadow: MAY_SUBTITLE.shadow }}
+        may={{ weight: font.weight, letterSpacing: font.letterSpacing ?? MAY_SUBTITLE.letterSpacing, shadow: MAY_SUBTITLE.shadow, strokeColor: MAY_SUBTITLE.strokeColor }}
       />
     );
   }
@@ -236,9 +241,21 @@ export const SceneView: React.FC<SceneProps> = (props) => {
       : scene.kind === "cta"
         ? CtaScene
         : TextScene;
+  const { fps: videoFps } = useVideoConfig();
+  const cutFrames = useMemo(() => {
+    if (!theme.subtitles || scene.shots.length < 2 || !scene.narration) return undefined;
+    const may = style.subtitleStyle === "may";
+    const bold = style.subtitleStyle === "bold";
+    const maxChars = bold ? BOLD_SUBTITLES.maxChars : may ? MAY_SUBTITLE.maxChars : undefined;
+    const chunks = timeChunks(scene.narration, scene.durationInFrames, maxChars, scene.wordStarts, videoFps, scene.subtitleSplits);
+    if (chunks.length < scene.shots.length) return undefined;
+    // Shot i starts with the phrase at an even share of the phrases (2 shots, 6 phrases → phrase 0 and 3).
+    return scene.shots.map((_, i) => chunks[Math.round((i * chunks.length) / scene.shots.length)].from);
+  }, [theme.subtitles, scene.shots, scene.narration, scene.durationInFrames, scene.wordStarts, style.subtitleStyle, videoFps]);
   return (
     <AbsoluteFill>
       <SceneMedia
+        cutFrames={cutFrames}
         shots={scene.shots}
         camera={scene.camera}
         intensity={theme.cameraIntensity}

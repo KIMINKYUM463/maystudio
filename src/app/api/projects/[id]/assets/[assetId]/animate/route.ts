@@ -7,7 +7,8 @@ type Ctx = { params: Promise<{ id: string; assetId: string }> };
 const bodySchema = z.object({
   promptType: z.string().max(20).optional(),
   withPeople: z.boolean().optional(),
-  prompt: z.string().max(1500).optional(),
+  /** 검수 고칠 점 (English) added to this one remake. */
+  fix: z.string().max(800).optional(),
 });
 
 /** Starts a Replicate image-to-video job for this photo (Flow replacement). */
