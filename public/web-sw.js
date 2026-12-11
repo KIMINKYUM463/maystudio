@@ -1,11 +1,15 @@
 // 웹사이트판: 화면의 /api 요청을 가로채 같은 탭의 "브라우저 안 서버"(src/web/WebBackend.tsx)로 넘긴다.
 // <img>/<video> 의 파일 요청도 여기로 와서 수강생 폴더에서 읽힌다.
+const SERVER_ONLY = ["/api/stay-map", "/api/travel-map", "/api/reels/hot"];
+
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin || !url.pathname.startsWith("/api/")) return;
+  // 숙소지도·반응 랭킹·오늘 터진 릴스는 서버(Vercel)가 숙소지도 키로 받아 온다 — 브라우저 안 서버로 넘기지 않는다 (메이 12/11 「지도가 안 나와」).
+  if (SERVER_ONLY.some((p) => url.pathname === p)) return;
   event.respondWith(forward(event));
 });
 

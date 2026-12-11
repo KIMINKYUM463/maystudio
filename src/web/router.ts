@@ -24,6 +24,14 @@ const ROUTES: [RegExp, string[], () => Promise<RouteModule>][] = [
   [/^\/api\/projects\/([^/]+)\/render$/, ["id"], () => import("@/app/api/projects/[id]/render/route")],
   [/^\/api\/projects\/([^/]+)\/script$/, ["id"], () => import("@/app/api/projects/[id]/script/route")],
   [/^\/api\/projects\/([^/]+)\/voice$/, ["id"], () => import("@/app/api/projects/[id]/voice/route")],
+  // 메이 12/10~11에 새로 생긴 화면 기능(검수 다시 만들기·Flow 이미지 붙이기·캡션·커버 문구·예비 사진·우리 가족 사진·자르기 위치).
+  [/^\/api\/settings\/family$/, [], () => import("@/app/api/settings/family/route")],
+  [/^\/api\/projects\/([^/]+)\/assets\/([^/]+)\/flow-image$/, ["id", "assetId"], () => import("@/app/api/projects/[id]/assets/[assetId]/flow-image/route")],
+  [/^\/api\/projects\/([^/]+)\/assets\/([^/]+)\/focus$/, ["id", "assetId"], () => import("@/app/api/projects/[id]/assets/[assetId]/focus/route")],
+  [/^\/api\/projects\/([^/]+)\/caption$/, ["id"], () => import("@/app/api/projects/[id]/caption/route")],
+  [/^\/api\/projects\/([^/]+)\/cover$/, ["id"], () => import("@/app/api/projects/[id]/cover/route")],
+  [/^\/api\/projects\/([^/]+)\/review$/, ["id"], () => import("@/app/api/projects/[id]/review/route")],
+  [/^\/api\/projects\/([^/]+)\/spare$/, ["id"], () => import("@/app/api/projects/[id]/spare/route")],
 ];
 
 export function matchRoute(pathname: string): { load: () => Promise<RouteModule>; params: Record<string, string | string[]> } | null {
