@@ -62,12 +62,12 @@ export const SEASON_SLEEVES: Record<ConcreteSeason, string> = {
 
 /** 우리 방식(1인칭 폰 촬영·가족): who appears in the picture and how (메이 2026-12-10, 가족은 카메라 보고 웃어도 됨). */
 export function peopleLines(opts: PeopleOptions = {}): string[] {
-  const sleeves = opts.momSleeves?.trim() || (opts.season ? SEASON_SLEEVES[opts.season] : "");
   const indoor = "If this is indoors, everyone is barefoot or in socks or slippers, never shoes.";
   if (opts.people === "pov")
     return [
       "Make it look like an ordinary smartphone photo the mother took herself: first-person POV at eye level, slightly imperfect casual framing. The phone itself is never in the picture: no phone, no camera, no screen, no hand holding a device.",
-      `NO people. NO hands or arms, unless she is clearly holding or using something the scene is about (a cup, spoon, door handle, fishing rod); then exactly one normal-size hand${sleeves ? ` in her sleeve: ${sleeves}` : ""}.`,
+      // 메이 12/12 「손은 구지 넣지 않아도」: a hand resting on nothing looked staged, so the image never adds one.
+      "NO people, NO hands, NO arms, NO sleeves anywhere in the picture. Do not add a hand even if the scene invites one.",
       indoor,
     ];
   if (opts.people === "family")
