@@ -4,6 +4,10 @@ const SERVER_ONLY = ["/api/stay-map", "/api/travel-map", "/api/reels/hot"];
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+// 강력 새로고침으로 떨어져 나간 페이지가 다시 붙여 달라고 할 때 (메이 12/12).
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "claim") event.waitUntil(self.clients.claim());
+});
 
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);

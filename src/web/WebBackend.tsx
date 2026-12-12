@@ -88,10 +88,29 @@ async function startServer() {
     port.postMessage({ status: res.status, headers: [...res.headers], body }, [body]);
   };
   await navigator.serviceWorker.register("/web-sw.js", { scope: "/" });
-  await navigator.serviceWorker.ready;
+  const reg = await navigator.serviceWorker.ready;
   if (!navigator.serviceWorker.controller) {
-    await new Promise((resolve) => navigator.serviceWorker.addEventListener("controllerchange", resolve, { once: true }));
+    // 강력 새로고침(Cmd+Shift+R)은 이미 켜진 서비스 워커를 이 페이지에서 떼어 놓는다 — controllerchange가 오지 않아
+    // 「폴더를 연결하는 중…」에서 멈췄다 (메이 12/12). 워커에게 붙어 달라고 하고, 그래도 안 붙으면 보통 새로고침 한 번.
+    const changed = new Promise<boolean>((resolve) => navigator.serviceWorker.addEventListener("controllerchange", () => resolve(true), { once: true }));
+    reg.active?.postMessage({ type: "claim" });
+    const ok = await Promise.race([changed, new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 3000))]);
+    if (!ok && !navigator.serviceWorker.controller) {
+      let tried = false;
+      try {
+        tried = sessionStorage.getItem("may-sw-reload") === "1";
+        sessionStorage.setItem("may-sw-reload", "1");
+      } catch {}
+      if (!tried) {
+        location.reload();
+        await new Promise(() => {});
+      }
+      await changed;
+    }
   }
+  try {
+    sessionStorage.removeItem("may-sw-reload");
+  } catch {}
 }
 
 type Phase = "loading" | "unsupported" | "browserOnly" | "pick" | "permit" | "pickBlocked" | "connecting" | "ready" | "error";
