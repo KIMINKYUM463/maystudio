@@ -75,6 +75,7 @@ function plainPart(settings: MaskedSettings): PlainSettings {
 
 export function SettingsForm() {
   const [saved, setSaved] = useState<MaskedSettings | null>(null);
+  const [loadError, setLoadError] = useState("");
   const [form, setForm] = useState<PlainSettings | null>(null);
   const [secrets, setSecrets] = useState<Partial<Record<SecretKey, string>>>({});
   const [saving, setSaving] = useState(false);
@@ -122,13 +123,16 @@ export function SettingsForm() {
   useEffect(() => {
     api<{ settings: MaskedSettings }>("/api/settings")
       .then(({ settings }) => adopt(settings))
-      .catch((error) => toast.error(errorMessage(error)));
+      .catch((error) => setLoadError(errorMessage(error)));
     if (SHOW_REEL_COLLECT)
       api<ReelStatus>("/api/reels/collect")
         .then(setReelStatus)
       .catch(() => {});
   }, []);
 
+  if (loadError && (!form || !saved)) {
+    return <p className="px-2 py-16 text-center text-sm font-semibold text-danger">{loadError}</p>;
+  }
   if (!form || !saved) {
     return (
       <div className="flex justify-center py-24 text-muted">
