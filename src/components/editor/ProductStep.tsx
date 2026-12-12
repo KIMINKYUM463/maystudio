@@ -221,6 +221,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
         const prompt =
           kind === "image"
             ? buildSeasonPrompt(season, lineOf(asset.id), {
+                label: asset.label,
                 people: peopleMode,
                 familyMembers: settings?.familyMembers,
                 momSleeves: settings?.momSleeves,

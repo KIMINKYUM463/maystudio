@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createEmptyProject } from "@/lib/project-factory";
-import { buildSeasonPrompt, resolveSeason } from "@/lib/script/season-prompts";
+import { buildSeasonPrompt, isIndoorLabel, resolveSeason } from "@/lib/script/season-prompts";
 import { parseSilences, speechWindow } from "@/lib/server/audio-trim";
 
 describe("resolveSeason", () => {
@@ -22,7 +22,20 @@ describe("buildSeasonPrompt", () => {
     expect(prompt).toContain("autumn: the existing trees");
     expect(prompt).not.toContain("rice");
     expect(prompt).toContain("Keep the place exactly the same");
-    expect(prompt).toContain("뜨끈한 온돌방");
+    expect(prompt).not.toContain("뜨끈한 온돌방"); // the line was drawn into the image as text (메이 12/12)
+    expect(prompt).toContain("Do not write any words");
+  });
+  it("never sends the snow look to an indoor photo (메이 12/12)", () => {
+    const room = buildSeasonPrompt("winter", "", { label: "객실 침실" });
+    expect(room).toContain("INDOORS");
+    expect(room).not.toContain("falling snowflakes are fine");
+    const unknown = buildSeasonPrompt("winter", "", { label: "사진 3" });
+    expect(unknown).toContain("First decide whether this photo is indoors");
+    expect(unknown).toContain("Never put snow, rain or flakes inside");
+  });
+  it("tells indoor labels from outdoor ones", () => {
+    for (const l of ["객실", "욕실", "로비", "실내수영장", "디럭스 트윈"]) expect(isIndoorLabel(l)).toBe(true);
+    for (const l of ["노천탕", "외관", "테라스 객실", "야외수영장", "전경", ""]) expect(isIndoorLabel(l)).toBe(false);
   });
 });
 

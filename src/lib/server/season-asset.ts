@@ -97,6 +97,7 @@ export async function startSeasonImage(id: string, assetId: string): Promise<Sea
   const familyPhoto =
     people === "family" && settings.familyPhotoFile ? await fs.readFile(resolveDataPath(settings.familyPhotoFile)).catch(() => null) : null;
   const prompt = buildSeasonPrompt(season, sceneLineFor(project, assetId), {
+    label: asset.label,
     people,
     familyMembers: settings.familyMembers,
     momSleeves: settings.momSleeves,

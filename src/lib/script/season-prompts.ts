@@ -30,12 +30,27 @@ const SEASON_LOOKS: Record<ConcreteSeason, string> = {
     "winter: light fresh snow on the existing roofs, trees, plants and open ground, a few gently falling snowflakes are fine, bare or snow-dusted branches instead of summer leaves",
 };
 
+/** Indoors only the view outside the windows shows the season (메이 12/12 「실내에도 다 눈이 내리고 있어」). */
+const INDOOR_LOOKS: Record<ConcreteSeason, string> = {
+  spring: "spring only in the view through the windows (blossoms, fresh green); the room itself stays exactly as it is",
+  summer: "summer only in the view through the windows (lush green, bright sky); the room itself stays exactly as it is",
+  autumn: "autumn only in the view through the windows (red and yellow leaves); the room itself stays exactly as it is",
+  winter:
+    "winter only in the view through the windows (snowy trees or roofs outside); inside the room there is no snow at all, nothing falls in the air, the floor, furniture, bed and water stay dry and clean, warm cozy indoor light",
+};
+
+/** Photo labels that are clearly inside a building (rooms, baths, lobby, indoor pool). Outdoor words win. */
+export function isIndoorLabel(label = ""): boolean {
+  if (/노천|야외|외관|전경|마당|정원|테라스|발코니|루프탑|옥상|해변|바다|산책|주변|항공|야경|풍경|입구|주차|캠핑|카라반|인피니티/.test(label)) return false;
+  return /객실|침실|침대|방|룸|거실|주방|부엌|욕실|화장실|욕조|자쿠지|월풀|사우나|찜질|로비|라운지|레스토랑|식당|조식|카페|실내|복도|온돌|스위트|트윈|더블|디럭스|스탠다드|패밀리/.test(label);
+}
+
 /**
  * Instruction for an image-edit model (nano-banana): repaint the season, keep the place exactly as it is.
  * The scene line only sets the mood; it must never add buildings, signs or objects the stay does not have.
  */
 export type PeopleMode = "none" | "pov" | "family";
-export type PeopleOptions = { people?: PeopleMode; familyMembers?: string; momSleeves?: string; hasFamilyPhoto?: boolean; season?: ConcreteSeason };
+export type PeopleOptions = { label?: string; people?: PeopleMode; familyMembers?: string; momSleeves?: string; hasFamilyPhoto?: boolean; season?: ConcreteSeason };
 
 /** Mother's sleeves when the setting is blank: follows the reel's season (메이 12/10 「계절에 맞아야 하니깐」). */
 export const SEASON_SLEEVES: Record<ConcreteSeason, string> = {
@@ -67,22 +82,33 @@ export function peopleLines(opts: PeopleOptions = {}): string[] {
 }
 
 export function buildSeasonPrompt(season: ConcreteSeason, sceneLine = "", opts: PeopleOptions = {}): string {
-  const line = sceneLine.trim().slice(0, 120);
+  // The Korean reel line is no longer sent: the model drew it into the picture as a caption (메이 12/12).
+  void sceneLine;
   return [
     "Redraw this exact photo of a travel accommodation as the same place in another season. It is already cropped to vertical 9:16: keep this exact framing and camera angle, taken from the same spot.",
-    `Season: ${SEASON_LOOKS[season]}.`,
+    ...seasonLines(season, opts.label),
     "Keep the place exactly the same: same building, roof, ceiling, pillars, room layout, furniture, windows, pools, materials and lamps. Nothing moved, invented or removed. Do not add roofs, walls, sky or structures that are not in the photo.",
     "Keep the same time of day and the same lighting as the photo (a night photo stays night with the same lamps on); only the seasonal details change.",
     // A first test turned a ski slope into rice paddies; the stay's surroundings must never be invented.
     "Keep the surrounding landscape the same too: same mountains, slopes, sea, lawns and terrain. Do not add fields, crops, water or plants that are not in the photo; only recolor what is there.",
-    // 메이 12/10 「실내에서는 눈이나 비가 내리지 않게」
-    "Indoors (rooms, lobbies, restaurants, indoor pools) nothing falls inside: no snow, rain or flakes in the air indoors; snow and weather only appear outside the windows.",
     ...peopleLines({ season, ...opts }),
-    `Natural, sharp detail like a real photo. No text, no logos, no watermarks, no borders${opts.people === "family" ? "" : ", no visible faces"}.`,
-    line ? `The reel line over this shot (mood only, do not write it): "${line}".` : "",
+    `Natural, sharp detail like a real photo. Do not write any words, letters, captions or subtitles anywhere in the image. No text, no logos, no watermarks, no borders or blank bands${opts.people === "family" ? "" : ", no visible faces"}.`,
   ]
     .filter(Boolean)
     .join(" ");
+}
+
+/**
+ * 메이 12/10 「실내에서는 눈이나 비가 내리지 않게」 → 12/12 still snowing indoors: the season look must not reach an
+ * indoor photo at all. A clearly indoor label gets the indoor look only; otherwise the model decides first.
+ */
+function seasonLines(season: ConcreteSeason, label = ""): string[] {
+  if (isIndoorLabel(label)) return [`This photo is INDOORS. Season: ${INDOOR_LOOKS[season]}.`];
+  return [
+    "First decide whether this photo is indoors (inside a room, bathroom, lobby, restaurant or indoor pool) or outdoors.",
+    `If it is indoors: ${INDOOR_LOOKS[season]}. Never put snow, rain or flakes inside.`,
+    `If it is outdoors: ${SEASON_LOOKS[season]}.`,
+  ];
 }
 
 /** Starting choice per photo: scenery shots stay empty, everything else is the mother's first-person phone shot. */
