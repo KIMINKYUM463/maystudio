@@ -1,5 +1,6 @@
 "use client";
 
+import { imageToJpeg } from "@/lib/client/image-to-jpeg";
 import { useEffect, useState } from "react";
 import { toast } from "@/components/toast";
 import { Badge, Button, Card, Field, inputClass, SectionTitle, Spinner } from "@/components/ui";
@@ -88,7 +89,7 @@ export function SettingsForm() {
       let res: Response;
       if (file) {
         const body = new FormData();
-        body.set("file", file);
+        body.set("file", await imageToJpeg(file));
         res = await fetch("/api/settings/family", { method: "POST", body });
       } else {
         res = await fetch("/api/settings/family", { method: "DELETE" });
@@ -377,7 +378,7 @@ export function SettingsForm() {
               {familyBusy ? "저장 중…" : form.familyPhotoFile ? "사진 바꾸기" : "가족 사진 올리기"}
               <input
                 type="file"
-                accept="image/jpeg,image/png,image/webp"
+                accept="image/*,.heic,.heif"
                 className="hidden"
                 disabled={familyBusy}
                 onChange={(e) => {
