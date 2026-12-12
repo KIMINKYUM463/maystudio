@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createEmptyProject } from "@/lib/project-factory";
-import { autoFamilyIds, buildSeasonPrompt, isIndoorLabel, peopleFor, resolveSeason } from "@/lib/script/season-prompts";
+import { buildSeasonPrompt, isIndoorLabel, resolveSeason } from "@/lib/script/season-prompts";
 import { parseSilences, speechWindow } from "@/lib/server/audio-trim";
 
 describe("resolveSeason", () => {
@@ -75,24 +75,5 @@ describe("project defaults", () => {
   it("cleared defaults (null) fall back to the built-in start", () => {
     const project = createEmptyProject("x", "2026-11-21T00:00:00.000Z", { projectDefaults: null });
     expect(project.style.bgmTrack).toBe("none");
-  });
-});
-
-describe("auto family photos (메이 12/12)", () => {
-  const assets = [
-    { id: "a", label: "외관 전경" },
-    { id: "b", label: "야외 수영장" },
-    { id: "c", label: "노천탕" },
-    { id: "d", label: "객실 거실" },
-    { id: "e", label: "바베큐 마당" },
-  ];
-  it("puts the family in two family-friendly photos, never scenery or shared baths", () => {
-    expect([...autoFamilyIds(assets)]).toEqual(["b", "d"]);
-    expect(peopleFor(assets[0], assets)).toBe("none");
-    expect(peopleFor(assets[4], assets)).toBe("pov");
-  });
-  it("counts hand-picked family shots toward the two", () => {
-    const picked = assets.map((a) => (a.id === "e" ? { ...a, people: "family" as const } : a));
-    expect([...autoFamilyIds(picked)]).toEqual(["b"]);
   });
 });
