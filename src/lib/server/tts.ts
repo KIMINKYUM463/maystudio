@@ -1,6 +1,6 @@
 import { parseBuffer } from "music-metadata";
 import { ELEVENLABS_DEFAULT_VOICE, FISHAUDIO_VOICES, GEMINI_VOICES, TYPECAST_VOICES, type Project, type Settings, type Voice } from "../types";
-import { detectSilences, joinRanges, trimSpeechSilence } from "./audio-trim";
+import { detectSilences, joinRanges, trimSpeechSilence } from "@/lib/server/audio-trim"; // 웹사이트판은 브라우저 소리 도구로 바꿔 낌
 import { deleteProjectFile, detectAudioExt, saveAudioFile } from "./assets";
 
 async function fetchAudio(url: string, init: RequestInit): Promise<Buffer> {
