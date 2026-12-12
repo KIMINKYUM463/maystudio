@@ -11,7 +11,7 @@ import { writePhotoPrompts } from "@/lib/server/photo-prompts";
 import { writeCoverText } from "@/lib/server/cover-text";
 import { writeCaption } from "@/lib/server/caption-text";
 import { getProject, getSettings, nextLinkNumber, saveProject, updateProject } from "@/lib/server/store";
-import { getMapStays } from "@/lib/server/stay-map-live";
+import { findStayForListing } from "@/lib/server/stay-map-live";
 import { clearNarration } from "@/lib/server/tts";
 import { hookAngleSchema } from "@/lib/types";
 import { z } from "zod";
@@ -30,13 +30,8 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
   // The reference must match by itself (메이 2026-12-11): a stay that came in by link or was typed by name still gets the map's
   // best reel script before writing, and keeps it for the next run.
   let current = loaded;
-  if (!loaded.product.refScript.trim() && loaded.product.name.trim().length >= 4) {
-    const norm = (s: string) => s.toLowerCase().replace(/[\s()[\]·&.,-]/g, "");
-    const want = norm(loaded.product.name);
-    const stay = (await getMapStays()).find((s) => {
-      const n = norm(s.name);
-      return n.length >= 4 && (n.includes(want) || want.includes(n));
-    });
+  if (!loaded.product.refScript.trim() && (loaded.product.sourceUrl || loaded.product.name.trim().length >= 4)) {
+    const stay = await findStayForListing(loaded.product.sourceUrl, loaded.product.name).catch(() => undefined);
     if (stay?.topReel.tx) {
       current = await updateProject(id, (p) => ({ ...p, product: { ...p.product, refScript: stay.topReel.tx!.slice(0, 1500) } }));
     }
