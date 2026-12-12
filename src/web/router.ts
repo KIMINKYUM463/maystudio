@@ -51,7 +51,19 @@ export function matchRoute(pathname: string): { load: () => Promise<RouteModule>
 export async function dispatch(req: Request): Promise<Response> {
   const hit = matchRoute(new URL(req.url).pathname);
   if (!hit) return Response.json({ error: "웹사이트판에서는 쓸 수 없는 기능이에요." }, { status: 404 });
-  const handler = (await hit.load())[req.method];
+  let mod: RouteModule;
+  try {
+    mod = await hit.load();
+  } catch {
+    // 사이트를 새 버전으로 올린 뒤, 그 전에 열어 둔 창은 옛 코드 조각을 못 찾는다 (메이 12/12 가족 사진 「원위치로 나가버려서」).
+    return Response.json({ error: "사이트가 새 버전으로 바뀌었어요. 새로고침(F5) 한 번 하고 다시 눌러 주세요." }, { status: 503 });
+  }
+  const handler = mod[req.method];
   if (!handler) return Response.json({ error: "Method not allowed" }, { status: 405 });
   return handler(req, { params: Promise.resolve(hit.params) as Promise<never> });
+}
+
+/** 처음 열 때 모든 기능 코드를 미리 받아 둔다 — 열어 둔 사이에 새 버전이 올라가도 이 창은 계속 동작한다. */
+export function preloadRoutes(): void {
+  for (const [, , load] of ROUTES) void load().catch(() => {});
 }

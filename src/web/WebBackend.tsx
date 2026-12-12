@@ -73,7 +73,8 @@ type DirHandle = FileSystemDirectoryHandle & {
 };
 
 async function startServer() {
-  const { dispatch } = await import("./router");
+  const { dispatch, preloadRoutes } = await import("./router");
+  setTimeout(preloadRoutes, 1500);
   navigator.serviceWorker.onmessage = async (event: MessageEvent) => {
     const msg = event.data as { type: string; url: string; method: string; headers: [string, string][]; body: ArrayBuffer | null };
     if (msg?.type !== "may-api") return;
