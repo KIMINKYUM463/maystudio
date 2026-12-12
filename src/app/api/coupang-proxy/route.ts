@@ -1,10 +1,11 @@
 import { route } from "@/lib/server/http";
 
 /**
- * 휴대폰처럼 「메이 Flow 도우미」 확장을 못 까는 곳에서 쿠팡 숙소 페이지·사진을 서버가 대신 받아 온다 (메이 12/13 「폰에서도 컴퓨터처럼」).
- * 쿠팡 공개 상품 페이지와 쿠팡 사진(coupangcdn)만 받는다 — 다른 주소는 거절.
+ * 휴대폰처럼 「메이 Flow 도우미」 확장을 못 까는 곳에서 쿠팡 **사진**을 서버가 받아 온다 (메이 12/13 「폰에서도 컴퓨터처럼」).
+ * 페이지는 수강생이 폰에서 직접 열어 「메이」 즐겨찾기로 복사해 온다(쿠팡은 서버의 페이지 요청을 막는다 → 우회하지 않음).
+ * 쿠팡 사진 주소(coupangcdn)만 받는다 — 다른 주소는 거절.
  */
-const ALLOWED = /^(trip\.coupang\.com|www\.coupang\.com|m\.coupang\.com|([a-z0-9-]+\.)*coupangcdn\.com)$/i;
+const ALLOWED = /^([a-z0-9-]+\.)*coupangcdn\.com$/i;
 const HEADERS = {
   "User-Agent":
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36",
@@ -22,7 +23,7 @@ export const GET = route(async (request: Request) => {
     return Response.json({ error: "주소가 올바르지 않아요." }, { status: 400 });
   }
   if (target.protocol !== "https:" || !ALLOWED.test(target.hostname)) {
-    return Response.json({ error: "쿠팡 주소만 가져올 수 있어요." }, { status: 400 });
+    return Response.json({ error: "쿠팡 사진 주소만 가져올 수 있어요." }, { status: 400 });
   }
   const res = await fetch(target, { headers: HEADERS, redirect: "follow", signal: AbortSignal.timeout(20_000) });
   const finalHost = new URL(res.url || target.toString()).hostname;

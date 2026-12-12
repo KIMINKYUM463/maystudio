@@ -7,7 +7,7 @@ const EXT = "wings-flow-helper";
 const TIMEOUT_MS = 45_000;
 
 export const NO_EXTENSION_MESSAGE =
-  "웹사이트에서 쿠팡 사진을 가져오려면 ‘메이 Flow 도우미’ 확장 프로그램(0.4.0 이상)이 필요해요. 설치하거나 chrome://extensions 에서 새로고침(↻)한 뒤 이 화면도 새로고침해 주세요. 사진을 직접 올려도 돼요.";
+  "이 기기에는 ‘메이 Flow 도우미’가 없어서 쿠팡 페이지를 바로 읽을 수 없어요. 「상품 링크」 칸에 쿠팡 주소를 넣고 「가져오기」를 누르면 휴대폰용 가져오기 칸이 열려요. 컴퓨터라면 도우미를 설치·새로고침해 주세요.";
 
 type Result = { ok?: boolean; error?: string; html?: string; url?: string; buffer?: ArrayBuffer; mime?: string };
 
@@ -52,8 +52,8 @@ function hasExtension(): Promise<boolean> {
 }
 
 /**
- * 확장이 없으면(휴대폰 등) 사이트 서버가 대신 받아 온다 (메이 12/13 「폰에서도 컴퓨터처럼」).
- * 서버로 받은 페이지에는 날짜별 객실·가격 목록이 없어서(쿠팡이 화면에서 그린다) 숙소 소개·사진·후기까지만 채워진다.
+ * 확장이 없으면(휴대폰 등) 쿠팡 사진은 사이트 서버가 받아 온다 (메이 12/13 「폰에서도 컴퓨터처럼」).
+ * 페이지는 폰에서 「메이」 즐겨찾기로 복사해 온다(PhoneCoupangImport) — 쿠팡이 서버의 페이지 요청을 막는다.
  */
 let extensionKnown: boolean | null = null;
 async function extensionReady(): Promise<boolean> {
@@ -71,10 +71,7 @@ async function viaServer(url: string): Promise<Response> {
 }
 
 export async function extFetchPage(url: string): Promise<{ html: string; url: string }> {
-  if (!(await extensionReady())) {
-    const res = await viaServer(url);
-    return { html: await res.text(), url: res.headers.get("x-final-url") || url };
-  }
+  if (!(await extensionReady())) throw new Error(NO_EXTENSION_MESSAGE);
   const res = await ask("page-fetch", url);
   return { html: res.html ?? "", url: res.url || url };
 }
