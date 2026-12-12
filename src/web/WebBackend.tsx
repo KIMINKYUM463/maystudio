@@ -5,6 +5,7 @@
 import { Buffer } from "buffer";
 import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui";
+import type { WebFolder } from "@/lib/client/web-folder";
 import { setRoot } from "./node/fs";
 
 const RELAY = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/relay`;
@@ -139,6 +140,27 @@ async function startServer() {
   } catch {}
 }
 
+/** 설정에서 「폴더 바꾸기」: 새 폴더를 고르면 기억해 두고 페이지를 다시 열어 그 폴더로 시작한다. 취소하면 그대로. */
+async function changeFolder(): Promise<void> {
+  let dir: DirHandle;
+  try {
+    dir = (await (window as unknown as { showDirectoryPicker(o: object): Promise<DirHandle> }).showDirectoryPicker({
+      id: "maystudio-data",
+      mode: "readwrite",
+    })) as DirHandle;
+  } catch (e) {
+    const name = (e as DOMException).name;
+    if (name === "AbortError") return;
+    throw new Error(
+      name === "SecurityError" || name === "NotAllowedError"
+        ? "이 폴더는 쓸 수 없어요. 문서 폴더 안에 새 폴더(예: 메이스튜디오)를 만들어서 그 폴더를 골라 주세요."
+        : `폴더를 바꾸지 못했어요: ${e instanceof Error ? e.message : String(e)}`,
+    );
+  }
+  await kv("dataDir", dir);
+  location.reload();
+}
+
 type Phase = "loading" | "unsupported" | "browserOnly" | "pick" | "permit" | "pickBlocked" | "connecting" | "ready" | "error";
 
 export function WebBackend({ children }: { children: ReactNode }) {
@@ -146,12 +168,19 @@ export function WebBackend({ children }: { children: ReactNode }) {
   const [handle, setHandle] = useState<DirHandle | null>(null);
   const [error, setError] = useState("");
 
-  async function connect(dir: DirHandle) {
+  async function connect(dir: DirHandle, inBrowser = false) {
     setError("");
     setPhase("connecting");
     try {
       setRoot(dir);
       await startServer();
+      // ⚙ 설정의 「저장 폴더」 칸이 읽는다 (src/lib/client/web-folder.ts, 메이 12/12 「따로 버튼 만들어서 지정」).
+      (globalThis as { __mayFolder?: WebFolder }).__mayFolder = {
+        name: inBrowser ? "" : dir.name,
+        inBrowser,
+        canPick: "showDirectoryPicker" in window,
+        pick: changeFolder,
+      };
       setPhase("ready");
     } catch (e) {
       console.error("[maystudio] start failed", e);
@@ -167,7 +196,7 @@ export function WebBackend({ children }: { children: ReactNode }) {
       if (!("serviceWorker" in navigator) || !navigator.storage?.getDirectory) return setPhase("unsupported");
       installRuntime();
       const saved = await kv<DirHandle | "browser">("dataDir").catch(() => undefined);
-      if (saved === "browser") return connect((await navigator.storage.getDirectory()) as DirHandle);
+      if (saved === "browser") return connect((await navigator.storage.getDirectory()) as DirHandle, true);
       if (!saved) return setPhase("showDirectoryPicker" in window ? "pick" : "browserOnly");
       setHandle(saved);
       if ((await saved.queryPermission({ mode: "readwrite" })) === "granted") return connect(saved);
@@ -203,7 +232,7 @@ export function WebBackend({ children }: { children: ReactNode }) {
   async function useBrowserStorage() {
     await navigator.storage.persist?.().catch(() => false);
     await kv("dataDir", "browser");
-    await connect((await navigator.storage.getDirectory()) as DirHandle);
+    await connect((await navigator.storage.getDirectory()) as DirHandle, true);
   }
 
   async function permit() {
