@@ -33,6 +33,11 @@ export async function relayRequest(input: RequestInfo | URL, init?: RequestInit)
   return new Request(`${RELAY}/${url.host}${url.pathname}${url.search}`, { method: req.method, headers, body, signal: req.signal });
 }
 
+// 서비스 워커를 거치지 않은 /api 요청(강력 새로고침 Ctrl+F5 등)이 Vercel 서버로 새어 나가
+// 「ENOENT: mkdir '/var/task/data'」가 났다 (메이 12/12 수강생 가족 사진). 화면의 fetch는 이 창 안의 서버로 바로 보낸다.
+const SERVER_ONLY = ["/api/stay-map", "/api/travel-map", "/api/reels/hot"];
+let localDispatch: ((req: Request) => Promise<Response>) | null = null;
+
 let installed = false;
 function installRuntime() {
   if (installed) return;
@@ -43,6 +48,17 @@ function installRuntime() {
   g.process.cwd ??= () => "/";
   const original = window.fetch.bind(window);
   window.fetch = async (input, init) => {
+    if (localDispatch) {
+      const req = new Request(input, init);
+      const url = new URL(req.url);
+      if (url.origin === location.origin && url.pathname.startsWith("/api/") && !SERVER_ONLY.includes(url.pathname)) {
+        try {
+          return await localDispatch(req);
+        } catch (error) {
+          return Response.json({ error: error instanceof Error ? error.message : String(error) }, { status: 500 });
+        }
+      }
+    }
     const relayed = await relayRequest(input, init);
     return original(relayed ?? new Request(input, init));
   };
@@ -74,6 +90,7 @@ type DirHandle = FileSystemDirectoryHandle & {
 
 async function startServer() {
   const { dispatch, preloadRoutes } = await import("./router");
+  localDispatch = dispatch;
   setTimeout(preloadRoutes, 1500);
   navigator.serviceWorker.onmessage = async (event: MessageEvent) => {
     const msg = event.data as { type: string; url: string; method: string; headers: [string, string][]; body: ArrayBuffer | null };
