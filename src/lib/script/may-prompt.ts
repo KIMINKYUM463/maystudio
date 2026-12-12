@@ -9,7 +9,7 @@ export { MAY_HOOK_STYLES, MAY_SYSTEM_PROMPT } from "./may-prompt-data";
 export const MAY_MAX_CHARS = 125;
 
 export const MAY_POLISH_PROMPT =
-  "이 대본을 소리 내어 읽는다고 생각하고, 어색하거나 끊기는 곳을 친구에게 말하듯 고쳐줘. 「쉬실 거예요」처럼 듣는 사람을 높이는 「-시-」 말투가 있으면 「쉬기 딱 좋아요」처럼 친구 말투로 바꿔. 사실·숫자와 말투(경험담인지 추천인지)는 바꾸지 마. 고친 대본만 출력해.";
+  "이 대본을 소리 내어 읽는다고 생각하고, 어색하거나 끊기는 곳을 친구에게 말하듯 고쳐줘. 「쉬실 거예요」처럼 듣는 사람을 높이는 「-시-」 말투가 있으면 「쉬기 딱 좋아요」처럼 친구 말투로 바꿔. 사실·숫자와 말투(경험담인지 추천인지)는 바꾸지 마. 고친 대본만 출력해. 문장 끝마다 마침표는 그대로 둬.";
 export const MAY_SHORTEN_PROMPT = `${MAY_MAX_CHARS}자 이내로 줄여줘(공백·부호 빼고). 사실·숫자는 바꾸지 마. 줄인 대본만 출력해.`;
 
 const SEASON_NAMES: Record<number, string> = {
@@ -111,7 +111,7 @@ export function buildMayUserPrompt(
     // 메이 12/12 「호수 뷰 객실에서 푹 쉬실 거예요」 — 직원이 손님에게 하는 말투. 친구한테 말하듯이.
     "[말투] 친구한테 말하듯 편한 존댓말만 쓴다. 듣는 사람을 높이는 「-시-」(쉬실 거예요·즐기실 수 있어요·가보실래요·하시면)는 쓰지 않는다 → 「푹 쉬기 딱 좋아요」「즐길 수 있어요」「가 보세요」. 「이용할 수 있어요·이용 가능」 같은 안내문 말 대신 「○○에서 ~하면 돼요」처럼 한 일로 말한다.",
     "",
-    "대본 1편만 출력해. 설명·따옴표 없이 대본 문장만.",
+    "대본 1편만 출력해. 설명·따옴표 없이 대본 문장만. 문장이 끝날 때마다 마침표(.)나 물음표를 꼭 찍어(장면을 문장 단위로 나눠요).",
   ].join("\n");
 }
 
@@ -129,8 +129,19 @@ export function cleanScript(raw: string): string {
 export function splitSentences(text: string): string[] {
   return text
     .split(/(?<=[.?!])\s+/)
+    .flatMap(splitUnpunctuated)
     .map((s) => s.trim())
     .filter(Boolean);
+}
+
+/**
+ * The AI sometimes leaves out every period, so the whole script became ONE scene (메이 12/12 「대본이 하나 통으로
+ * 나오는 경우가 자꾸 있어」). A long piece without an end mark is cut after spoken endings: ~요 (not 필요·중요·수요),
+ * ~죠, ~습니다.
+ */
+function splitUnpunctuated(piece: string): string[] {
+  if (piece.length < 40) return [piece];
+  return piece.split(/(?<=(?:[^필중수]요|죠|니다))\s+/);
 }
 
 /** Splits one sentence at a spoken joint (~는데, ~니까, ~거든요, ~고, comma) closest to its middle. */
