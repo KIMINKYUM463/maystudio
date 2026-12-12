@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { toast } from "@/components/toast";
 import { Button, Spinner, cx } from "@/components/ui";
-import { api, errorMessage, projectFileUrl } from "@/lib/client/api";
+import { api, errorMessage } from "@/lib/client/api";
 import { averageRenderSeconds, clipCount, formatMinutes } from "@/lib/studio-stats";
 import type { Project } from "@/lib/types";
 import { AiPipelineCard } from "./AiPipelineCard";
@@ -74,16 +74,8 @@ export function Dashboard() {
   const byCreation = [...(projects ?? [])].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const numberOf = new Map(byCreation.map((p, i) => [p.id, i + 1]));
   const recentIds = new Set(byCreation.slice(-RECENT_COUNT).map((p) => p.id));
-  // Hero phone plays the most recently finished reel; the animated mock stays until one exists.
-  const latestReel = [...(projects ?? [])]
-    .filter((p) => p.render.status === "done" && p.render.outputFile)
-    .sort((a, b) => (b.render.finishedAt ?? "").localeCompare(a.render.finishedAt ?? ""))[0];
-  // Before the first finished reel (or on a host with no projects) the phone plays the bundled sample reel.
-  const heroVideo = latestReel
-    ? projectFileUrl(latestReel.id, latestReel.render.outputFile!, latestReel.render.finishedAt)
-    : projects
-      ? "/showcase/reel.mp4"
-      : null;
+  // 첫 화면 휴대폰은 늘 메이 대표 릴스(public/showcase/reel.mp4, 메이 12/12 소노캄 경주)를 튼다.
+  const heroVideo = projects ? "/showcase/reel.mp4" : null;
 
   return (
     <div className="mx-auto max-w-7xl px-5 py-10">
