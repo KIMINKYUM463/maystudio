@@ -8,6 +8,9 @@ const BROWSER_HEADERS = {
   "Accept-Language": "ko-KR,ko;q=0.9,en;q=0.6",
 };
 
+// 웹사이트판은 이 코드가 브라우저 안에서 돈다: 쿠팡이 직접 요청을 막아서 확장 프로그램을 거친다.
+const IN_BROWSER = typeof window !== "undefined";
+
 /** The page HTML the 메이 Flow 도우미 read in the user's browser (rooms and prices rendered). */
 export function parseHelperPage(rawUrl: string, html: string): ImportResult {
   const url = assertPublicHttpUrl(rawUrl);
@@ -20,6 +23,11 @@ export function parseHelperPage(rawUrl: string, html: string): ImportResult {
 
 export async function fetchProductPage(rawUrl: string): Promise<ImportResult> {
   const url = assertPublicHttpUrl(rawUrl);
+  if (IN_BROWSER) {
+    const { extFetchPage } = await import("../client/ext-fetch");
+    const page = await extFetchPage(url.toString());
+    return parseProductHtml(page.html.slice(0, 3_000_000), assertPublicHttpUrl(page.url).toString());
+  }
   const res = await fetch(url, { headers: BROWSER_HEADERS, redirect: "follow", signal: AbortSignal.timeout(15_000) });
   if (!res.ok) throw new Error(`페이지를 불러오지 못했습니다 (${res.status}). 정보를 직접 입력해 주세요.`);
   assertPublicHttpUrl(res.url || url.toString());
@@ -32,6 +40,10 @@ const DOWNLOAD_CONCURRENCY = 4;
 async function downloadImage(projectId: string, image: ImportedImage): Promise<Asset | null> {
   try {
     const url = assertPublicHttpUrl(image.url);
+    if (IN_BROWSER) {
+      const { extFetchImage } = await import("../client/ext-fetch");
+      return await saveImageAsset(projectId, Buffer.from(await extFetchImage(url.toString())), image.label);
+    }
     const res = await fetch(url, { headers: BROWSER_HEADERS, signal: AbortSignal.timeout(15_000) });
     if (!res.ok) return null;
     return await saveImageAsset(projectId, Buffer.from(await res.arrayBuffer()), image.label);

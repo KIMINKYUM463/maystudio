@@ -11,7 +11,9 @@
     "typecheck": "tsc --noEmit",
     "render": "tsx scripts/render.ts",
     "seed:demo": "tsx scripts/seed-demo.ts",
-    "remotion:studio": "remotion studio src/remotion/index.ts"
+    "remotion:studio": "remotion studio src/remotion/index.ts",
+    "pack:flow": "powershell -NoProfile -Command \"Compress-Archive -Path extensions/may-flow-helper -DestinationPath public/may-flow-helper.zip -Force\"",
+    "pack:student": "npm run pack:flow && python scripts/pack-student.py"
   },
   "dependencies": {
     "@remotion/bundler": "^4.0.540",
@@ -19,6 +21,7 @@
     "@remotion/player": "^4.0.540",
     "@remotion/renderer": "^4.0.540",
     "@remotion/transitions": "^4.0.540",
+    "buffer": "^6.0.3",
     "cheerio": "^1.2.0",
     "image-size": "^2.0.4",
     "music-metadata": "^12.3.4",

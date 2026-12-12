@@ -9,6 +9,7 @@ import {
   type TtsProvider,
   GEMINI_VOICES,
   TYPECAST_VOICES,
+  FISHAUDIO_VOICES,
 } from "./types";
 
 /** Benchmark reels always carry narration: default to the first voice provider that has a key. */
@@ -17,6 +18,7 @@ function defaultVoice(defaults: Partial<Settings>) {
     ["typecast", defaults.typecastKey, TYPECAST_VOICES[0].id],
     ["gemini", defaults.geminiKey, GEMINI_VOICES[0].id],
     ["elevenlabs", defaults.elevenlabsKey, ""],
+    ["fishaudio", defaults.fishaudioKey, FISHAUDIO_VOICES[0].id],
     ["openai", defaults.openaiKey, "nova"],
   ];
   const found = order.find(([, key]) => Boolean(key));

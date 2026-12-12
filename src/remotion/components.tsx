@@ -1,5 +1,6 @@
 import React from "react";
-import { AbsoluteFill, Freeze, Img, interpolate, OffthreadVideo, Sequence, spring, useCurrentFrame, useVideoConfig } from "remotion";
+import { Video } from "@remotion/media";
+import { AbsoluteFill, Freeze, Img, interpolate, Sequence, spring, useCurrentFrame, useRemotionEnvironment, useVideoConfig } from "remotion";
 import type { TimedChunk } from "../lib/script/subtitles";
 import type { CameraMove, Style } from "../lib/types";
 import type { VideoProduct, VideoShot } from "../lib/video/props";
@@ -80,6 +81,14 @@ type MediaProps = { camera: CameraMove; intensity: number; accent: string; durat
 /** AI clips open on a still frame for ~0.5s, which reads as a stutter at every cut: start past it. */
 export const CLIP_LEAD_TRIM_SEC = 0.5;
 
+/**
+ * Preview player: mount the next cut ~1s early so its clip/photo is loaded before it shows (else it stalls at every cut).
+ * Rendering waits for each frame anyway, and premounting there only doubles the decoding work.
+ */
+export function usePremountFrames(): number {
+  return useRemotionEnvironment().isPlayer ? 30 : 0;
+}
+
 /** Clips we make are 4s unless the file says otherwise; never play faster than this (메이 12/10: 최대 2배속). */
 const DEFAULT_CLIP_SEC = 4;
 const MAX_CLIP_SPEED = 2;
@@ -99,7 +108,7 @@ const Shot: React.FC<MediaProps & { shot: VideoShot }> = ({ shot, ...media }) =>
   const playFrames = Math.max(1, Math.floor((usable / rate) * fps));
   const hold = Boolean(shot.endSec || shot.startSec) && playFrames < media.durationInFrames;
   const video = (
-    <OffthreadVideo
+    <Video
       src={shot.videoSrc ?? ""}
       trimBefore={Math.round(lead * fps)}
       playbackRate={rate}
@@ -125,15 +134,43 @@ const Shot: React.FC<MediaProps & { shot: VideoShot }> = ({ shot, ...media }) =>
         )
       ) : null}
       <AbsoluteFill style={{ background: GRADE.vignette }} />
+      {shot.videoSrc ? <AiClipLabel /> : null}
     </AbsoluteFill>
   );
 };
+
+/**
+ * "AI 영상" on every AI clip cut. It sits exactly over Flow's spark mark (bottom-right, ~(900, 1748) on 1080×1920),
+ * so the frame looks clean while the AI disclosure stays.
+ */
+const AiClipLabel: React.FC = () => (
+  <div
+    style={{
+      position: "absolute",
+      left: 900,
+      top: 1748,
+      transform: "translate(-50%, -50%)",
+      padding: "18px 30px",
+      borderRadius: 999,
+      background: "rgba(0,0,0,0.6)",
+      backdropFilter: "blur(10px)",
+      fontFamily: FONT.sans,
+      fontWeight: 600,
+      fontSize: 34,
+      color: "rgba(255,255,255,0.9)",
+      whiteSpace: "nowrap",
+    }}
+  >
+    AI 영상
+  </div>
+);
 
 /**
  * Shots of one scene. With `cutFrames` (where each shot starts), cuts land where a subtitle phrase starts, so the
  * picture changes together with the subtitle (메이 12/10 「자막이랑 영상이랑 바뀌는 컷 전환이 안 맞는」); otherwise even split.
  */
 export const SceneMedia: React.FC<MediaProps & { shots: VideoShot[]; cutFrames?: number[] }> = ({ shots, camera, durationInFrames, cutFrames, ...rest }) => {
+  const premountFor = usePremountFrames();
   if (shots.length === 0) return <CameraImage src={null} camera={camera} durationInFrames={durationInFrames} {...rest} />;
   const per = Math.max(1, Math.floor(durationInFrames / shots.length));
   const starts = cutFrames && cutFrames.length === shots.length ? cutFrames : shots.map((_, i) => i * per);
@@ -144,7 +181,7 @@ export const SceneMedia: React.FC<MediaProps & { shots: VideoShot[]; cutFrames?:
         const from = starts[i];
         const length = Math.max(1, (i === shots.length - 1 ? durationInFrames : starts[i + 1]) - from);
         return (
-          <Sequence key={i} from={from} durationInFrames={length}>
+          <Sequence key={i} from={from} durationInFrames={length} premountFor={premountFor}>
             <Shot
               shot={shot}
               camera={i === 0 ? camera : CUT_CAMERAS[(start + i) % CUT_CAMERAS.length]}
