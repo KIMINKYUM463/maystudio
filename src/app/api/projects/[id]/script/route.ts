@@ -54,12 +54,18 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
     copy: { ...current.copy, commentKeyword: keyword, linkNumber },
   };
 
+  // 대본은 AI로만 (메이 12/12: 키 없는 새 폴더에서 템플릿 대본 「이번 주말 제대로 쉬고 싶다면 여기 가보세요. 경주시에 이런 호텔이
+  // 숨어 있었어요, 최대 6인 객실 · 싱글침대 2개…」 — 지명·객실 이름이 그대로 들어간 대본이 저장됐다). 키가 없으면 만들지 않고 알려 준다.
+  if (!hasLlm(settings)) {
+    throw new BadRequestError("대본은 AI가 써요. 오른쪽 위 톱니(설정)에서 Gemini API 키를 넣고 다시 눌러 주세요. 지금 대본은 그대로 뒀어요.");
+  }
   let { scenes } = scriptFor(project, body.seed);
   let source: "ai" | "template" = "template";
   let warning: string | undefined;
   let aiHashtags: string[] = [];
 
-  if (body.useAi && hasLlm(settings)) {
+  // 「AI로 다듬기」 끄기는 없앴다: 대본은 늘 AI로 (템플릿 대본은 지명·객실 이름이 그대로 들어감).
+  {
     try {
       const result = await rewriteWithLlm(project, scenes, settings);
       scenes = applyTextOverrides(scenes, result.overrides);
