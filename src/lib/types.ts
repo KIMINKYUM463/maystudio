@@ -393,7 +393,7 @@ export const projectPatchSchema = z.object({
 });
 
 export const settingsSchema = z.object({
-  llmProvider: z.enum(LLM_PROVIDERS).default("none"),
+  llmProvider: z.enum(LLM_PROVIDERS).default("gemini"),
   openaiKey: z.string().default(""),
   openaiModel: z.string().default("gpt-5-mini"),
   anthropicKey: z.string().default(""),

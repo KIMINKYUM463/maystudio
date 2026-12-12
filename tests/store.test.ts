@@ -46,7 +46,7 @@ describe("store", () => {
 
   it("returns default settings when none are saved", async () => {
     const settings = await store.getSettings();
-    expect(settings.llmProvider).toBe("none");
+    expect(settings.llmProvider).toBe("gemini");
     expect(settings.defaultCommentKeyword).toBe("");
   });
 });
