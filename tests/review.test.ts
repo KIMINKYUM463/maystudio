@@ -123,14 +123,14 @@ describe("generateReviewScript", () => {
     const { scenes } = generateReviewScript(reviewProject(), 1);
     const byId = Object.fromEntries(scenes.map((s) => [s.id, s.narration]));
     // Not visited: the proof beat says why the hook is true instead of repeating the rating.
-    expect(byId.proof).toBe("강릉에 이런 펜션이 숨어 있었어요,");
+    expect(byId.proof).toBe("국내에 이런 펜션이 숨어 있었어요,");
     expect(byId.points).toContain("에, ");
     expect(byId.points).toContain("까지 있어서");
     expect(byId.extras).toMatch(/까지 있으니까$/);
     expect(byId.kicker).toMatch(/^심지어 /);
     const visited = reviewProject();
     visited.product = { ...visited.product, visited: true };
-    expect(generateReviewScript(visited, 1).scenes.find((s) => s.id === "proof")?.narration).toBe("후기 평점이 4.8점이나 되는 강릉 펜션인데");
+    expect(generateReviewScript(visited, 1).scenes.find((s) => s.id === "proof")?.narration).toBe("후기 평점이 4.8점이나 되는 펜션인데");
   });
   it("only speaks in first person when the creator actually stayed there", () => {
     expect(allText(reviewProject())).not.toMatch(/더라구요|하고왔어요/);
@@ -160,9 +160,9 @@ describe("generateReviewScript", () => {
     expect(braggableRating("9.2")).toBe("9.2");
     expect(braggableRating("4.1")).toBeNull();
     const plain = { rating: "", stayType: "한옥", region: "경북 경주", occasion: "", visited: true };
-    expect(proofLine(plain)).toBe("여기가 바로 경주 한옥인데");
-    expect(proofLine({ ...plain, occasion: "겨울 온천 여행" })).toBe("겨울 온천 여행 가기 딱 좋은 경주 한옥인데");
-    expect(proofLine({ ...plain, visited: false })).toBe("경주에 이런 한옥이 숨어 있었어요,");
+    expect(proofLine(plain)).toBe("여기가 바로 한옥인데");
+    expect(proofLine({ ...plain, occasion: "겨울 온천 여행" })).toBe("겨울 온천 여행 가기 딱 좋은 한옥인데");
+    expect(proofLine({ ...plain, visited: false })).toBe("국내에 이런 한옥이 숨어 있었어요,");
   });
   it("is picked by scriptFor only for the review template", () => {
     const review = reviewProject();

@@ -1,3 +1,4 @@
+import { isRoomFact } from "./script/room-fact";
 import { quoteFromReview } from "./review-quote";
 import { load } from "cheerio";
 import type { Platform, Product } from "./types";
@@ -343,13 +344,13 @@ export function applyRoomChoice(result: ImportResult, pick?: number): ImportResu
 }
 
 /** Cheapest room → 판매가 ("1박 16만 9천원~"), and the room facts the script may sell ("최대 4인 · 싱글침대 4개"). */
+export { isRoomFact };
 export function withCoupangRooms(result: ImportResult, rooms: CoupangRoom[]): ImportResult {
   if (!rooms.length) return result;
   const cheapest = rooms.reduce((a, b) => (b.price < a.price ? b : a));
-  const roomFacts = rooms
-    .map((r) => [r.maxPeople ? `최대 ${r.maxPeople}인 객실` : "", r.beds].filter(Boolean).join(" · "))
-    .filter(Boolean);
-  const features = [...new Set([...roomFacts, ...(result.product.features ?? [])])].slice(0, 8);
+  // 객실 구성(「최대 6인 객실 · 싱글침대 2개…」)은 특징 칸에 넣지 않는다 (메이 12/12: 그대로 대본·캡션 ✔에 들어감).
+  // 아래 「객실:」 메모 줄에 있으니 AI는 그걸 읽는다. 특징 칸은 시설(수영장·조식 등)만.
+  const features = (result.product.features ?? []).filter((f) => !isRoomFact(f)).slice(0, 8);
   const roomLine = `객실: ${rooms.map((r) => `${r.name}(${[r.maxPeople ? `최대 ${r.maxPeople}인` : "", r.beds, `${formatWon(r.price)}`].filter(Boolean).join(", ")})`).join(" / ")}`;
   return {
     ...result,

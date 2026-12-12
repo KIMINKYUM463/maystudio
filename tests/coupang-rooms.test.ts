@@ -18,7 +18,7 @@ describe("coupang rooms", () => {
   it("fills 판매가 (no per-person math) and adds room facts", () => {
     const r = withCoupangRooms({ product: { features: ["무료 Wi-Fi"], notes: "베스트 리뷰" }, images: [] }, coupangRooms(load(HTML)));
     expect(r.product.priceText).toBe("1박 169,068원~");
-    expect(r.product.features?.[0]).toBe("최대 4인 객실 · 싱글침대 4개");
+    expect(r.product.features).toEqual(["무료 Wi-Fi"]);
     expect(r.product.notes?.startsWith("객실: B (싱글베드 4개)")).toBe(true);
   });
   it("no room list (plain server fetch) changes nothing", () => {

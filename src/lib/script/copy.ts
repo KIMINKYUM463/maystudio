@@ -1,3 +1,4 @@
+import { isRoomFact } from "./room-fact";
 import { isWeakLabel } from "../photo-groups";
 import type { Asset, Copy, Platform, Product, Scene, Style, TemplateId } from "../types";
 import { dedupeFeatures } from "./generator";
@@ -142,7 +143,7 @@ const INSTAGRAM_HANDLE = /^@[A-Za-z0-9._]{1,30}$/;
 export function buildReviewCaption({ product, style, copy, assets = [], scenes = [] }: CopySource, hookLine: string, hashtags: string[]): string {
   // AI hooks may end on a comma ("…있어요,"); the caption's first line must end cleanly.
   const opener = hookLine.replace(/\s*\n\s*/g, " ").trim().replace(/[,\s]+$/, "");
-  const features = dedupeFeatures(product.features.map((f) => f.trim()).filter(Boolean));
+  const features = dedupeFeatures(product.features.map((f) => f.trim()).filter((f) => f && !isRoomFact(f)));
   // Benchmark captions always carry four ✔️ lines; top up from water/signature photo names.
   const photoChecks = dedupeFeatures([
     ...features,
@@ -211,7 +212,7 @@ export function buildCaption({ product, style, assets, scenes }: CopySource, hoo
       `💰 ${product.priceText}${product.originalPriceText ? ` (정가 ${product.originalPriceText})` : ""} · 날짜별로 달라요`,
     product.rating && `⭐ ${product.rating}`,
   ].filter(Boolean) as string[];
-  const features = product.features.map((f) => f.trim()).filter(Boolean).slice(0, 3);
+  const features = product.features.map((f) => f.trim()).filter((f) => f && !isRoomFact(f)).slice(0, 3);
   const lines = [hookLine.replace(/\n/g, " ").trim(), "", ...info];
   if (features.length) lines.push("", ...features.map((f) => `✔ ${f}`));
   lines.push(
