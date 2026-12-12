@@ -116,6 +116,36 @@ export function defaultPeople(label = ""): PeopleMode {
   return /전경|외관|야경|항공|풍경|주변|입구|로비|주차|관광|공사/.test(label) ? "none" : "pov";
 }
 
+/** Places where a family photo looks natural: water play, yard, BBQ, the room itself (메이 12/12 「한 번도 가족이 안 나옴」). */
+const FAMILY_SPOT = /수영장|풀|물놀이|워터|키즈|놀이|마당|정원|잔디|바베큐|BBQ|캠핑|불멍|테라스|거실|객실|침대|온돌|해변|바다|계곡|산책|체험|낚시|식사|조식|다이닝/i;
+const NOT_FAMILY = /전경|외관|야경|항공|입구|주차|로비|화장실|욕실|관광|공사/;
+
+type PeopleAsset = { id: string; label?: string; people?: PeopleMode; final?: boolean; scenery?: boolean };
+
+/**
+ * Up to two photos per reel get 「우리 가족」 on their own (공통 규칙: 가족 얼굴 컷은 한 편에 1~2컷), picked from the
+ * photos in the reel (final lane if used) that nobody set by hand. Explicit 「우리 가족」 picks count toward the two.
+ */
+export function autoFamilyIds(assets: PeopleAsset[]): Set<string> {
+  const pool = assets.some((a) => a.final) ? assets.filter((a) => a.final) : assets;
+  let left = 2 - pool.filter((a) => a.people === "family").length;
+  const ids = new Set<string>();
+  for (const a of pool) {
+    if (left <= 0) break;
+    const label = a.label ?? "";
+    if (a.people || a.scenery || !FAMILY_SPOT.test(label) || NOT_FAMILY.test(label) || isSharedBath(label)) continue;
+    ids.add(a.id);
+    left--;
+  }
+  return ids;
+}
+
+/** Who appears in this photo: the hand-picked choice, else auto family (≤2 per reel), else place-only / first-person. */
+export function peopleFor(asset: PeopleAsset, assets: PeopleAsset[]): PeopleMode {
+  const chosen = asset.people ?? (autoFamilyIds(assets).has(asset.id) ? "family" : defaultPeople(asset.label));
+  return effectivePeople(chosen, asset.label);
+}
+
 /**
  * Baths men and women use separately (온천·노천탕·사우나·대중탕·찜질·스파 탕): never put the family in together
  * (메이 2026-12-10 「혼탕도 아닌데 같이 넣으면 어떡해」). Pools and water parks are fine (swimsuits, mixed).
