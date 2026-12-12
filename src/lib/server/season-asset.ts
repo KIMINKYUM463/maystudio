@@ -2,7 +2,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { ensureFocusX } from "./photo-focus";
 import sharp from "sharp";
-import { buildSeasonPrompt, peopleFor, resolveSeason } from "../script/season-prompts";
+import { buildSeasonPrompt, defaultPeople, effectivePeople, resolveSeason } from "../script/season-prompts";
 import type { Asset, Project } from "../types";
 import { deleteProjectFile, inspectImage } from "./assets";
 import { BadRequestError } from "./http";
@@ -93,7 +93,7 @@ export async function startSeasonImage(id: string, assetId: string): Promise<Sea
   const source = asset.preSeasonFile ?? asset.file;
   const raw = await fs.readFile(projectFilePath(id, source));
   const bytes = await crop916(raw, source === asset.file ? await ensureFocusX(id, assetId, raw) : 0.5);
-  const people = peopleFor(asset, project.assets);
+  const people = effectivePeople(asset.people ?? defaultPeople(asset.label), asset.label);
   const familyPhoto =
     people === "family" && settings.familyPhotoFile ? await fs.readFile(resolveDataPath(settings.familyPhotoFile)).catch(() => null) : null;
   const prompt = buildSeasonPrompt(season, sceneLineFor(project, assetId), {
