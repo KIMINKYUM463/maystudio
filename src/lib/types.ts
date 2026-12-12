@@ -198,6 +198,8 @@ export const assetSchema = z.object({
   videoPrompt: z.string().max(600).optional(),
   /** Who is in the AI image of this photo: none (place only), pov (mother's phone, first person), family (our family in it). */
   people: z.enum(["none", "pov", "family"]).optional(),
+  /** Indoors or outdoors (AI photo sort, changeable on the card): indoor season images only change the view outside. */
+  place: z.enum(["indoor", "outdoor"]).optional(),
   /** 검수 (메이 12/10, 우리 검수 페이지 방식): ok 좋음 · image 이미지부터 다시 · video 영상만 다시 · drop 빼기. */
   review: z.enum(["ok", "image", "video", "drop"]).optional(),
   /** Quick-fix chips picked on the card (ids from REVIEW_FIXES) and a Korean note, turned into English when remade. */
@@ -381,7 +383,7 @@ export const projectPatchSchema = z.object({
   hookAngle: hookAngleSchema.optional(),
   product: patchOf(productSchema).optional(),
   assets: z
-    .array(z.object({ id: z.string(), label: z.string().max(30).optional(), videoPrompt: z.string().max(600).optional(), final: z.boolean().optional(), people: z.enum(["none", "pov", "family"]).optional(), review: z.enum(["ok", "image", "video", "drop"]).optional(), reviewFixes: z.array(z.string().max(30)).max(12).optional(), reviewNote: z.string().max(300).optional(), revision: z.number().int().min(0).optional(), clipEndSec: z.number().min(0).max(30).optional(), clipStartSec: z.number().min(0).max(30).optional() }))
+    .array(z.object({ id: z.string(), label: z.string().max(30).optional(), videoPrompt: z.string().max(600).optional(), final: z.boolean().optional(), people: z.enum(["none", "pov", "family"]).optional(), place: z.enum(["indoor", "outdoor"]).optional(), review: z.enum(["ok", "image", "video", "drop"]).optional(), reviewFixes: z.array(z.string().max(30)).max(12).optional(), reviewNote: z.string().max(300).optional(), revision: z.number().int().min(0).optional(), clipEndSec: z.number().min(0).max(30).optional(), clipStartSec: z.number().min(0).max(30).optional() }))
     .max(MAX_ASSETS)
     .optional(),
   scenes: z.array(sceneSchema).max(16).optional(),

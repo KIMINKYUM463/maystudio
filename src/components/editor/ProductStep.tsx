@@ -222,6 +222,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
           kind === "image"
             ? buildSeasonPrompt(season, lineOf(asset.id), {
                 label: asset.label,
+                place: asset.place,
                 people: peopleMode,
                 familyMembers: settings?.familyMembers,
                 momSleeves: settings?.momSleeves,
@@ -1060,6 +1061,23 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                         ) : (
                           <option value="family">우리 가족{settings?.familyPhotoFile ? "" : " (설정에 사진 없음)"}</option>
                         )}
+                      </select>
+                    </label>
+                    <label className="flex items-center gap-2 text-xs font-semibold text-muted" title="실내 사진은 계절 이미지에서 창밖만 바뀌고 방 안엔 눈·비가 들어가지 않아요. 사진 분류 때 AI가 미리 정해 두고, 틀리면 여기서 고쳐요.">
+                      장소
+                      <select
+                        aria-label={`${asset.label} 장소`}
+                        className="flex-1 rounded-md border border-line bg-surface px-2 py-1 text-xs text-fg"
+                        value={asset.place ?? ""}
+                        onChange={(e) =>
+                          editor.change("assets", (list) =>
+                            list.map((a) => (a.id === asset.id ? { ...a, place: (e.target.value || undefined) as "indoor" | "outdoor" | undefined } : a)),
+                          )
+                        }
+                      >
+                        {asset.place ? null : <option value="">자동 (AI가 사진 보고 판단)</option>}
+                        <option value="indoor">실내 (창밖만 계절)</option>
+                        <option value="outdoor">실외 (눈·단풍 등 계절)</option>
                       </select>
                     </label>
                     {canSeason && !asset.videoFile && !asset.animateJobId ? (
