@@ -48,10 +48,18 @@ function installRuntime() {
   g.process.cwd ??= () => "/";
   const original = window.fetch.bind(window);
   window.fetch = async (input, init) => {
-    if (localDispatch) {
-      const req = new Request(input, init);
-      const url = new URL(req.url);
-      if (url.origin === location.origin && url.pathname.startsWith("/api/") && !SERVER_ONLY.includes(url.pathname)) {
+    const req = new Request(input, init);
+    const url = new URL(req.url);
+    if (url.origin === location.origin && url.pathname.startsWith("/api/") && !SERVER_ONLY.includes(url.pathname)) {
+      // 크롬을 다시 켜면 「폴더 사용 허용」 화면이 먼저 나오는데, 그 위에서도 ⚙ 설정은 열린다 (메이 12/12 수강생).
+      // 폴더를 잇기 전 요청은 서버로 보내지 말고 먼저 폴더를 연결하라고 알린다.
+      if (!localDispatch) {
+        return Response.json(
+          { error: "아직 저장 폴더가 연결되지 않았어요. 설정 창을 닫고 화면 가운데 「폴더 사용 허용」(또는 「저장 폴더 고르기」)을 먼저 눌러 주세요." },
+          { status: 409 },
+        );
+      }
+      {
         try {
           return await localDispatch(req);
         } catch (error) {
