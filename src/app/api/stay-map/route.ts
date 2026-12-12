@@ -1,3 +1,4 @@
+import "@/lib/server/map-site-key";
 import { route } from "@/lib/server/http";
 import { getMapStays } from "@/lib/server/stay-map-live";
 
