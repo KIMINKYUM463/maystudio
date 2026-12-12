@@ -90,6 +90,8 @@ export function SettingsForm() {
     try {
       let res: Response;
       if (file) {
+        // 메이 12/12 수강생 「입력 거의 다 하고 가족사진 넣었는데 다 없어졌어요」: 사진 올리기 전에 입력한 설정부터 저장.
+        await persist();
         const body = new FormData();
         body.set("file", await imageToJpeg(file));
         res = await fetch("/api/settings/family", { method: "POST", body });
