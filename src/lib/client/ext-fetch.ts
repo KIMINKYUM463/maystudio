@@ -51,13 +51,36 @@ function hasExtension(): Promise<boolean> {
   });
 }
 
+/**
+ * 확장이 없으면(휴대폰 등) 사이트 서버가 대신 받아 온다 (메이 12/13 「폰에서도 컴퓨터처럼」).
+ * 서버로 받은 페이지에는 날짜별 객실·가격 목록이 없어서(쿠팡이 화면에서 그린다) 숙소 소개·사진·후기까지만 채워진다.
+ */
+let extensionKnown: boolean | null = null;
+async function extensionReady(): Promise<boolean> {
+  if (extensionKnown === null) extensionKnown = await hasExtension();
+  return extensionKnown;
+}
+
+async function viaServer(url: string): Promise<Response> {
+  const res = await fetch(`/api/coupang-proxy?url=${encodeURIComponent(url)}`);
+  if (!res.ok) {
+    const data = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(data.error || `쿠팡에서 받지 못했어요 (${res.status}). 사진을 직접 올려도 돼요.`);
+  }
+  return res;
+}
+
 export async function extFetchPage(url: string): Promise<{ html: string; url: string }> {
-  if (!(await hasExtension())) throw new Error(NO_EXTENSION_MESSAGE);
+  if (!(await extensionReady())) {
+    const res = await viaServer(url);
+    return { html: await res.text(), url: res.headers.get("x-final-url") || url };
+  }
   const res = await ask("page-fetch", url);
   return { html: res.html ?? "", url: res.url || url };
 }
 
 export async function extFetchImage(url: string): Promise<ArrayBuffer> {
+  if (!(await extensionReady())) return (await viaServer(url)).arrayBuffer();
   return (await ask("image-fetch", url, 20_000)).buffer ?? new ArrayBuffer(0);
 }
 
