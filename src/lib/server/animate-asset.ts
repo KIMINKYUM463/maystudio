@@ -6,6 +6,7 @@ import type { Project } from "../types";
 import { deleteProjectFile, saveVideoClip } from "./assets";
 import { smoothClip } from "./video-smooth";
 import { fixText } from "../script/review-fixes";
+import { peopleFor } from "../script/season-prompts";
 import { callProvider } from "./llm";
 import { REVIEW_NOTE_TO_ENGLISH } from "./review-translate";
 import { BadRequestError } from "./http";
@@ -76,7 +77,7 @@ export async function startAssetAnimate(
   if (asset.animateJobId) return { project, status: "processing" };
   const type = PROMPT_TYPE_IDS.has(options.promptType ?? "") ? (options.promptType as PromptTypeId) : detectPromptType(asset.label, asset.group);
   // A photo set to 「우리 가족」 has people in it now, so the clip must not be told "no people" (메이 12/10).
-  const people = options.withPeople ?? (asset.people === "family" || labelHasPeople(asset.label));
+  const people = options.withPeople ?? (peopleFor(asset, project.assets) === "family" || labelHasPeople(asset.label));
   // The AI's per-photo line wins unless the user picked a template type by hand.
   const base = asset.videoPrompt && !options.promptType ? finalVideoPrompt(asset.videoPrompt, people) : buildVideoPrompt(type, people);
   // 카드의 「AI 영상 다시 만들기」도 검수 고칠 점(버튼·메모)을 넣는다 (메이 12/11: 바로 다시 만들기 눌렀는데 적용되냐)

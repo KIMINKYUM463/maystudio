@@ -14,7 +14,7 @@ import { planMediaUpload } from "@/lib/media-pair";
 import { animateTargets, type PhotoGroup } from "@/lib/photo-groups";
 import { quoteFromNotes } from "@/lib/review-quote";
 import { CLIP_COST_USD, DEFAULT_REPLICATE_MODEL, KRW_PER_USD, SEASON_IMAGE_COST_USD } from "@/lib/replicate-models";
-import { buildSeasonPrompt, defaultPeople, effectivePeople, isSharedBath, resolveSeason, SEASON_LABELS, type PeopleMode } from "@/lib/script/season-prompts";
+import { buildSeasonPrompt, isSharedBath, peopleFor, resolveSeason, SEASON_LABELS, type PeopleMode } from "@/lib/script/season-prompts";
 import { replicateReady, visionReady } from "@/lib/settings-view";
 import { CATEGORIES, MAX_ASSETS, SEASONS, type Category, type Product, type Project, type Season } from "@/lib/types";
 import { ANIMATE_POLL_MS, animatePath, AssetVideoClip, VIDEO_ACCEPT, waitForAnimate, type AnimateResult } from "./AssetVideoClip";
@@ -212,12 +212,12 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
       const season = resolveSeason(project.style.season);
       const jobs: FlowJob[] = [];
       const familyRef =
-        kind === "image" && settings?.familyPhotoFile && targets.some((a) => effectivePeople(a.people ?? defaultPeople(a.label), a.label) === "family")
+        kind === "image" && settings?.familyPhotoFile && targets.some((a) => peopleFor(a, assets) === "family")
           ? await photoDataUrl(`/api/settings/family?v=${encodeURIComponent(settings.familyPhotoFile)}`)
           : undefined;
       for (const asset of targets) {
-        const people = labelHasPeople(asset.label);
-        const peopleMode = effectivePeople(asset.people ?? defaultPeople(asset.label), asset.label);
+        const peopleMode = peopleFor(asset, assets);
+        const people = labelHasPeople(asset.label) || peopleMode === "family";
         const prompt =
           kind === "image"
             ? buildSeasonPrompt(season, lineOf(asset.id), {
@@ -1044,7 +1044,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                       <select
                         aria-label={`${asset.label} 사람`}
                         className="flex-1 rounded-md border border-line bg-surface px-2 py-1 text-xs text-fg"
-                        value={effectivePeople(asset.people ?? defaultPeople(asset.label), asset.label)}
+                        value={peopleFor(asset, assets)}
                         onChange={(e) =>
                           editor.change("assets", (list) =>
                             list.map((a) => (a.id === asset.id ? { ...a, people: e.target.value as PeopleMode } : a)),
