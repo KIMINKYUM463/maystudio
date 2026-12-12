@@ -45,8 +45,13 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
   // With an AI key: take every listing photo, let the AI rank them, keep the best (not just the first 20 on the page).
   const listingImages = [...(result.roomImages ?? []), ...result.images];
   const smartPick = withImages && visionReady(settings) && listingSlots > 0 && (listingImages.length > listingSlots || Boolean(result.roomImages?.length));
-  const downloaded = withImages ? await downloadImages(id, listingImages, smartPick ? listingImages.length : listingSlots) : [];
-  const picked = smartPick ? await pickBestPhotos(id, downloaded, listingSlots, settings) : { kept: downloaded, spare: [] };
+  // AI 키가 없으면 고르지 못하니 쿠팡 순서대로 채우고, 나머지(최대 20장)는 「안 고른 사진」으로 받아 둔다
+  // (메이 12/12: 키 없이 만든 프로젝트에 안 고른 사진이 하나도 없었다).
+  const spareWithoutAi = smartPick ? 0 : Math.min(20, Math.max(0, listingImages.length - listingSlots));
+  const downloaded = withImages ? await downloadImages(id, listingImages, smartPick ? listingImages.length : listingSlots + spareWithoutAi) : [];
+  const picked = smartPick
+    ? await pickBestPhotos(id, downloaded, listingSlots, settings)
+    : { kept: downloaded.slice(0, listingSlots), spare: downloaded.slice(listingSlots) };
   const listing = picked.kept;
   const reviews = reviewWanted
     ? (await downloadImages(id, result.reviewImages!, slots - listing.length)).map((a) => ({ ...a, fromReview: true }))
