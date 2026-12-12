@@ -524,7 +524,18 @@
     let root = box?.parentElement
     for (let i = 0; root && i < 4; i++) root = root.parentElement // 입력칸을 감싼 대화 패널
     const text = (root || document.body).innerText || ""
-    return text.replace(chatText(box), "").replace(/(thumb_up|thumb_down|content_copy|flag|add|arrow_forward|close)\s*/g, "").trim().split(/\n/).filter(Boolean).slice(-3).join(" ")
+    return text
+      .replace(chatText(box), "")
+      .replace(/(thumb_up|thumb_down|content_copy|flag|add|arrow_forward|close)\s*/g, "")
+      .trim()
+      .split(/\n/)
+      .map((l) => l.trim())
+      .filter(Boolean)
+      // 입력칸 안내 문구·아래 경고 문구·「다시 시도」 버튼 글자는 답이 아니다 — 이게 끝 3줄을 차지해서 실패 문구를 못 봤다 (메이 12/12)
+      .filter((l) => !/^(무엇을 만들고 싶으신가요\?|What do you want to (make|create)\??|다시 시도|계속|Retry|Try again|Continue|error)$/i.test(l))
+      .filter((l) => !/^Google Flow(는| can)/i.test(l))
+      .slice(-3)
+      .join(" ")
   }
 
   // ---- 진단: 막혔을 때 화면 구조를 남긴다(패널의 '진단 복사') ----
