@@ -31,6 +31,16 @@ export function Dashboard() {
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   /** Which create action is running: "blank" | "demo" | an idea id | a project id being duplicated. */
   const [creating, setCreating] = useState<string | null>(null);
+  // 프로젝트에서 첫 화면으로 돌아오면 화면이 예전 상태 그대로 되살아나 「새 숏폼 만들기」가 로딩 중으로 남았다 (메이 12/12).
+  // 첫 화면이 가려질 때(프로젝트로 넘어갈 때)와 뒤로 가기로 되살아날 때 로딩 표시를 푼다.
+  useEffect(() => {
+    const reset = () => setCreating(null);
+    window.addEventListener("pageshow", reset);
+    return () => {
+      window.removeEventListener("pageshow", reset);
+      reset();
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
