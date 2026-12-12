@@ -31,6 +31,7 @@ const nextConfig: NextConfig = {
           child_process: MISC,
           sharp: browser("./src/web/node/sharp.ts"),
           "@/lib/server/render-job": browser("./src/web/render-job.ts"),
+          "@/lib/server/audio-trim": browser("./src/web/audio-trim.ts"),
         }
       : {
           // The computer edition never runs the in-browser server; bundling it would pull server modules into the page.
