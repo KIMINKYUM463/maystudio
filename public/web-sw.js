@@ -1,6 +1,6 @@
 // 웹사이트판: 화면의 /api 요청을 가로채 같은 탭의 "브라우저 안 서버"(src/web/WebBackend.tsx)로 넘긴다.
 // <img>/<video> 의 파일 요청도 여기로 와서 수강생 폴더에서 읽힌다.
-const SERVER_ONLY = ["/api/stay-map", "/api/travel-map", "/api/reels/hot"];
+const SERVER_ONLY = ["/api/stay-map", "/api/travel-map", "/api/reels/hot", "/api/coupang-proxy"];
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
