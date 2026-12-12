@@ -3,7 +3,7 @@
 import { MediaZoom, type ZoomItem } from "./MediaZoom";
 import { fixText, REVIEW_FIXES } from "@/lib/script/review-fixes";
 import { openSettings } from "@/components/settings/SettingsDialog";
-import { fetchPageWithHelper, onFlowResults, photoDataUrl, sendFlowBatch, verticalPhotoDataUrl, type FlowJob } from "@/lib/client/flow-helper";
+import { fetchPageWithHelper, helperPresent, onFlowResults, photoDataUrl, sendFlowBatch, verticalPhotoDataUrl, type FlowJob } from "@/lib/client/flow-helper";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { buildVideoPrompt, detectPromptType, finalVideoPrompt, labelHasPeople } from "@/lib/script/video-prompts";
 import { toast } from "@/components/toast";
@@ -19,6 +19,8 @@ import { replicateReady, visionReady } from "@/lib/settings-view";
 import { CATEGORIES, MAX_ASSETS, SEASONS, type Category, type Product, type Project, type Season } from "@/lib/types";
 import { ANIMATE_POLL_MS, animatePath, AssetVideoClip, VIDEO_ACCEPT, waitForAnimate, type AnimateResult } from "./AssetVideoClip";
 import type { StepProps } from "./useProjectEditor";
+import { PhoneCoupangImport, type CopiedPage } from "./PhoneCoupangImport";
+import { webFolder } from "@/lib/client/web-folder";
 
 type SeasonResult = { project: Project; status: "starting" | "processing" | "succeeded" | "failed"; error?: string };
 
@@ -101,6 +103,8 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
   // 후기 손님 사진은 안 가져온다 (메이 2026-12-10)
   const withReviewPhotos = false;
   const [importing, setImporting] = useState(false);
+  // 웹사이트판에서 도우미가 없으면(휴대폰 등) 쿠팡 페이지를 직접 복사해 오는 칸 (메이 12/13)
+  const [phoneLink, setPhoneLink] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [batching, setBatching] = useState(false);
   /** Asset id whose season image is being made or undone, or "batch". */
@@ -146,15 +150,20 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project.id, part]);
 
-  async function importUrl(override?: string) {
+  async function importUrl(override?: string, copiedPage?: CopiedPage) {
     const target = (override ?? url).trim();
     if (!target) return;
     setImporting(true);
     try {
       // 쿠팡 숙소는 도우미가 내 브라우저에서 열어 객실·가격까지 읽어 온다(없으면 서버가 직접 가져옴 → 가격 빈칸)
       // 쿠팡(객실·가격)·여기어때(서버 접속이 막힘)는 도우미가 내 브라우저에서 열어 읽어 온다
-      const viaHelper = /coupang\.com\/tp\/products\/|yeogi\.com\/domestic-accommodations\//.test(target);
-      const helperPage = viaHelper ? await fetchPageWithHelper(target) : null;
+      const viaHelper = !copiedPage && /coupang\.com\/(m\/)?tp\/products\/|yeogi\.com\/domestic-accommodations\//.test(target);
+      // 웹사이트판은 쿠팡이 사이트 서버를 막아서(403) 도우미가 없으면 폰 복사 칸을 연다
+      if (viaHelper && webFolder() && /coupang\.com/.test(target) && !(await helperPresent())) {
+        setPhoneLink(target);
+        return;
+      }
+      const helperPage = copiedPage ?? (viaHelper ? await fetchPageWithHelper(target) : null);
       if (viaHelper && !helperPage)
         toast.info(/yeogi\.com/.test(target) ? "여기어때는 메이 Flow 도우미가 있어야 가져올 수 있어요. 도우미를 설치·새로고침해 주세요." : "메이 Flow 도우미가 없어서 객실·가격 없이 가져와요.");
       const { imported } = await editor.run(() =>
@@ -163,6 +172,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
           imported: { fields: string[]; images: number; foundImages: number; otherName: string | null; blurred?: number; reviewImages?: number };
         }>(`/api/projects/${project.id}/import`, { method: "POST", json: { url: target, withImages, withReviewPhotos, ...(helperPage ? { html: helperPage.html, htmlUrl: helperPage.url } : {}) } }),
       );
+      if (copiedPage) setPhoneLink(null);
       const filled = imported.fields.filter((f) => f !== "sourceUrl" && f !== "platform").length;
       toast.success(
         `정보 ${filled}개, 사진 ${imported.images}장을 가져왔어요.${imported.reviewImages ? ` (후기 사진 ${imported.reviewImages}장 포함)` : ""}${imported.blurred ? ` 사람이 나온 사진 ${imported.blurred}장은 얼굴을 모자이크했어요.` : ""}`,
@@ -525,6 +535,16 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
             가져오기
           </Button>
         </div>
+        {phoneLink ? (
+          <div className="mt-4">
+            <PhoneCoupangImport
+              link={phoneLink}
+              busy={importing}
+              onPage={(page) => void importUrl(phoneLink, page)}
+              onClose={() => setPhoneLink(null)}
+            />
+          </div>
+        ) : null}
         <label className="mt-3 flex items-center gap-2 text-sm text-muted">
           <input type="checkbox" checked={withImages} onChange={(e) => setWithImages(e.target.checked)} />
           사진도 함께 가져오기 (남은 칸만큼, 최대 {MAX_ASSETS}장)
