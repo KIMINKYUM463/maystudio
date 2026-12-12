@@ -1,3 +1,4 @@
+import { isRoomFact } from "./room-fact";
 import { CUT_PACES, HOOK_ANGLES, MAX_SCENE_SHOTS, type CutPace, type Product, type Project, type Scene, type SceneKind } from "../types";
 import {
   assignPhotos,
@@ -44,10 +45,10 @@ export function braggableRating(rating: string): string | null {
 
 /** Beat ②. The benchmark's social proof ("인플루언서들이 전부 다녀갔다는") is only used as facts the listing gives. */
 export function proofLine(product: Pick<Product, "rating" | "stayType" | "region" | "occasion" | "visited">): string {
-  const region = product.region.trim().split(/[\s,·]+/).at(-1) ?? "";
-  const place = [region, product.stayType.trim() || "숙소"].filter(Boolean).join(" ");
+  // 지명 비공개 (메이 12/12 「경주시에 이런 호텔이 숨어 있었어요」): 시·군 이름은 쓰지 않는다.
+  const place = product.stayType.trim() || "숙소";
   // Not visited: instead of the same "평점 9.x" line every time, say why the hook is true (rating stays in the caption).
-  if (!product.visited) return `${region || "국내"}에 이런 ${josa(product.stayType.trim() || "숙소", "이")} 숨어 있었어요,`;
+  if (!product.visited) return `국내에 이런 ${josa(place, "이")} 숨어 있었어요,`;
   const rating = braggableRating(product.rating);
   if (rating) return `후기 평점이 ${rating}점이나 되는 ${place}인데`;
   if (product.occasion.trim()) return `${product.occasion.trim()} 가기 딱 좋은 ${place}인데`;
@@ -123,7 +124,7 @@ export function generateReviewScript(
     preferred.length ? preferred : HOOK_ANGLES.flatMap((angle) => availableHooks(angle, vars, REVIEW_HOOK_LIBRARY)),
     rand,
   );
-  const features = dedupeFeatures(product.features.map(shortFeature).filter(Boolean));
+  const features = dedupeFeatures(product.features.filter((f) => !isRoomFact(f)).map(shortFeature).filter(Boolean));
   const points = features.slice(0, SELLING_POINTS);
   const extras = features.slice(SELLING_POINTS, SELLING_POINTS + EXTRAS);
   // The 5th fact becomes the "심지어" beat; prefer a water facility since it is the strongest pull.
