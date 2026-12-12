@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSelectedLayoutSegment } from "next/navigation";
 import { Suspense } from "react";
 import { BrandMark } from "./BrandMark";
+import { HelperUpdateBanner } from "./HelperUpdateBanner";
 import { GearIcon, openSettings } from "./settings/SettingsDialog";
 import { cx } from "./ui";
 
@@ -67,7 +68,12 @@ function ActiveHeader() {
   const segment = useSelectedLayoutSegment();
   // The public link-in-bio page is shown to followers, so it gets no studio chrome.
   if (segment === "links") return null;
-  return <HeaderBar segment={segment} />;
+  return (
+    <>
+      <HeaderBar segment={segment} />
+      <HelperUpdateBanner />
+    </>
+  );
 }
 
 /** The current segment is request-time data under Cache Components, so it streams in behind Suspense. */

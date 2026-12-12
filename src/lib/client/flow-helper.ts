@@ -26,6 +26,24 @@ export function helperPresent(timeoutMs = 800): Promise<boolean> {
   });
 }
 
+/** Installed helper version from its hello, or null when no helper answers. */
+export function helperVersion(timeoutMs = 1500): Promise<string | null> {
+  if (typeof window === "undefined") return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const done = (v: string | null) => {
+      window.removeEventListener("message", onMessage);
+      clearTimeout(timer);
+      resolve(v);
+    };
+    const onMessage = (e: MessageEvent) => {
+      if (e.source === window && e.data?.source === EXT && e.data?.type === "hello") done(String(e.data.version || "0"));
+    };
+    const timer = setTimeout(() => done(null), timeoutMs);
+    window.addEventListener("message", onMessage);
+    window.postMessage({ source: APP, type: "ping" }, window.location.origin);
+  });
+}
+
 /** The listing page as the helper saw it (rooms and prices rendered). Null when there is no helper or it failed. */
 export async function fetchPageWithHelper(url: string, timeoutMs = 120_000): Promise<{ html: string; url: string } | null> {
   if (!(await helperPresent())) return null;

@@ -83,3 +83,12 @@ describe("project defaults", () => {
     expect(project.style.bgmTrack).toBe("none");
   });
 });
+
+describe("helper update notice", () => {
+  it("compares versions by number", async () => {
+    const { olderVersion } = await import("@/lib/flow-helper-release");
+    expect(olderVersion("0.6.3", "0.6.4")).toBe(true);
+    expect(olderVersion("0.6.10", "0.6.4")).toBe(false);
+    expect(olderVersion("0.6.4", "0.6.4")).toBe(false);
+  });
+});
