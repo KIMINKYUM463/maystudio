@@ -1,3 +1,4 @@
+import "@/lib/server/map-site-key";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { getMapHot, getMapHotels } from "@/lib/server/stay-map-live";
