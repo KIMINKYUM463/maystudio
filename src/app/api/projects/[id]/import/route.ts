@@ -8,7 +8,7 @@ import { pickRoomByReference } from "@/lib/server/room-pick";
 import { applyRoomChoice } from "@/lib/import-parser";
 import { MAX_ASSETS, MAX_SPARE_ASSETS } from "@/lib/types";
 import { z } from "zod";
-import { getMapStays } from "@/lib/server/stay-map-live";
+import { findStayForListing, sameStayName } from "@/lib/server/stay-map-live";
 
 type Ctx = { params: Promise<{ id: string }> };
 const bodySchema = z.object({
@@ -21,12 +21,6 @@ const bodySchema = z.object({
   htmlUrl: z.string().optional(),
 });
 
-/** Listings name the same stay differently ("니지모리 스튜디오" vs "동두천 니지모리스튜디오 료칸"). */
-function sameStayName(a: string, b: string): boolean {
-  const norm = (s: string) => s.toLowerCase().replace(/[\s()[\]·&.,-]/g, "");
-  const [x, y] = [norm(a), norm(b)];
-  return x.includes(y) || y.includes(x);
-}
 
 export const POST = route(async (request: Request, { params }: Ctx) => {
   const { id } = await params;
@@ -70,7 +64,8 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
   // (메이 2026-12-11 인스케이프 양양). When the stay is in 메이의 숙소여행지도, its best reel's script comes in too.
   if (!project.product.refScript.trim()) {
     const name = String(result.product.name ?? project.product.name ?? "");
-    const stay = name ? (await getMapStays()).find((s) => sameStayName(s.name, name)) : undefined;
+    const link = String(result.product.sourceUrl || htmlUrl || url || "");
+    const stay = await findStayForListing(link, name).catch(() => undefined);
     if (stay?.topReel.tx) filled.refScript = stay.topReel.tx.slice(0, 1500);
   }
   let updated = await updateProject(id, (p) => ({
