@@ -9,6 +9,7 @@ import type { MaskedSettings, SecretKey } from "@/lib/settings-view";
 import { DEFAULT_REPLICATE_MODEL, REPLICATE_I2V_MODELS } from "@/lib/replicate-models";
 import { LLM_PROVIDERS, SECRET_SETTING_KEYS, type Settings } from "@/lib/types";
 import { announceSettingsSaved } from "./SettingsDialog";
+import { FolderCard } from "./FolderCard";
 
 type PlainSettings = Omit<Settings, SecretKey>;
 type PlainKey = keyof PlainSettings;
@@ -244,6 +245,7 @@ export function SettingsForm() {
 
   return (
     <div className="flex flex-col gap-5">
+      <FolderCard />
       <Card>
         <SectionTitle title="AI 대본" description="키가 없으면 내장 훅 라이브러리로 대본을 만들어요. AI를 쓰면 상품마다 더 자연스러운 문장이 나와요." />
         <div className="grid gap-4 sm:grid-cols-2">
