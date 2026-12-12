@@ -51,7 +51,6 @@ const KEYWORD_SUGGESTIONS = ["쉼", "여기", "정보", "온천", "한옥", "겨
  */
 export function ScriptStep({ project, editor, settings, part = "text" }: StepProps & { part?: "text" | "photos" }) {
   const aiReady = llmReady(settings);
-  const [useAi, setUseAi] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [stylesOpen, setStylesOpen] = useState(false);
   const { scenes, assets } = project;
@@ -69,7 +68,7 @@ export function ScriptStep({ project, editor, settings, part = "text" }: StepPro
         api<{ project: Project; source: "ai" | "template"; warning?: string }>(`/api/projects/${project.id}/script`, {
           method: "POST",
           json: {
-            useAi: useAi && aiReady,
+            useAi: true,
             hookAngle: project.hookAngle,
             seed: variation ? Math.floor(Math.random() * 1e9) : undefined,
           },
@@ -216,13 +215,9 @@ export function ScriptStep({ project, editor, settings, part = "text" }: StepPro
             <Button onClick={() => generate(true)} disabled={generating}>
               다른 버전 보기
             </Button>
-            <label className={cx("ml-1 flex items-center gap-2 text-sm", aiReady ? "text-muted" : "text-faint")}>
-              <input type="checkbox" checked={useAi && aiReady} disabled={!aiReady} onChange={(e) => setUseAi(e.target.checked)} />
-              AI로 다듬기
-            </label>
             {!aiReady ? (
               <button type="button" onClick={openSettings} className="text-xs text-accent underline-offset-2 hover:underline">
-                AI 키 설정하기
+                Gemini 키 넣기 (대본은 AI가 써요)
               </button>
             ) : null}
           </div>
