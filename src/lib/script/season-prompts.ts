@@ -50,7 +50,7 @@ export function isIndoorLabel(label = ""): boolean {
  * The scene line only sets the mood; it must never add buildings, signs or objects the stay does not have.
  */
 export type PeopleMode = "none" | "pov" | "family";
-export type PeopleOptions = { label?: string; people?: PeopleMode; familyMembers?: string; momSleeves?: string; hasFamilyPhoto?: boolean; season?: ConcreteSeason };
+export type PeopleOptions = { label?: string; place?: "indoor" | "outdoor"; people?: PeopleMode; familyMembers?: string; momSleeves?: string; hasFamilyPhoto?: boolean; season?: ConcreteSeason };
 
 /** Mother's sleeves when the setting is blank: follows the reel's season (메이 12/10 「계절에 맞아야 하니깐」). */
 export const SEASON_SLEEVES: Record<ConcreteSeason, string> = {
@@ -86,7 +86,7 @@ export function buildSeasonPrompt(season: ConcreteSeason, sceneLine = "", opts: 
   void sceneLine;
   return [
     "Redraw this exact photo of a travel accommodation as the same place in another season. It is already cropped to vertical 9:16: keep this exact framing and camera angle, taken from the same spot.",
-    ...seasonLines(season, opts.label),
+    ...seasonLines(season, opts.label, opts.place),
     "Keep the place exactly the same: same building, roof, ceiling, pillars, room layout, furniture, windows, pools, materials and lamps. Nothing moved, invented or removed. Do not add roofs, walls, sky or structures that are not in the photo.",
     "Keep the same time of day and the same lighting as the photo (a night photo stays night with the same lamps on); only the seasonal details change.",
     // A first test turned a ski slope into rice paddies; the stay's surroundings must never be invented.
@@ -102,8 +102,9 @@ export function buildSeasonPrompt(season: ConcreteSeason, sceneLine = "", opts: 
  * 메이 12/10 「실내에서는 눈이나 비가 내리지 않게」 → 12/12 still snowing indoors: the season look must not reach an
  * indoor photo at all. A clearly indoor label gets the indoor look only; otherwise the model decides first.
  */
-function seasonLines(season: ConcreteSeason, label = ""): string[] {
-  if (isIndoorLabel(label)) return [`This photo is INDOORS. Season: ${INDOOR_LOOKS[season]}.`];
+function seasonLines(season: ConcreteSeason, label = "", place?: "indoor" | "outdoor"): string[] {
+  if (place === "outdoor") return [`Season: ${SEASON_LOOKS[season]}.`];
+  if (place === "indoor" || isIndoorLabel(label)) return [`This photo is INDOORS. Season: ${INDOOR_LOOKS[season]}.`];
   return [
     "First decide whether this photo is indoors (inside a room, bathroom, lobby, restaurant or indoor pool) or outdoors.",
     `If it is indoors: ${INDOOR_LOOKS[season]}. Never put snow, rain or flakes inside.`,

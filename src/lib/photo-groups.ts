@@ -14,6 +14,8 @@ export const photoClassSchema = z.object({
   group: z.enum(PHOTO_GROUPS),
   /** 1~5: how likely this frame stops a scroll as the reel's opening shot. */
   score: z.number().min(1).max(5),
+  /** indoor (under a roof, inside) / outdoor: decides whether the season image may put snow in it (메이 12/12). */
+  place: z.enum(["indoor", "outdoor"]).optional(),
 });
 export type PhotoClass = z.infer<typeof photoClassSchema>;
 
@@ -43,7 +45,7 @@ export function applyPhotoClasses(assets: Asset[], classes: PhotoClass[]): Asset
       if (!c) return asset;
       // A room-gallery shot that is really food or a cup ("객실: 스위트" on toast) takes the AI's name and group.
       const misfiledRoomShot = asset.label.startsWith("객실: ") && c.group !== "room";
-      return { ...asset, group: c.group, label: isGenericLabel(asset.label) || misfiledRoomShot ? c.label.slice(0, 30) : asset.label };
+      return { ...asset, group: c.group, place: asset.place ?? c.place, label: isGenericLabel(asset.label) || misfiledRoomShot ? c.label.slice(0, 30) : asset.label };
     });
 }
 

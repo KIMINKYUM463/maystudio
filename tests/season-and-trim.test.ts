@@ -33,6 +33,12 @@ describe("buildSeasonPrompt", () => {
     expect(unknown).toContain("First decide whether this photo is indoors");
     expect(unknown).toContain("Never put snow, rain or flakes inside");
   });
+  it("follows the photo's indoor/outdoor mark over its name", () => {
+    expect(buildSeasonPrompt("winter", "", { label: "사진 3", place: "indoor" })).toContain("INDOORS");
+    const out = buildSeasonPrompt("winter", "", { label: "객실", place: "outdoor" });
+    expect(out).toContain("falling snowflakes are fine");
+    expect(out).not.toContain("INDOORS");
+  });
   it("tells indoor labels from outdoor ones", () => {
     for (const l of ["객실", "욕실", "로비", "실내수영장", "디럭스 트윈"]) expect(isIndoorLabel(l)).toBe(true);
     for (const l of ["노천탕", "외관", "테라스 객실", "야외수영장", "전경", ""]) expect(isIndoorLabel(l)).toBe(false);
