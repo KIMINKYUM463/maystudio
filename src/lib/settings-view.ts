@@ -10,7 +10,23 @@ export function maskSecret(value: string): string {
   return value.length <= 8 ? MASK : `${value.slice(0, 3)}${MASK}${value.slice(-4)}`;
 }
 
-export function maskSettings(settings: Settings): MaskedSettings {
+/**
+ * 대본 AI는 키가 있는 곳으로 저절로 (메이 12/12: 제미나이 키를 넣었는데 설정 첫 화면이 「사용 안 함 (템플릿 대본)」).
+ * 고른 곳에 키가 없거나 「사용 안 함」이면 제미나이 → OpenAI → Anthropic 중 키가 있는 첫 곳, 키가 하나도 없으면 제미나이.
+ */
+export function withAutoProvider(settings: Settings): Settings {
+  const has = (p: Settings["llmProvider"]) => {
+    const key = LLM_KEY[p];
+    return Boolean(key && settings[key]);
+  };
+  if (has(settings.llmProvider)) return settings;
+  // 키가 하나도 없으면 제미나이 (강의에서 제미나이 키만 안내 — 제공자를 손으로 고르는 단계가 없다)
+  const pick = (["gemini", "openai", "anthropic"] as const).find(has) ?? "gemini";
+  return settings.llmProvider === pick ? settings : { ...settings, llmProvider: pick };
+}
+
+export function maskSettings(input: Settings): MaskedSettings {
+  const settings = withAutoProvider(input);
   const masked = { ...settings } as MaskedSettings;
   masked.configured = {} as Record<SecretKey, boolean>;
   for (const key of SECRET_SETTING_KEYS) {
@@ -67,5 +83,5 @@ export function mergeSettings(current: Settings, patch: Partial<Settings>): Sett
     const value = patch[key];
     next[key] = value === undefined || value.includes(MASK) ? current[key] : undoubled(value.trim());
   }
-  return next;
+  return withAutoProvider(next);
 }
