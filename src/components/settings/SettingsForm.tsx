@@ -82,9 +82,11 @@ export function SettingsForm() {
   const [reelBusy, setReelBusy] = useState<"connect" | "collect" | null>(null);
 
   const [familyBusy, setFamilyBusy] = useState(false);
+  const [familyNote, setFamilyNote] = useState<{ ok: boolean; text: string } | null>(null);
 
   async function familyPhoto(file: File | null) {
     setFamilyBusy(true);
+    setFamilyNote(null);
     try {
       let res: Response;
       if (file) {
@@ -98,8 +100,11 @@ export function SettingsForm() {
       if (!res.ok || !data.settings) throw new Error(data.error || "가족 사진을 저장하지 못했어요.");
       setSaved(data.settings);
       setForm((f) => (f ? { ...f, familyPhotoFile: data.settings!.familyPhotoFile } : f));
-      toast.success(file ? "가족 사진을 저장했어요. 숙소마다 계속 이 사진을 써요." : "가족 사진을 지웠어요.");
+      const done = file ? "가족 사진을 저장했어요. 숙소마다 계속 이 사진을 써요." : "가족 사진을 지웠어요.";
+      setFamilyNote({ ok: true, text: done });
+      toast.success(done);
     } catch (error) {
+      setFamilyNote({ ok: false, text: errorMessage(error) });
       toast.error(errorMessage(error));
     } finally {
       setFamilyBusy(false);
@@ -388,6 +393,11 @@ export function SettingsForm() {
                 }}
               />
             </label>
+            {familyNote ? (
+              <p role="status" className={familyNote.ok ? "text-xs text-success" : "text-xs font-semibold text-danger"}>
+                {familyNote.text}
+              </p>
+            ) : null}
             {form.familyPhotoFile ? (
               <button type="button" onClick={() => void familyPhoto(null)} disabled={familyBusy} className="text-xs text-muted hover:text-fg hover:underline">
                 사진 지우기

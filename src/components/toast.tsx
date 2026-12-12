@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { cx } from "./ui";
 
 type Tone = "success" | "error" | "info";
@@ -49,8 +49,24 @@ const TONE_ICON: Record<Tone, string> = { success: "✓", error: "!", info: "i" 
 
 export function Toaster() {
   const list = useSyncExternalStore(subscribe, () => items, () => EMPTY);
+  const ref = useRef<HTMLDivElement>(null);
+  // 메이 12/12 「오류도 아무것도 안 뜬대」: 설정 창(<dialog>) 안에서 난 알림이 창 뒤에 깔려 안 보였다.
+  // 팝오버로 맨 위 층에 올리고, 알림이 새로 올 때마다 다시 띄워 열린 창보다 위에 오게 한다.
+  useEffect(() => {
+    const el = ref.current as (HTMLDivElement & { showPopover?: () => void; hidePopover?: () => void }) | null;
+    if (!el?.showPopover) return;
+    try {
+      if (el.matches(":popover-open")) el.hidePopover?.();
+      if (list.length) el.showPopover();
+    } catch {}
+  }, [list]);
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-5 z-50 flex flex-col items-center gap-2 px-4" aria-live="polite">
+    <div
+      ref={ref}
+      popover="manual"
+      className="pointer-events-none fixed inset-x-0 top-auto bottom-5 z-50 m-0 flex h-auto w-auto flex-col items-center gap-2 overflow-visible border-0 bg-transparent p-0 px-4"
+      aria-live="polite"
+    >
       {list.map((t) => (
         <button
           key={t.id}
