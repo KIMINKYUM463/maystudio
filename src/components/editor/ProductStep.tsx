@@ -888,10 +888,11 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
               사진·영상을 끌어다 놓거나 눌러서 선택하세요 (JPG·PNG·WEBP 15MB, MP4·MOV·WEBM 100MB)
             </button>
           ) : (
-            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+            <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {assets.map((asset, i) => (
-                <li key={asset.id} className="overflow-hidden rounded-xl border border-line bg-surface-2">
-                  <div className="relative aspect-[4/5]">
+                <li key={asset.id} className="flex overflow-hidden rounded-xl border border-line bg-surface-2 sm:block">
+                  {/* 메이 12/13 「모바일에서 버튼이 튀어나오고 글씨가 잘려」: 휴대폰은 한 줄에 한 장, 사진 왼쪽·버튼 오른쪽. */}
+                  <div className="relative aspect-[4/5] w-[42%] shrink-0 self-start sm:w-auto">
                     {asset.videoFile ? (
                       <GridClip
                         src={projectFileUrl(project.id, asset.videoFile)}
@@ -970,7 +971,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                       </span>
                     ) : null}
                   </div>
-                  <div className="flex flex-col gap-2 p-2">
+                  <div className="flex min-w-0 flex-1 flex-col gap-2 p-2">
                     {lineOf(asset.id) ? (
                       <p className="line-clamp-2 rounded-md bg-accent/[0.06] px-2 py-1 text-[11px] leading-snug text-fg" title={lineOf(asset.id)}>
                         🎬 {lineOf(asset.id)}
@@ -1051,7 +1052,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                         <span className="text-[11px] font-bold text-muted">검수</span>
                         {asset.revision ? <span className="rounded bg-accent px-1.5 py-0.5 text-[10px] font-bold text-white">다시 만듦 v{asset.revision}</span> : null}
                       </div>
-                      <div className="mt-1 grid grid-cols-4 gap-1" role="radiogroup" aria-label={`${asset.label} 검수`}>
+                      <div className="mt-1 grid grid-cols-2 gap-1" role="radiogroup" aria-label={`${asset.label} 검수`}>
                         {([
                           ["ok", "좋음"],
                           ["image", "이미지 다시"],
@@ -1109,7 +1110,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                       사람
                       <select
                         aria-label={`${asset.label} 사람`}
-                        className="flex-1 rounded-md border border-line bg-surface px-2 py-1 text-xs text-fg"
+                        className="min-w-0 flex-1 rounded-md border border-line bg-surface px-2 py-1 text-xs text-fg"
                         value={effectivePeople(asset.people ?? defaultPeople(asset.label), asset.label)}
                         onChange={(e) =>
                           editor.change("assets", (list) =>
@@ -1132,7 +1133,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                       장소
                       <select
                         aria-label={`${asset.label} 장소`}
-                        className="flex-1 rounded-md border border-line bg-surface px-2 py-1 text-xs text-fg"
+                        className="min-w-0 flex-1 rounded-md border border-line bg-surface px-2 py-1 text-xs text-fg"
                         value={asset.place ?? ""}
                         onChange={(e) =>
                           editor.change("assets", (list) =>
