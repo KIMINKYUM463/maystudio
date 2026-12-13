@@ -58,8 +58,8 @@ export async function crop916(bytes: Buffer, focusX = 0.5): Promise<Buffer> {
   return sharp(base).extract({ left, top, width, height }).jpeg({ quality: 92 }).toBuffer();
 }
 
-/** Season image model on the Gemini API (same one our Google Cloud runs used for most cuts: nb21). */
-export const GEMINI_SEASON_MODEL = process.env.MAYSTUDIO_SEASON_MODEL ?? "gemini-nano-banana-2.1";
+/** Season image model on the Gemini API: Nano Banana 3 (메이 12/14 — 같은 값 48원, 가족 사진 4명을 2.1보다 잘 맞춤; Pro는 12/22 지원 중단). */
+export const GEMINI_SEASON_MODEL = process.env.MAYSTUDIO_SEASON_MODEL ?? "gemini-nano-banana-3";
 
 async function geminiSeasonImage(key: string, jpeg: Buffer, prompt: string, family: Buffer | null = null): Promise<Buffer> {
   const familyPart = family ? [{ inlineData: { mimeType: "image/jpeg", data: (await sharp(family).rotate().jpeg({ quality: 90 }).toBuffer()).toString("base64") } }] : [];
@@ -105,7 +105,7 @@ export async function startSeasonImage(id: string, assetId: string): Promise<Sea
     momSleeves: settings.momSleeves,
     hasFamilyPhoto: Boolean(familyPhoto),
   });
-  // Gemini key first: Nano Banana 2.1 straight from Google (about 48원, newer than Replicate's nano-banana at 55원).
+  // Gemini key first: Nano Banana 3 straight from Google (about 48원, newer than Replicate's nano-banana at 55원).
   if (settings.geminiKey.trim()) {
     const jobId = `gemini-${newId()}`;
     await setJob(id, assetId, jobId);

@@ -606,6 +606,72 @@
     }
   }
 
+  // ---- 생성 설정(모델·9:16·x1)을 도우미가 직접 맞춘다 (메이 12/14 「수강생이 설정하게 하지 말고 직접」) ----
+  // Flow 입력칸 오른쪽 칩(🍌 모델 · 비율 · x1)을 열어 이미지는 Nano Banana 3(없으면 그대로), 9:16, x1 / 동영상은 9:16, x1.
+  // Nano Banana Pro는 12/22 지원 중단 예정이라 고르지 않는다. 못 찾으면 그냥 넘어간다(생성은 계속).
+  const IMAGE_MODEL_RE = /Nano Banana 3\b/
+  async function ensureFlowSettings(kind) {
+    try {
+      const vis = (e) => e && isVisible(e)
+      const chip = [...document.querySelectorAll("button")].find(
+        (b) => vis(b) && !b.getAttribute("aria-haspopup") && !b.getAttribute("role") && /crop_/.test(b.textContent || "") && /x\d/.test(b.textContent || ""),
+      )
+      if (!chip) return
+      chip.click()
+      await sleep(700)
+      const tab = [...document.querySelectorAll('button[role="radio"]')].find((b) => vis(b) && (kind === "image" ? /이미지|^image/i : /동영상|videocam/i).test(b.textContent || ""))
+      if (tab && tab.getAttribute("aria-checked") !== "true") {
+        tab.click()
+        await sleep(600)
+      }
+      // 비율 9:16
+      const ratio = [...document.querySelectorAll('button[role="radio"]')].find((b) => vis(b) && /9:16/.test(b.textContent || ""))
+      if (ratio && ratio.getAttribute("aria-checked") !== "true") {
+        ratio.click()
+        await sleep(400)
+      } else if (!ratio) {
+        const dd = [...document.querySelectorAll('button[aria-haspopup="menu"]')].find((b) => vis(b) && /\d+:\d+/.test(b.textContent || ""))
+        if (dd && !/9:16/.test(dd.textContent || "")) {
+          dd.click()
+          await sleep(500)
+          const item = [...document.querySelectorAll('[role="menuitem"]')].find((e) => vis(e) && /9:16/.test(e.textContent || ""))
+          if (item) item.click()
+          await sleep(500)
+        }
+      }
+      // 이미지 모델 → Nano Banana 3
+      if (kind === "image") {
+        const dd = [...document.querySelectorAll('button[aria-haspopup="menu"]')].find((b) => vis(b) && /Nano Banana/.test(b.textContent || ""))
+        if (dd && !IMAGE_MODEL_RE.test(dd.textContent || "")) {
+          dd.click()
+          await sleep(600)
+          const item = [...document.querySelectorAll('[role="menuitem"]')].find((e) => vis(e) && IMAGE_MODEL_RE.test(e.textContent || ""))
+          if (item) {
+            item.click()
+            log("이미지 모델을 Nano Banana 3으로 맞췄어요")
+          } else dd.click() // 3이 없는 계정: 메뉴만 닫고 지금 모델 그대로
+          await sleep(600)
+        }
+      }
+      const x1 = [...document.querySelectorAll('button[role="radio"]')].find((b) => vis(b) && /^x1$/.test((b.textContent || "").trim()))
+      if (x1 && x1.getAttribute("aria-checked") !== "true") {
+        x1.click()
+        await sleep(400)
+      }
+      // 설정 창은 Esc로 안 닫힌다 → 칩을 한 번 더 눌러 닫는다 (메이 12/14 실제 Flow 화면에서 확인)
+      const panelOpen = () => [...document.querySelectorAll('button[role="radio"]')].some((b) => vis(b) && /이미지|동영상|^image|videocam/i.test(b.textContent || ""))
+      if (panelOpen()) {
+        const again = [...document.querySelectorAll("button")].find(
+          (b) => vis(b) && !b.getAttribute("aria-haspopup") && !b.getAttribute("role") && /crop_/.test(b.textContent || "") && /x\d/.test(b.textContent || ""),
+        )
+        ;(again || chip).click()
+        await sleep(500)
+      }
+    } catch (error) {
+      log(`생성 설정 맞추기를 건너뛰었어요: ${error && error.message ? error.message : error}`)
+    }
+  }
+
   async function runJob(job, index) {
     // 한 장씩: 이 사진만 올리고 → 바로 그 사진으로 요청 → 영상이 나오면 메이로 → 다음 사진
     if (job.status === "queued") {
@@ -648,6 +714,7 @@
         openedViewer = false
         await closeViewer()
       }
+      await ensureFlowSettings(job.kind)
       const baseline = job.kind === "image" ? currentImageKeys() : currentVideoKeys()
       const thumbBefore = resultThumbs().length
       const message =
