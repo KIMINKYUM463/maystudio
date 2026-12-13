@@ -419,7 +419,17 @@ export function Editor({ id }: { id: string }) {
           {bigPreview && previewProps ? <BigPreview props={previewProps} onClose={() => setBigPreview(false)} /> : null}
           <PhoneFrame>
             {previewProps?.scenes.length ? (
-              <PreviewPlayer props={previewProps} />
+              // 메이 12/13 아이폰 「이 페이지를 열 수 없음」: 편집기의 큰 미리보기와 이 미리보기가 동시에 돌면 아이폰 탭이 메모리가 모자라
+              // 꺼졌다. 편집기가 열려 있으면 이쪽은 쉬고, 휴대폰에서는 눌렀을 때만 미리보기를 켠다.
+              editorOpen ? (
+                <div className="flex aspect-[9/16] w-full items-center justify-center bg-black p-8 text-center text-xs text-white/70">
+                  편집기에서 미리보기 중이에요
+                </div>
+              ) : (
+                <TapToPreview poster={previewProps.scenes[0]?.shots[0]?.imageSrc}>
+                  <PreviewPlayer props={previewProps} />
+                </TapToPreview>
+              )
             ) : (
               <div className="flex aspect-[9/16] w-full flex-col items-center justify-center gap-3 bg-surface-2 p-8 text-center text-sm text-muted">
                 <FilmIcon />
@@ -437,6 +447,24 @@ export function Editor({ id }: { id: string }) {
 }
 
 /** Phone bezel around the live preview so it reads as the reel your followers will see. */
+/** On a phone the live preview starts only after a tap (and stops when the step changes) — it is the heaviest thing on the page. */
+function TapToPreview({ poster, children }: { poster?: string; children: ReactNode }) {
+  const [phone] = useState(() => typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches);
+  const [on, setOn] = useState(false);
+  if (!phone || on) return <>{children}</>;
+  return (
+    <button type="button" onClick={() => setOn(true)} className="relative block aspect-[9/16] w-full bg-black">
+      {poster ? (
+        // eslint-disable-next-line @next/next/no-img-element -- user media served by our own API
+        <img src={poster} alt="" className="size-full object-cover opacity-80" />
+      ) : null}
+      <span className="absolute inset-0 flex items-center justify-center">
+        <span className="rounded-full bg-black/70 px-4 py-2 text-sm font-bold text-white">▶ 미리보기 보기</span>
+      </span>
+    </button>
+  );
+}
+
 function PhoneFrame({ children }: { children: ReactNode }) {
   return (
     <div className="relative mx-auto mt-3 w-full max-w-[320px] rounded-[2.75rem] bg-[#111827] p-[10px] shadow-[0_28px_50px_-24px_rgba(30,58,138,0.45),inset_0_0_0_1.5px_rgba(255,255,255,0.08)]">
