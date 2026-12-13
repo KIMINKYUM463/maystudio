@@ -230,7 +230,14 @@ async function writeMayScript(project: Project, scenes: Scene[], settings: Setti
   // ended the click with an error. Top model twice, then the settings model, before giving up.
   const ask = async (user: string) => {
     let last: unknown = null;
-    for (const s of [scriptSettings(settings), scriptSettings(settings), settings]) {
+    const tries = [scriptSettings(settings), scriptSettings(settings), settings];
+    for (const [i, s] of tries.entries()) {
+      if (i > 0) {
+        // 메이 12/13 「주말에 대본이 안 돼요」: three tries back to back all hit the same busy moment. Wait a little between them.
+        // Not busy (no access to the top model, wrong key, safety) → the same model again won't help; go straight to the settings model.
+        if (isBusyError(last)) await sleep(llmRetry.waitsMs[i - 1] ?? 0);
+        else if (i < tries.length - 1) continue;
+      }
       try {
         const text = cleanScript(await callProvider(s, CLAUDE_STYLE_SYSTEM_PROMPT, user, false));
         if (text) return text;
@@ -266,6 +273,18 @@ ${script}`).catch(() => "");
     overrides[id] = keepCover ? { narration: line } : { narration: line, caption: line.slice(0, 60) };
   }
   return { overrides, hashtags: [], drop };
+}
+
+/** Waits between script tries (busy Gemini). Tests set these to 0. */
+export const llmRetry = { waitsMs: [5_000, 15_000] };
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** Busy / network / empty answer → worth trying again. Key and safety errors are not. */
+export function isBusyError(error: unknown): boolean {
+  const m = error instanceof Error ? error.message : String(error ?? "");
+  if (/\((400|401|403|404)\)|API key|API_KEY|PERMISSION_DENIED|SAFETY|PROHIBITED|BLOCKLIST|RECITATION|SPII/i.test(m)) return false;
+  return true;
 }
 
 export async function rewriteWithLlm(project: Project, scenes: Scene[], settings: Settings): Promise<LlmResult> {
