@@ -29,26 +29,33 @@ export async function fetchProductPage(rawUrl: string): Promise<ImportResult> {
 
 const DOWNLOAD_CONCURRENCY = 4;
 
-async function downloadImage(projectId: string, image: ImportedImage): Promise<Asset | null> {
+/** Why photos did not come in: a failed download used to be skipped silently, so 「사진 0장」 had no reason (메이 12/13). */
+export type DownloadFailures = { count: number; reason: string };
+
+async function downloadImage(projectId: string, image: ImportedImage, fails?: DownloadFailures): Promise<Asset | null> {
   try {
     const url = assertPublicHttpUrl(image.url);
     const res = await fetch(url, { headers: BROWSER_HEADERS, signal: AbortSignal.timeout(15_000) });
-    if (!res.ok) return null;
+    if (!res.ok) throw new Error(`사진 서버가 거절했어요 (${res.status})`);
     return await saveImageAsset(projectId, Buffer.from(await res.arrayBuffer()), image.label);
-  } catch {
-    // Skip images that fail to download or decode so one bad URL doesn't abort the import.
+  } catch (error) {
+    // Skip images that fail to download or decode so one bad URL doesn't abort the import — but remember why.
+    if (fails) {
+      fails.count++;
+      fails.reason ||= error instanceof Error ? error.message : String(error);
+    }
     return null;
   }
 }
 
 /** Downloads up to `limit` images in page order, a few at a time. */
-export async function downloadImages(projectId: string, images: ImportedImage[], limit: number): Promise<Asset[]> {
+export async function downloadImages(projectId: string, images: ImportedImage[], limit: number, fails?: DownloadFailures): Promise<Asset[]> {
   const assets: Asset[] = [];
   let next = 0;
   while (next < images.length && assets.length < limit) {
     // Never start more downloads than slots left, so no file is saved and then dropped.
     const size = Math.min(DOWNLOAD_CONCURRENCY, limit - assets.length);
-    const batch = await Promise.all(images.slice(next, next + size).map((img) => downloadImage(projectId, img)));
+    const batch = await Promise.all(images.slice(next, next + size).map((img) => downloadImage(projectId, img, fails)));
     next += size;
     assets.push(...batch.filter((a): a is Asset => a !== null));
   }

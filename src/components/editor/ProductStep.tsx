@@ -164,7 +164,17 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
       const { imported } = await editor.run(() =>
         api<{
           project: Project;
-          imported: { fields: string[]; images: number; foundImages: number; otherName: string | null; blurred?: number; reviewImages?: number };
+          imported: {
+            fields: string[];
+            images: number;
+            foundImages: number;
+            otherName: string | null;
+            blurred?: number;
+            reviewImages?: number;
+            slotsLeft?: number;
+            failedImages?: number;
+            failReason?: string;
+          };
         }>(`/api/projects/${project.id}/import`, { method: "POST", json: { url: target, withImages, withReviewPhotos, ...(helperPage ? { html: helperPage.html, htmlUrl: helperPage.url } : {}) } }),
       );
       if (copiedPage) setPhoneLink(null);
@@ -179,6 +189,12 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
       }
       if (withImages && imported.foundImages === 0) {
         toast.info("페이지에서 사진을 찾지 못했어요. 사진은 직접 올려주세요.");
+      } else if (withImages && imported.images === 0 && imported.slotsLeft === 0) {
+        toast.error(`사진 칸(${MAX_ASSETS}장)이 이미 꽉 차서 새 사진을 넣지 못했어요. 안 쓰는 사진을 지운 뒤 다시 가져와 주세요.`);
+      } else if (withImages && imported.failedImages) {
+        toast.error(
+          `사진 ${imported.failedImages}장을 받지 못했어요${imported.failReason ? ` (${imported.failReason})` : ""}. 메이 Flow 도우미를 새로고침(확장 프로그램 관리 → ↻)하고 화면도 새로고침한 뒤 다시 가져와 주세요. 계속되면 사진을 직접 올려 주세요.`,
+        );
       }
     } catch (error) {
       toast.error(`${errorMessage(error)}\n사이트가 자동 수집을 막는 경우가 있어요. 정보를 직접 입력해 주세요.`);
