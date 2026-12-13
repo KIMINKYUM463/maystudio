@@ -76,9 +76,23 @@ export async function extFetchPage(url: string): Promise<{ html: string; url: st
   return { html: res.html ?? "", url: res.url || url };
 }
 
+/**
+ * 메이 12/13 수강생 「가져오기 해도 사진이 아예 안 와요」: 도우미가 있으면 사진도 도우미로만 받았다 — 도우미가 사진을 못 받으면
+ * (예전 버전·멈춤·빈 답) 한 장도 안 들어왔다. 이제 도우미가 실패하면 사이트 서버로 받고, 한 번 실패한 뒤엔 남은 사진도 서버로 바로 받는다.
+ */
+let extImagesFailed = false;
 export async function extFetchImage(url: string): Promise<ArrayBuffer> {
-  if (!(await extensionReady())) return (await viaServer(url)).arrayBuffer();
-  return (await ask("image-fetch", url, 20_000)).buffer ?? new ArrayBuffer(0);
+  if (!extImagesFailed && (await extensionReady())) {
+    try {
+      const buf = (await ask("image-fetch", url, 15_000)).buffer;
+      if (buf && buf.byteLength > 0) return buf;
+      extImagesFailed = true;
+    } catch (error) {
+      extImagesFailed = true;
+      console.warn("[import] helper photo failed, using the site server", error);
+    }
+  }
+  return (await viaServer(url)).arrayBuffer();
 }
 
 /** 반응 랭킹 숙소는 쿠팡 링크가 없어서 이름으로 쿠팡 여행을 검색해 1등 결과를 쓴다(검색 결과 JSON 의 첫 productId = 화면 1번). */
