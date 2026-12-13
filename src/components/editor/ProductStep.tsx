@@ -893,22 +893,10 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                 <li key={asset.id} className="overflow-hidden rounded-xl border border-line bg-surface-2">
                   <div className="relative aspect-[4/5]">
                     {asset.videoFile ? (
-                      // The AI clip plays on its own (muted, looping) so the card shows what the reel will show.
-                      <video
-                        // React doesn't put `muted` on the element before load, so browsers block autoplay; force it.
-                        ref={(el) => {
-                          if (!el) return;
-                          el.muted = true;
-                          void el.play().catch(() => {});
-                        }}
+                      <GridClip
                         src={projectFileUrl(project.id, asset.videoFile)}
                         poster={projectFileUrl(project.id, asset.file)}
-                        autoPlay
-                        muted
-                        loop
-                        playsInline
-                        aria-label={`${asset.label} AI 영상`}
-                        className="size-full object-cover"
+                        label={`${asset.label} AI 영상`}
                       />
                     ) : (
                       // eslint-disable-next-line @next/next/no-img-element -- user media served by our own API
@@ -1334,5 +1322,70 @@ function SpareTray({
         })}
       </ul>
     </details>
+  );
+}
+
+/**
+ * An AI clip in the photo grid. It used to autoplay for every card at once — on an iPhone 10~20 videos decoding together
+ * crashed the tab (메이 12/13 「이 페이지를 열 수 없음」). Now a clip plays only while on screen, and on a phone only after a
+ * tap, one at a time.
+ */
+let playingClip: HTMLVideoElement | null = null;
+
+function GridClip({ src, poster, label }: { src: string; poster: string; label: string }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const [phone] = useState(() => typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches);
+  const [playing, setPlaying] = useState(false);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || phone) return;
+    el.muted = true;
+    const seen = new IntersectionObserver(([e]) => {
+      if (e.isIntersecting) void el.play().catch(() => {});
+      else el.pause();
+    });
+    seen.observe(el);
+    return () => {
+      seen.disconnect();
+      el.pause();
+    };
+  }, [phone]);
+
+  function toggle() {
+    const el = ref.current;
+    if (!el || !phone) return;
+    if (!el.paused) {
+      el.pause();
+      return;
+    }
+    if (playingClip && playingClip !== el) playingClip.pause();
+    playingClip = el;
+    el.muted = true;
+    void el.play().catch(() => {});
+  }
+
+  return (
+    <>
+      <video
+        ref={ref}
+        src={src}
+        poster={poster}
+        muted
+        loop
+        playsInline
+        preload={phone ? "none" : "metadata"}
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onClick={toggle}
+        aria-label={label}
+        className="size-full object-cover"
+      />
+      {phone && !playing ? (
+        <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
+          <span className="rounded-full bg-black/60 px-3 py-1.5 text-sm font-bold text-white">▶ AI 영상</span>
+        </span>
+      ) : null}
+    </>
   );
 }
