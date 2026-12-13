@@ -1,12 +1,18 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { rewriteWithLlm } from "@/lib/server/llm";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { llmRetry, rewriteWithLlm } from "@/lib/server/llm";
 import { generateScript } from "@/lib/script/generator";
 import { settingsSchema } from "@/lib/types";
 import { sampleProject } from "./fixtures";
 
 // 메이 12/13 수강생: Gemini가 빈 답을 주면 「AI가 대본을 돌려주지 않았습니다」로 바로 끝났다 → 다시 시도해야 한다.
 describe("review script retries an empty AI answer", () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    llmRetry.waitsMs = [5_000, 15_000];
+  });
+  beforeEach(() => {
+    llmRetry.waitsMs = [0, 0];
+  });
 
   it("keeps going after two empty answers", async () => {
     const answers = [
@@ -27,6 +33,51 @@ describe("review script retries an empty AI answer", () => {
     const result = await rewriteWithLlm(project, scenes, settings);
     expect(calls).toBeGreaterThanOrEqual(3);
     expect(Object.values(result.overrides).map((o) => o.narration).join(" ")).toContain("온천이 무료");
+  });
+});
+
+// 메이 12/13 「주말에 대본이 안 돼요」: busy Gemini → wait between tries; no access to the top model → settings model right away.
+describe("review script waits between busy tries", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+    llmRetry.waitsMs = [5_000, 15_000];
+  });
+
+  const run = async (responses: Array<() => Response>) => {
+    const seen: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      seen.push(String(url));
+      return responses[Math.min(seen.length - 1, responses.length - 1)]();
+    });
+    const project = sampleProject();
+    project.style.template = "review";
+    project.product.name = "테스트숙소";
+    const settings = settingsSchema.parse({ llmProvider: "gemini", geminiKey: "k" });
+    const result = await rewriteWithLlm(project, generateScript(project).scenes, settings);
+    return { seen, result };
+  };
+  const ok = () =>
+    new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "여기는 인당 3만 원대인데요. 온천이 무료예요." }] } }] }), { status: 200 });
+
+  it("waits before trying a busy model again", async () => {
+    llmRetry.waitsMs = [40, 40];
+    const busy = () => new Response("overloaded", { status: 503 });
+    const t0 = Date.now();
+    const { seen, result } = await run([busy, busy, ok]);
+    expect(Date.now() - t0).toBeGreaterThanOrEqual(75);
+    expect(seen.length).toBeGreaterThanOrEqual(3);
+    expect(Object.values(result.overrides).map((o) => o.narration).join(" ")).toContain("온천이 무료");
+  });
+
+  it("goes straight to the settings model when the top model is not available", async () => {
+    llmRetry.waitsMs = [10_000, 10_000];
+    const missing = () => new Response("model not found", { status: 404 });
+    const t0 = Date.now();
+    const { seen } = await run([missing, ok]);
+    expect(Date.now() - t0).toBeLessThan(5_000);
+    expect(seen[0]).toContain("gemini-3.1-pro-preview");
+    expect(seen[1]).not.toContain("gemini-3.1-pro-preview");
   });
 });
 
