@@ -72,6 +72,8 @@ export function VideoEditorDialog({
   const { project, editor } = stepProps;
   const ref = useRef<HTMLDialogElement>(null);
   const player = useRef<EditorPlayerHandle>(null);
+  const [phone] = useState(() => typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches);
+  const [playerOn, setPlayerOn] = useState(false);
   const audio = useRef<HTMLAudioElement | null>(null);
   const [tab, setTab] = useState<TabId>("scenes");
   const [frame, setFrame] = useState(0);
@@ -202,7 +204,20 @@ export function VideoEditorDialog({
                 <div className="relative overflow-hidden rounded-[2.2rem] bg-black">
                   <span aria-hidden className="pointer-events-none absolute top-2.5 left-1/2 z-10 h-6 w-24 -translate-x-1/2 rounded-full bg-black" />
                   {scenes.length ? (
-                    <EditorPlayer ref={player} props={videoProps} onFrame={onFrame} onPlaying={onPlaying} />
+                    phone && !playerOn ? (
+                      // 메이 12/13 아이폰: 편집기를 열자마자(나레이션 생성 직후 포함) 탭이 꺼졌다 — 휴대폰은 눌러야 미리보기를 켠다.
+                      <button type="button" onClick={() => setPlayerOn(true)} className="relative block aspect-[9/16] w-full bg-black">
+                        {videoProps.scenes[0]?.shots[0]?.imageSrc ? (
+                          // eslint-disable-next-line @next/next/no-img-element -- user media served by our own API
+                          <img src={videoProps.scenes[0].shots[0].imageSrc} alt="" className="size-full object-cover opacity-80" />
+                        ) : null}
+                        <span className="absolute inset-0 flex items-center justify-center">
+                          <span className="rounded-full bg-black/70 px-4 py-2 text-sm font-bold text-white">▶ 미리보기 보기</span>
+                        </span>
+                      </button>
+                    ) : (
+                      <EditorPlayer ref={player} props={videoProps} onFrame={onFrame} onPlaying={onPlaying} />
+                    )
                   ) : (
                     <div className="flex aspect-[9/16] items-center justify-center p-8 text-center text-sm text-white/70">대본을 먼저 만들어 주세요.</div>
                   )}
@@ -327,6 +342,7 @@ export function VideoEditorDialog({
                                 <ClipTrim
                                   key={`${aid}-${k}`}
                                   src={projectFileUrl(project.id, asset.videoFile!)}
+                                  poster={projectFileUrl(project.id, asset.file)}
                                   clipSec={clipSecFromFile(asset.videoFile) ?? 4}
                                   startSec={asset.clipStartSec || 0}
                                   endSec={asset.clipEndSec || 0}
@@ -546,6 +562,7 @@ export function VideoEditorDialog({
  */
 function ClipTrim({
   src,
+  poster,
   clipSec,
   startSec,
   endSec,
@@ -553,6 +570,7 @@ function ClipTrim({
   onChange,
 }: {
   src: string;
+  poster: string;
   clipSec: number;
   startSec: number;
   endSec: number;
@@ -560,9 +578,13 @@ function ClipTrim({
   onChange: (range: { clipStartSec?: number; clipEndSec?: number }) => void;
 }) {
   const video = useRef<HTMLVideoElement>(null);
+  // Every scene's clip used to load a <video> as soon as the editor opened — 20~30 at once crashed iPhones (메이 12/13).
+  // The photo shows until the clip is touched; then the video loads.
+  const [live, setLive] = useState(false);
   const end = endSec > 0 ? Math.min(endSec, clipSec) : clipSec;
   const start = Math.min(startSec, end - 0.5);
   const show = (sec: number) => {
+    setLive(true);
     const v = video.current;
     if (v) {
       v.pause();
@@ -570,8 +592,21 @@ function ClipTrim({
     }
   };
   const playKept = () => {
+    setLive(true);
     const v = video.current;
-    if (!v) return;
+    if (!v) {
+      // First touch: the video mounts now; play once it can.
+      requestAnimationFrame(() => {
+        const el = video.current;
+        if (!el) return;
+        const go = () => {
+          el.removeEventListener("loadedmetadata", go);
+          playKept();
+        };
+        el.addEventListener("loadedmetadata", go);
+      });
+      return;
+    }
     v.currentTime = start;
     void v.play();
     const stop = () => {
@@ -586,7 +621,12 @@ function ClipTrim({
   const slider = "w-full accent-[var(--color-accent)]";
   return (
     <div className="mt-2 flex items-center gap-3 rounded-xl border border-line bg-surface-2 p-2">
-      <video ref={video} src={src} muted playsInline preload="metadata" className="h-24 w-[54px] shrink-0 rounded-md bg-black object-cover" />
+      {live ? (
+        <video ref={video} src={src} poster={poster} muted playsInline preload="metadata" className="h-24 w-[54px] shrink-0 rounded-md bg-black object-cover" />
+      ) : (
+        // eslint-disable-next-line @next/next/no-img-element -- user media served by our own API
+        <img src={poster} alt="" className="h-24 w-[54px] shrink-0 rounded-md bg-black object-cover" />
+      )}
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2 text-[11px] font-semibold text-muted">
           <span className="truncate">{label}</span>
