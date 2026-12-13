@@ -865,9 +865,11 @@ export function StyleStep({
                 >
                   {voiced ? "나레이션 다시 만들기" : "나레이션 생성"}
                 </Button>
-                {voiced ? (
+                {/* 메이 12/13: 나레이션 생성 버튼 옆에 늘 보이게 (만들기 전엔 눌러지지 않음) */}
+                {scenes.length ? (
                   <Button
-                    disabled={busy !== null}
+                    disabled={busy !== null || !voiced}
+                    title={voiced ? "장면별 나레이션을 이어 한 파일로 저장해요" : "나레이션을 먼저 만들어 주세요"}
                     onClick={() =>
                       void (async () => {
                         try {
