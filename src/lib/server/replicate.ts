@@ -135,8 +135,22 @@ export async function cancelPrediction(settings: Settings, id: string): Promise<
   await replicateJson(settings.replicateKey, `https://api.replicate.com/v1/predictions/${id}/cancel`, { method: "POST" });
 }
 
+/**
+ * 메이 12/13 「10개 중 2번째가 만드는 중으로 멈춰 있어」: Replicate now also hands out files from
+ * ai-gateway-outputs.*.r2.cloudflarestorage.com. The website edition (runs in the browser) can't read that host directly,
+ * so it asks the site's own server (/api/replicate-file) to fetch it. replicate.delivery keeps going through the relay.
+ */
+function browserFileUrl(url: string): string {
+  if (typeof window === "undefined") return url;
+  try {
+    return new URL(url).hostname === "replicate.delivery" ? url : `/api/replicate-file?url=${encodeURIComponent(url)}`;
+  } catch {
+    return url;
+  }
+}
+
 export async function downloadPredictionFile(url: string): Promise<Buffer> {
-  const res = await fetchWithRetry(url, {}, 90_000);
+  const res = await fetchWithRetry(browserFileUrl(url), {}, 90_000);
   if (!res.ok) throw new BadRequestError(`영상을 받지 못했어요 (${res.status}).`);
   const buffer = Buffer.from(await res.arrayBuffer());
   if (buffer.byteLength < 32) throw new BadRequestError("받은 영상 파일이 비어 있어요.");
