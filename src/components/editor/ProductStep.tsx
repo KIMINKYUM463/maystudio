@@ -9,6 +9,7 @@ import { buildVideoPrompt, detectPromptType, finalVideoPrompt, labelHasPeople } 
 import { toast } from "@/components/toast";
 import { Button, Card, Field, inputClass, SectionTitle, cx } from "@/components/ui";
 import { api, errorMessage, projectFileUrl } from "@/lib/client/api";
+import { saveFromUrl } from "@/lib/client/save-file";
 import { videoPoster } from "@/lib/client/video-poster";
 import { planMediaUpload } from "@/lib/media-pair";
 import { animateTargets, type PhotoGroup } from "@/lib/photo-groups";
@@ -1012,6 +1013,34 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                         )
                       }
                     />
+                    {/* 메이 12/13: 크롬 「동영상을 다른 이름으로 저장」이 안 되는 사람이 있어서 직접 저장 버튼 */}
+                    <div className="flex flex-wrap gap-1.5 text-xs">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void saveFromUrl(projectFileUrl(project.id, asset.file), `${i + 1}번_${asset.label || "사진"}.jpg`).catch((error) =>
+                            toast.error(errorMessage(error)),
+                          )
+                        }
+                        className="flex-1 rounded-md border border-line bg-surface px-2 py-1.5 font-semibold text-fg hover:border-accent"
+                      >
+                        ⬇ 이미지
+                      </button>
+                      {asset.videoFile ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void saveFromUrl(
+                              projectFileUrl(project.id, asset.videoFile!),
+                              `${i + 1}번_${asset.label || "영상"}.${asset.videoFile!.split(".").pop() || "mp4"}`,
+                            ).catch((error) => toast.error(errorMessage(error)))
+                          }
+                          className="flex-1 rounded-md border border-line bg-surface px-2 py-1.5 font-semibold text-fg hover:border-accent"
+                        >
+                          ⬇ 영상
+                        </button>
+                      ) : null}
+                    </div>
                     <button
                       type="button"
                       onClick={() => removeAsset(asset.id)}

@@ -1,6 +1,7 @@
 "use client";
 
 import { openSettings } from "@/components/settings/SettingsDialog";
+import { joinNarration, saveBlob } from "@/lib/client/save-file";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "@/components/toast";
 import {
@@ -864,6 +865,23 @@ export function StyleStep({
                 >
                   {voiced ? "나레이션 다시 만들기" : "나레이션 생성"}
                 </Button>
+                {voiced ? (
+                  <Button
+                    disabled={busy !== null}
+                    onClick={() =>
+                      void (async () => {
+                        try {
+                          const urls = project.scenes.filter((s) => s.audioFile).map((s) => projectFileUrl(project.id, s.audioFile!));
+                          await saveBlob(await joinNarration(urls), `${project.title || "숏폼"}_나레이션.wav`);
+                        } catch (error) {
+                          toast.error(errorMessage(error));
+                        }
+                      })()
+                    }
+                  >
+                    ⬇ 나레이션 저장
+                  </Button>
+                ) : null}
                 {voiced ? (
                   <Button
                     variant="danger"
