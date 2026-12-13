@@ -26,10 +26,15 @@ export function imageDataUri(buffer: Buffer, file: string): string {
 }
 
 /** Official I2V models each name the still differently. */
-export function i2vInput(model: string, image: string, prompt: string): Record<string, unknown> {
+/**
+ * `lastImage`: the clip must END on this picture. For an empty place we pass the photo itself — then nothing (a truck
+ * driving through the yard, 메이 12/13) can come in and stay, because the last frame has to look like the photo again.
+ */
+export function i2vInput(model: string, image: string, prompt: string, lastImage?: string): Record<string, unknown> {
   if (model.includes("kling")) return { start_image: image, prompt, duration: 5, negative_prompt: NEGATIVE_PROMPT };
-  if (model.includes("seedance")) return { image, prompt, duration: 5, resolution: "720p", aspect_ratio: "9:16" };
-  return { image, prompt };
+  if (model.includes("seedance"))
+    return { image, prompt, duration: 5, resolution: "720p", aspect_ratio: "9:16", ...(lastImage ? { last_frame_image: lastImage } : {}) };
+  return { image, prompt, ...(lastImage && model.includes("wan") ? { last_image: lastImage } : {}) };
 }
 
 export function outputFileUrl(output: unknown): string | null {
@@ -95,13 +100,13 @@ export function modelIdFor(settings: Pick<Settings, "replicateModel">): string {
   return REPLICATE_I2V_MODELS.some((m) => m.id === wanted) ? wanted : DEFAULT_REPLICATE_MODEL;
 }
 
-export async function createI2vPrediction(settings: Settings, image: string, prompt: string): Promise<Prediction> {
+export async function createI2vPrediction(settings: Settings, image: string, prompt: string, lastImage?: string): Promise<Prediction> {
   if (!settings.replicateKey.trim()) throw new BadRequestError("설정에서 Replicate API 토큰을 입력하세요.");
   const model = modelIdFor(settings);
   const data = (await replicateJson(
     settings.replicateKey,
     `https://api.replicate.com/v1/models/${model}/predictions`,
-    { method: "POST", body: JSON.stringify({ input: i2vInput(model, image, prompt) }) },
+    { method: "POST", body: JSON.stringify({ input: i2vInput(model, image, prompt, lastImage) }) },
   )) as Prediction;
   if (!data?.id) throw new BadRequestError("Replicate가 작업 ID를 주지 않았어요.");
   return data;

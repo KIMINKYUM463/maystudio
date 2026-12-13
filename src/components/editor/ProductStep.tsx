@@ -310,7 +310,8 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
               : await verticalPhotoDataUrl(projectFileUrl(project.id, asset.file), await photoFocusX(project.id, asset)),
           prompt: fix ? `${prompt} Fix from review: ${fix}` : prompt,
           kind,
-          ...(kind === "image" ? { imageModel: "Nano Banana Pro" } : {}),
+          // 메이 12/13: 「Nano Banana Pro」를 이름으로 부탁하면 Pro가 없는 계정에서 Flow가 「어떤 모델로 할까요?」 하고 멈췄다 →
+          // 모델 이름 없이 보내 그 계정의 기본 이미지 모델로 만든다.
           ...(kind === "image" && peopleMode === "family" && familyRef ? { refImageDataUrl: familyRef } : {}),
         });
       }

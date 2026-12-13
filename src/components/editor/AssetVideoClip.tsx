@@ -5,7 +5,7 @@ import { CopyButton } from "@/components/CopyButton";
 import { toast } from "@/components/toast";
 import { Badge, Button, inputClass, cx } from "@/components/ui";
 import { api, errorMessage } from "@/lib/client/api";
-import { buildVideoPrompt, detectPromptType, finalVideoPrompt, labelHasPeople, PROMPT_TYPES, type PromptTypeId } from "@/lib/script/video-prompts";
+import { buildVideoPrompt, detectPromptType, finalVideoPrompt, labelHasPeople, PROMPT_TYPES, VIDEO_PEOPLE_OPTIONS, type PromptTypeId, type VideoPeople } from "@/lib/script/video-prompts";
 import type { Asset, Project } from "@/lib/types";
 import type { StepProps } from "./useProjectEditor";
 
@@ -82,13 +82,13 @@ export function AssetVideoClip({
 }) {
   const [open, setOpen] = useState(Boolean(asset.animateJobId));
   const [type, setType] = useState<PromptTypeId | null>(null);
-  const [withPeople, setWithPeople] = useState<boolean | null>(null);
+  const [peopleMode, setPeopleMode] = useState<VideoPeople | null>(null);
   const [busy, setBusy] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const polling = useRef(false);
 
   const promptType = type ?? detectPromptType(asset.label, asset.group);
-  const people = withPeople ?? labelHasPeople(asset.label);
+  const people: VideoPeople = peopleMode ?? (labelHasPeople(asset.label) ? "same" : "none");
   const clipUrl = `/api/projects/${projectId}/assets/${encodeURIComponent(asset.id)}/clip`;
   const working = busy || Boolean(asset.animateJobId) || locked;
 
@@ -143,7 +143,7 @@ export function AssetVideoClip({
       await editor.run(() =>
         api<AnimateResult>(animatePath(projectId, asset.id), {
           method: "POST",
-          json: { promptType, withPeople: people },
+          json: { promptType, peopleMode: people },
         }),
       );
     } catch (error) {
@@ -205,9 +205,25 @@ export function AssetVideoClip({
               }}
             />
           </label>
-          <label className="flex items-center gap-1.5 text-xs text-muted">
-            <input type="checkbox" checked={people} disabled={working} onChange={(e) => setWithPeople(e.target.checked)} />
-            사진에 사람이 있어요
+          <label className="flex flex-col gap-1 text-xs text-muted">
+            영상 속 사람
+            <select
+              aria-label="영상 속 사람"
+              className={cx(inputClass, "py-1 text-xs")}
+              value={people}
+              disabled={working}
+              onChange={(e) => setPeopleMode(e.target.value as VideoPeople)}
+            >
+              {VIDEO_PEOPLE_OPTIONS.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+            {people === "none" ? <span className="text-[11px] text-faint">차나 사람이 끼어들지 않게 영상 끝 장면을 원본 사진에 맞춰요.</span> : null}
+            {people === "family" || people === "couple" ? (
+              <span className="text-[11px] text-faint">사진에 없는 사람이 걸어 들어와요. 얼굴·옷이 바뀔 수 있으니 확인해 주세요.</span>
+            ) : null}
           </label>
           {canReplicate ? (
             <>
