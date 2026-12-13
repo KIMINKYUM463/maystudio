@@ -3,7 +3,7 @@
 import { MediaZoom, type ZoomItem } from "./MediaZoom";
 import { fixText, REVIEW_FIXES } from "@/lib/script/review-fixes";
 import { openSettings } from "@/components/settings/SettingsDialog";
-import { fetchPageWithHelper, helperFetchFailMessage, helperPresent, lastHelperFetchError, onFlowResults, photoDataUrl, sendFlowBatch, verticalPhotoDataUrl, type FlowJob } from "@/lib/client/flow-helper";
+import { fetchPageWithHelper, helperFetchFailMessage, helperPresent, lastHelperFetchError, staleHelperConnection, onFlowResults, photoDataUrl, sendFlowBatch, verticalPhotoDataUrl, type FlowJob } from "@/lib/client/flow-helper";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { buildVideoPrompt, detectPromptType, finalVideoPrompt, labelHasPeople } from "@/lib/script/video-prompts";
 import { toast } from "@/components/toast";
@@ -158,7 +158,41 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
         setPhoneLink(target);
         return;
       }
-      const helperPage = copiedPage ?? (viaHelper ? await fetchPageWithHelper(target) : null);
+      if (viaHelper && !copiedPage)
+        toast.info("쿠팡에서 객실·가격·사진을 읽는 중이에요. 보통 30초쯤, 방이 다 찬 숙소는 빈 날짜를 찾느라 1~2분 걸려요.");
+      let helperPage = copiedPage ?? (viaHelper ? await fetchPageWithHelper(target) : null);
+      // 메이 12/13 「이유만 알려 주지 말고 안 나오게」: 도우미를 새로 켜거나 업데이트하면 이 화면에 남은 예전 연결이 끊겨 있다.
+      // 화면을 한 번 새로고침하면 새 연결이 붙으므로, 알아서 새로고침하고 같은 링크로 다시 가져온다(한 번만).
+      if (viaHelper && !helperPage && staleHelperConnection(lastHelperFetchError)) {
+        const onceKey = `may-helper-reloaded:${project.id}`;
+        let reloadedBefore = false;
+        try {
+          reloadedBefore = sessionStorage.getItem(onceKey) === "1";
+          if (!reloadedBefore) {
+            sessionStorage.setItem(onceKey, "1");
+            sessionStorage.setItem(`may-auto-import:${project.id}`, target);
+          }
+        } catch {
+          reloadedBefore = true; // no storage → can't resume after a reload
+        }
+        if (!reloadedBefore) {
+          toast.info("메이 Flow 도우미와 다시 연결하려고 화면을 새로고침해요. 가져오기는 알아서 다시 시작돼요.");
+          await new Promise((r) => setTimeout(r, 1200));
+          window.location.reload();
+          return;
+        }
+      }
+      // A one-off failure (a slow tab, a hiccup) usually works the second time: try once more before saying anything.
+      if (viaHelper && !helperPage && lastHelperFetchError && lastHelperFetchError !== "no-helper" && lastHelperFetchError !== "timeout") {
+        helperPage = await fetchPageWithHelper(target);
+      }
+      if (helperPage) {
+        try {
+          sessionStorage.removeItem(`may-helper-reloaded:${project.id}`);
+        } catch {
+          /* no storage */
+        }
+      }
       if (viaHelper && !helperPage) {
         if (/yeogi\.com/.test(target))
           toast.info("여기어때는 메이 Flow 도우미가 있어야 가져올 수 있어요. 도우미를 설치·새로고침해 주세요.");
