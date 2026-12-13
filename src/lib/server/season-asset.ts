@@ -12,6 +12,7 @@ import {
   getPrediction,
   imageDataUri,
   outputFileUrl,
+  missingOutputMessage,
 } from "./replicate";
 import { getProject, getSettings, newId, projectFilePath, resolveDataPath, updateProject } from "./store";
 
@@ -173,7 +174,7 @@ export async function pollSeasonImage(id: string, assetId: string): Promise<Seas
   const prediction = await getPrediction(settings, asset.seasonJobId);
   if (prediction.status === "succeeded") {
     const url = outputFileUrl(prediction.output);
-    if (!url) return { project: await setJob(id, assetId, undefined), status: "failed", error: "Replicate가 이미지 주소를 주지 않았어요." };
+    if (!url) return { project: await setJob(id, assetId, undefined), status: "failed", error: missingOutputMessage(prediction, Date.now(), "이미지") };
     const buffer = await downloadPredictionFile(url);
     return { project: await attachSeasonImage(id, assetId, asset.seasonJobId, buffer), status: "succeeded" };
   }
