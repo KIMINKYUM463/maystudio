@@ -164,8 +164,15 @@ export async function callProvider(settings: Settings, system: string, user: str
           ...(json ? { generationConfig: { responseMimeType: "application/json" } } : {}),
         },
         { "x-goog-api-key": settings.geminiKey },
-      )) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
-      return data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
+      )) as {
+        candidates?: Array<{ finishReason?: string; content?: { parts?: Array<{ text?: string; thought?: boolean }> } }>;
+        promptFeedback?: { blockReason?: string };
+      };
+      const cand = data.candidates?.[0];
+      const text = cand?.content?.parts?.filter((p) => !p.thought).map((p) => p.text ?? "").join("") ?? "";
+      // Gemini sometimes answers 200 with no text (busy preview model, safety, token cut) — say why, so the caller retries.
+      if (!text.trim()) throw new Error(`빈 답 (${data.promptFeedback?.blockReason ?? cand?.finishReason ?? "이유 없음"})`);
+      return text;
     }
     case "none":
       throw new Error("AI 제공자가 설정되지 않았습니다.");
@@ -219,15 +226,25 @@ export function parseLlmOutput(raw: unknown, keyword: string, hiddenName = ""): 
 async function writeMayScript(project: Project, scenes: Scene[], settings: Settings): Promise<LlmResult> {
   // 메이 2026-12-10: 클로드 대본 노트 구조 하나만 (훅 스타일 15개 공식 대신)
   // Top model first; if the account can't use it (not enabled, quota), the settings model writes instead.
-  const ask = async (user: string) =>
-    cleanScript(
-      await callProvider(scriptSettings(settings), CLAUDE_STYLE_SYSTEM_PROMPT, user, false).catch((error) => {
-        console.error("[script] top model failed, using the settings model", error);
-        return callProvider(settings, CLAUDE_STYLE_SYSTEM_PROMPT, user, false);
-      }),
-    );
-  let script = await ask(buildMayUserPrompt(project));
-  if (!script) throw new Error("AI가 대본을 돌려주지 않았습니다.");
+  // 메이 12/13 수강생 「대본에서 넘어가질 못해요」: the preview model sometimes returns an empty answer, and one try
+  // ended the click with an error. Top model twice, then the settings model, before giving up.
+  const ask = async (user: string) => {
+    let last: unknown = null;
+    for (const s of [scriptSettings(settings), scriptSettings(settings), settings]) {
+      try {
+        const text = cleanScript(await callProvider(s, CLAUDE_STYLE_SYSTEM_PROMPT, user, false));
+        if (text) return text;
+        last = new Error("빈 답");
+      } catch (error) {
+        last = error;
+        console.error("[script] try failed, trying again", error);
+      }
+    }
+    throw last instanceof Error ? last : new Error("AI가 대본을 돌려주지 않았습니다.");
+  };
+  let script = await ask(buildMayUserPrompt(project)).catch((error) => {
+    throw new Error(`AI가 대본을 돌려주지 않았습니다. (${error instanceof Error ? error.message : String(error)})`);
+  });
   const polished = await ask(`${CLAUDE_STYLE_POLISH_PROMPT}
 
 ${script}`).catch(() => "");
