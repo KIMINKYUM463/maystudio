@@ -25,6 +25,16 @@ export async function waitForAnimate(editor: StepProps["editor"], projectId: str
   return keepPolling(() => editor.run(() => api<AnimateResult>(animatePath(projectId, assetId))), "AI 영상 만들기가 실패했어요.");
 }
 
+/**
+ * 「멈추기」: frees a photo stuck on 「만드는 중」 (메이 12/13). A clip Replicate already finished is still attached;
+ * otherwise the job is cancelled and 「AI 영상으로 만들기」 works again.
+ */
+export async function stopAnimate(editor: StepProps["editor"], projectId: string, assetId: string): Promise<void> {
+  const res = await editor.run(() => api<AnimateResult>(animatePath(projectId, assetId), { method: "DELETE" }));
+  if (res.status === "succeeded") toast.success("다 만들어진 영상이 있어서 붙였어요.");
+  else toast.info("멈췄어요. 이제 다시 만들 수 있어요.");
+}
+
 /** A dropped connection or a timed-out check, not a real failure: the job keeps going on the AI side. */
 export function isPassingNetworkError(error: unknown): boolean {
   const text = error instanceof Error ? `${error.name} ${error.message}` : String(error);
@@ -101,6 +111,8 @@ export function AssetVideoClip({
     return () => {
       cancelled = true;
       polling.current = false;
+      // 멈추기로 작업이 지워지면 버튼이 「만드는 중」에 묶여 있지 않게
+      setBusy(false);
     };
   }, [asset.animateJobId, asset.id, editor, locked, projectId]);
 
@@ -145,6 +157,15 @@ export function AssetVideoClip({
       <div className="flex items-center gap-1">
         {asset.videoFile ? <Badge tone="success">🎬 영상</Badge> : null}
         {asset.animateJobId ? <Badge>만드는 중</Badge> : null}
+        {asset.animateJobId ? (
+          <button
+            type="button"
+            onClick={() => void stopAnimate(editor, projectId, asset.id).catch((error) => toast.error(errorMessage(error)))}
+            className="rounded-full border border-line px-2 py-0.5 text-[11px] font-semibold text-muted hover:text-danger"
+          >
+            멈추기
+          </button>
+        ) : null}
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
