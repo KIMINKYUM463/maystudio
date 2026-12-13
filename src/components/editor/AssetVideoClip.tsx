@@ -73,12 +73,15 @@ export function AssetVideoClip({
   editor,
   canReplicate,
   locked = false,
+  hasFamilyPhoto = false,
 }: {
   projectId: string;
   asset: Asset;
   editor: StepProps["editor"];
   canReplicate: boolean;
   locked?: boolean;
+  /** 설정에 「우리 가족」 사진이 있으면 「가족이 나오게」는 그 가족으로 고정한다 (메이 12/14). */
+  hasFamilyPhoto?: boolean;
 }) {
   const [open, setOpen] = useState(Boolean(asset.animateJobId));
   const [type, setType] = useState<PromptTypeId | null>(null);
@@ -88,7 +91,8 @@ export function AssetVideoClip({
   const polling = useRef(false);
 
   const promptType = type ?? detectPromptType(asset.label, asset.group);
-  const people: VideoPeople = peopleMode ?? (labelHasPeople(asset.label) ? "same" : "none");
+  const people: VideoPeople =
+    peopleMode ?? (asset.people === "family" && hasFamilyPhoto ? "family" : labelHasPeople(asset.label) ? "same" : "none");
   const clipUrl = `/api/projects/${projectId}/assets/${encodeURIComponent(asset.id)}/clip`;
   const working = busy || Boolean(asset.animateJobId) || locked;
 
@@ -136,14 +140,36 @@ export function AssetVideoClip({
     void send({ method: "POST", body: form }, "AI 영상 클립을 넣었어요. 이 사진 자리에서 영상이 재생돼요.");
   }
 
+  /** The photo already shows the family from 설정 (its 사람 is 「우리 가족」 and the AI image was made). */
+  const familyImageReady = asset.people === "family" && Boolean(asset.preSeasonFile);
+  const useFamilyPhoto = people === "family" && hasFamilyPhoto;
+
+  /**
+   * 메이 12/14 「사람 선택을 하면 가족 사진 넣어 놓은 거야, 고정으로 나오려고」: video models take no reference
+   * photo, so a random family walked in. With a family photo in 설정, the family is first drawn into this photo
+   * (same AI image as 사람 「우리 가족」, with the family photo attached), then that picture is animated as-is.
+   */
+  async function drawFamilyFirst(): Promise<void> {
+    if (familyImageReady) return;
+    toast.info("설정의 가족 사진으로 이 장면에 가족을 먼저 그려요. 다 그리면 바로 영상을 만들어요.");
+    // A clip plays over the photo, so the old clip goes before the photo is repainted.
+    if (asset.videoFile) await editor.run(() => api<{ project: Project }>(clipUrl, { method: "DELETE" }));
+    editor.change("assets", (list) => list.map((a) => (a.id === asset.id ? { ...a, people: "family" } : a)));
+    const path = `/api/projects/${projectId}/assets/${encodeURIComponent(asset.id)}/season`;
+    type SeasonResult = { project: Project; status: string; error?: string };
+    const first = await editor.run(() => api<SeasonResult>(path, { method: "POST" }));
+    if (first.status !== "succeeded") await keepPolling(() => editor.run(() => api<SeasonResult>(path)), "가족 이미지 만들기가 실패했어요.");
+  }
+
   async function startReplicate() {
     setBusy(true);
     setOpen(true);
     try {
+      if (useFamilyPhoto) await drawFamilyFirst();
       await editor.run(() =>
         api<AnimateResult>(animatePath(projectId, asset.id), {
           method: "POST",
-          json: { promptType, peopleMode: people },
+          json: { promptType, peopleMode: useFamilyPhoto ? "same" : people },
         }),
       );
     } catch (error) {
@@ -221,7 +247,15 @@ export function AssetVideoClip({
               ))}
             </select>
             {people === "none" ? <span className="text-[11px] text-faint">차나 사람이 끼어들지 않게 영상 끝 장면을 원본 사진에 맞춰요.</span> : null}
-            {people === "family" || people === "couple" ? (
+            {useFamilyPhoto ? (
+              <span className="text-[11px] text-faint">
+                {familyImageReady
+                  ? "설정의 우리 가족이 그려진 사진을 그대로 움직여요."
+                  : "설정의 가족 사진으로 이 장면에 가족을 먼저 그린 뒤(AI 이미지 1장) 영상을 만들어요. 매번 같은 가족이 나와요."}
+              </span>
+            ) : people === "family" ? (
+              <span className="text-[11px] text-faint">설정에 가족 사진이 없어서 모르는 가족이 걸어 들어와요. 설정 「우리 가족」에 사진을 올리면 그 가족으로 고정돼요.</span>
+            ) : people === "couple" ? (
               <span className="text-[11px] text-faint">사진에 없는 사람이 걸어 들어와요. 얼굴·옷이 바뀔 수 있으니 확인해 주세요.</span>
             ) : null}
           </label>

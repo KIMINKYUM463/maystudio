@@ -123,7 +123,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
   const fileInput = useRef<HTMLInputElement>(null);
   const { product, assets } = project;
   const canReplicate = replicateReady(settings);
-  // Season images run on the Gemini key (Nano Banana 2.1) and fall back to Replicate.
+  // Season images run on the Gemini key (Nano Banana 3) and fall back to Replicate.
   const canSeason = Boolean(settings?.configured.geminiKey) || canReplicate;
 
   const setProduct = (patch: Partial<Product>) => editor.change("product", (p) => ({ ...p, ...patch }));
@@ -1217,6 +1217,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                       editor={editor}
                       canReplicate={canReplicate}
                       locked={busy}
+                      hasFamilyPhoto={Boolean(settings?.familyPhotoFile)}
                     />
                       </div>
                     </details>
