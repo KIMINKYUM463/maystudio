@@ -5,6 +5,7 @@ import type { TimedChunk } from "../lib/script/subtitles";
 import type { CameraMove, Style } from "../lib/types";
 import type { VideoProduct, VideoShot } from "../lib/video/props";
 import { cameraTransform } from "./camera";
+import { useLite } from "./lite";
 import { FONT, type Theme } from "./theme";
 
 /** Instagram Reels overlays its UI here; keep text out of these bands. */
@@ -29,6 +30,7 @@ export const CameraImage: React.FC<{
   durationInFrames: number;
 }> = ({ src, camera, intensity, accent, durationInFrames }) => {
   const frame = useCurrentFrame();
+  const lite = useLite();
   if (!src) {
     return (
       <AbsoluteFill
@@ -39,18 +41,20 @@ export const CameraImage: React.FC<{
   const { scale, x, y } = cameraTransform(camera, frame / Math.max(1, durationInFrames - 1), intensity);
   return (
     <AbsoluteFill style={{ overflow: "hidden", backgroundColor: "#000" }}>
-      <Img
-        src={src}
-        style={{
-          position: "absolute",
-          inset: 0,
-          width: "100%",
-          height: "100%",
-          objectFit: "cover",
-          filter: "blur(40px) brightness(0.7)",
-          transform: "scale(1.25)",
-        }}
-      />
+      {lite ? null : (
+        <Img
+          src={src}
+          style={{
+            position: "absolute",
+            inset: 0,
+            width: "100%",
+            height: "100%",
+            objectFit: "cover",
+            filter: "blur(40px) brightness(0.7)",
+            transform: "scale(1.25)",
+          }}
+        />
+      )}
       <Img
         src={src}
         style={{
@@ -60,7 +64,7 @@ export const CameraImage: React.FC<{
           height: "100%",
           objectFit: "cover",
           transform: `scale(${scale}) translate(${x}%, ${y}%)`,
-          filter: GRADE.photo,
+          filter: lite ? undefined : GRADE.photo,
           willChange: "transform",
         }}
       />
@@ -96,6 +100,7 @@ const MIN_CLIP_SPEED = 1;
 
 const Shot: React.FC<MediaProps & { shot: VideoShot }> = ({ shot, ...media }) => {
   const { fps } = useVideoConfig();
+  const lite = useLite();
   // Show the whole camera move: speed the clip up so what's left after the lead trim fits the cut (1x~2x).
   // 「여기까지만 쓰기」 (메이 12/11): a clip that warps halfway is used only up to endSec. Too short for the cut → no slow-motion (메이: 0.7배속 너무 느림),
   // then it holds its last good frame (reads as the camera stopping) instead of playing into the broken part.
@@ -113,7 +118,7 @@ const Shot: React.FC<MediaProps & { shot: VideoShot }> = ({ shot, ...media }) =>
       trimBefore={Math.round(lead * fps)}
       playbackRate={rate}
       muted
-      style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", filter: GRADE.clip }}
+      style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", filter: lite ? undefined : GRADE.clip }}
     />
   );
   return (
