@@ -175,7 +175,7 @@ export async function pollSeasonImage(id: string, assetId: string): Promise<Seas
   if (prediction.status === "succeeded") {
     const url = outputFileUrl(prediction.output);
     if (!url) return { project: await setJob(id, assetId, undefined), status: "failed", error: missingOutputMessage(prediction) };
-    const buffer = await downloadPredictionFile(url);
+    const buffer = await downloadPredictionFile(url, { settings, id: asset.seasonJobId });
     return { project: await attachSeasonImage(id, assetId, asset.seasonJobId, buffer), status: "succeeded" };
   }
   if (prediction.status === "failed" || prediction.status === "canceled") {

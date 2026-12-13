@@ -114,7 +114,7 @@ export async function stopAssetAnimate(id: string, assetId: string): Promise<Ani
     const url = outputFileUrl(prediction.output);
     if (url) {
       try {
-        return { project: await attachClip(id, assetId, jobId, await downloadPredictionFile(url)), status: "succeeded" };
+        return { project: await attachClip(id, assetId, jobId, await downloadPredictionFile(url, { settings, id: jobId })), status: "succeeded" };
       } catch {
         /* could not take it — clear the job below so the photo can be made again */
       }
@@ -137,7 +137,7 @@ export async function pollAssetAnimate(id: string, assetId: string): Promise<Ani
   if (prediction.status === "succeeded") {
     const url = outputFileUrl(prediction.output);
     if (!url) return { project: await setJob(id, assetId, undefined), status: "failed", error: missingOutputMessage(prediction) };
-    return { project: await attachClip(id, assetId, asset.animateJobId, await downloadPredictionFile(url)), status: "succeeded" };
+    return { project: await attachClip(id, assetId, asset.animateJobId, await downloadPredictionFile(url, { settings, id: asset.animateJobId })), status: "succeeded" };
   }
   if (prediction.status === "failed" || prediction.status === "canceled") {
     return {
