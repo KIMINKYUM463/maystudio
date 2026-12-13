@@ -56,7 +56,7 @@ const TEXT_FIELDS: Array<{ key: TextKey; label: string; placeholder: string; hin
     placeholder: "오션뷰 감성 스테이",
     maxLength: 80,
     wide: true,
-    hint: "영상·캡션에는 안 나오고 DM으로만 알려줘요 (스타일 단계에서 바꿀 수 있어요)",
+    hint: "영상·캡션에는 안 나오고 DM으로만 알려줘요 (스타일·음성 단계에서 바꿀 수 있어요)",
   },
   { key: "region", label: "지역", placeholder: "강원 강릉", maxLength: 40, hint: "마지막 단어가 훅에 쓰여요 (강원 강릉 → 강릉)" },
   { key: "target", label: "추천 대상", placeholder: "아이, 부모님, 커플", maxLength: 40, hint: "로망 문장이 이 대상에 맞춰져요" },
