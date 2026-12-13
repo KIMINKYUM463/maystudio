@@ -422,10 +422,11 @@ function PhotoGrid({
   onClose: () => void;
 }) {
   return (
-    <div className="absolute top-full left-0 z-30 mt-2 w-[min(560px,85vw)] rounded-xl border border-line bg-surface p-2 shadow-[var(--shadow-card)]">
+    // 휴대폰: 화면 아래에서 올라오는 창(옆으로 튀어나가던 것), 컴퓨터: 사진 아래 작은 창.
+    <div className="fixed inset-x-0 bottom-0 z-50 max-h-[70dvh] overflow-y-auto rounded-t-2xl border border-line bg-surface p-3 pb-[max(12px,env(safe-area-inset-bottom))] shadow-[var(--shadow-card)] sm:absolute sm:inset-x-auto sm:top-full sm:bottom-auto sm:left-0 sm:mt-2 sm:max-h-none sm:w-[min(560px,85vw)] sm:rounded-xl sm:p-2">
       <div className="mb-2 flex items-center justify-between px-1">
         <p className="text-xs font-semibold text-muted">사진을 눌러 고르세요</p>
-        <button type="button" onClick={onClose} className="text-xs text-muted hover:text-fg">
+        <button type="button" onClick={onClose} className="rounded-md px-2 py-1 text-sm font-semibold text-muted hover:text-fg">
           닫기
         </button>
       </div>
@@ -478,7 +479,7 @@ function AssetPicker({
   const used = new Set([value ?? "", ...extras]);
   const canAdd = value !== null && extras.length < MAX_SCENE_SHOTS - 1 && assets.some((a) => !used.has(a.id));
   return (
-    <div className="relative flex flex-row flex-wrap gap-2 md:flex-col">
+    <div className="relative flex flex-row flex-wrap items-start gap-2 md:flex-col">
       <button
         type="button"
         aria-label="장면 사진 바꾸기"
