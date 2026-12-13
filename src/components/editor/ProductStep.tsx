@@ -17,7 +17,7 @@ import { CLIP_COST_USD, DEFAULT_REPLICATE_MODEL, KRW_PER_USD, SEASON_IMAGE_COST_
 import { buildSeasonPrompt, defaultPeople, effectivePeople, isSharedBath, resolveSeason, SEASON_LABELS, type PeopleMode } from "@/lib/script/season-prompts";
 import { replicateReady, visionReady } from "@/lib/settings-view";
 import { CATEGORIES, MAX_ASSETS, SEASONS, type Category, type Product, type Project, type Season } from "@/lib/types";
-import { animatePath, AssetVideoClip, keepPolling, VIDEO_ACCEPT, waitForAnimate, type AnimateResult } from "./AssetVideoClip";
+import { animatePath, AssetVideoClip, keepPolling, REPLICATE_KEEP_NOTICE, VIDEO_ACCEPT, waitForAnimate, type AnimateResult } from "./AssetVideoClip";
 import type { StepProps } from "./useProjectEditor";
 import { PhoneCoupangImport, type CopiedPage } from "./PhoneCoupangImport";
 import { webFolder } from "@/lib/client/web-folder";
@@ -804,6 +804,11 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
           hidden
           onChange={(e) => e.target.files && void upload(e.target.files)}
         />
+        {canReplicate || canSeason ? (
+          <p className="mb-3 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs font-semibold text-warning">
+            ⚠️ {REPLICATE_KEEP_NOTICE}
+          </p>
+        ) : null}
         <div
           onDragOver={(e) => {
             e.preventDefault();

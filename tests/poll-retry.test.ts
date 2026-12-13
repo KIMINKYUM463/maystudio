@@ -25,8 +25,8 @@ describe("Replicate 상태 확인 다시 시도", () => {
 
   it("1시간 지나 지워진 영상은 쉬운 말로 알린다", () => {
     const old = new Date(Date.now() - 70 * 60_000).toISOString();
-    expect(missingOutputMessage({ id: "a", status: "succeeded", completed_at: old })).toContain("1시간");
-    expect(missingOutputMessage({ id: "a", status: "succeeded", data_removed: true }, Date.now(), "이미지")).toContain("이미지은");
+    expect(missingOutputMessage({ id: "a", status: "succeeded", completed_at: old })).toBe("리플리케이트 서버에서는 생성 후 1시간만 보관됩니다. 1시간이 지나 서버에서 받아올 수 없어요.");
+    expect(missingOutputMessage({ id: "a", status: "succeeded", data_removed: true })).toContain("1시간");
     expect(missingOutputMessage({ id: "a", status: "succeeded", completed_at: new Date().toISOString() })).not.toContain("1시간");
   });
 });

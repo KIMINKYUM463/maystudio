@@ -137,11 +137,11 @@ export async function downloadPredictionFile(url: string): Promise<Buffer> {
   return buffer;
 }
 
-/** Why a finished prediction has no file, in plain words. */
-export function missingOutputMessage(prediction: Prediction, now = Date.now(), what = "영상"): string {
+/** Why a finished prediction has no file, in plain words (메이 12/13 문구). */
+export function missingOutputMessage(prediction: Prediction, now = Date.now()): string {
   const done = prediction.completed_at ? Date.parse(prediction.completed_at) : NaN;
   if (prediction.data_removed || (Number.isFinite(done) && now - done > 55 * 60_000)) {
-    return `${what}은 다 만들어졌는데, 1시간 안에 받아 오지 못해서 Replicate가 지웠어요(Replicate는 만든 결과를 1시간만 보관해요). 다시 만들어 주세요. 만드는 동안 이 화면을 켜 두면 다 되자마자 바로 받아 와요.`;
+    return "리플리케이트 서버에서는 생성 후 1시간만 보관됩니다. 1시간이 지나 서버에서 받아올 수 없어요.";
   }
-  return `Replicate가 다 만들었다고 했는데 ${what} 파일이 없어요. 다시 만들어 주세요.`;
+  return "Replicate가 다 만들었다고 했는데 파일이 없어요. 다시 만들어 주세요.";
 }
