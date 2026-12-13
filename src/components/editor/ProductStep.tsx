@@ -929,7 +929,8 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                         <circle cx="11" cy="11" r="7" />
                         <path d="m20 20-3.5-3.5M11 8v6M8 11h6" />
                       </svg>
-                      확대
+                      {/* 휴대폰은 사진이 좁아 「선택」과 겹쳐서 돋보기만 */}
+                      <span className="hidden sm:inline">확대</span>
                     </button>
                     {(
                       <label
