@@ -4,7 +4,7 @@ import { AUTO_KEYWORDS, pickKeyword } from "@/lib/script/keyword";
 import { refitReviewShots, scriptFor, shotSecFor } from "@/lib/script/review";
 import { BadRequestError, readJsonBody, route } from "@/lib/server/http";
 import { blurNewFaces } from "@/lib/server/face-blur";
-import { hasLlm, rewriteWithLlm } from "@/lib/server/llm";
+import { aiScriptFailMessage, hasLlm, rewriteWithLlm } from "@/lib/server/llm";
 import { addScenery, removeOldScenery } from "@/lib/server/scenery";
 import { matchShotsByVision } from "@/lib/server/shot-match";
 import { writePhotoPrompts } from "@/lib/server/photo-prompts";
@@ -84,7 +84,7 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
           "AI 크레딧이 다 떨어졌어요. Google AI Studio(aistudio.google.com)의 결제 화면에서 선불 크레딧을 충전하거나, 설정에서 다른 AI 키를 넣어 주세요. 지금 대본은 그대로 뒀어요.",
         );
       }
-      throw new BadRequestError(`AI 대본을 만들지 못했어요. 지금 대본은 그대로 뒀어요. 잠시 뒤 다시 눌러 주세요. (${message.slice(0, 200)})`);
+      throw new BadRequestError(aiScriptFailMessage(message));
     }
   }
 
