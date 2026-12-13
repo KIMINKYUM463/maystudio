@@ -76,12 +76,25 @@ export async function saveProject(project: Project): Promise<Project> {
   return next;
 }
 
+/**
+ * One project change at a time (메이 12/13 수강생 「could not be read」 4개): photos processed together each read
+ * project.json, changed it and wrote it back at the same moment — on the website the browser refused to read a file
+ * another job was rewriting, and one job's change could overwrite another's. Now they take turns per project.
+ */
+const projectQueue = new Map<string, Promise<unknown>>();
+
 export async function updateProject(
   id: string,
   mutate: (project: Project) => Project | Promise<Project>,
 ): Promise<Project> {
-  const current = await getProject(id);
-  return saveProject(await mutate(current));
+  const before = projectQueue.get(id) ?? Promise.resolve();
+  const run = before.catch(() => undefined).then(async () => saveProject(await mutate(await getProject(id))));
+  const tail = run.catch(() => undefined);
+  projectQueue.set(id, tail);
+  void tail.then(() => {
+    if (projectQueue.get(id) === tail) projectQueue.delete(id);
+  });
+  return run;
 }
 
 /** New projects start on the benchmark template and inherit the brand logo saved in settings. */
