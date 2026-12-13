@@ -31,7 +31,9 @@ export function speechWindow(silences: Silence[], duration: number): { start: nu
 type Pcm = { data: Float32Array; rate: number };
 
 async function decode(buffer: Uint8Array): Promise<Pcm> {
-  const copy = buffer.slice().buffer as ArrayBuffer;
+  // A real copy: Buffer.slice() shares memory, and decodeAudioData empties what it gets — the second read of the same
+  // voice then failed with 「Cannot perform Construct on a detached ArrayBuffer」 (메이 12/13 수강생, 일레븐랩스).
+  const copy = Uint8Array.prototype.slice.call(buffer).buffer as ArrayBuffer;
   const ctx = new OfflineAudioContext(1, 1, 44100);
   const audio = await ctx.decodeAudioData(copy);
   const data = new Float32Array(audio.length);
