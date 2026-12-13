@@ -32,11 +32,16 @@ export function Timeline({
   onSeek,
   activeScene,
   onSplits,
+  playing,
+  onTogglePlay,
 }: {
   props: VideoProps;
   currentFrame: number;
   onSeek: (frame: number) => void;
   activeScene: string | null;
+  /** 메이 12/13 「타임라인에 정지 버튼이 없어서 소리가 계속 나」: play/stop right on the timeline (the player can be scrolled away). */
+  playing?: boolean;
+  onTogglePlay?: () => void;
   /** 자막 나누기·합치기: words per chunk for a scene; undefined = automatic again. */
   onSplits?: (sceneId: string, splits: number[] | undefined) => void;
 }) {
@@ -94,6 +99,19 @@ export function Timeline({
           </span>
         </p>
         <div className="flex items-center gap-1.5">
+          {onTogglePlay ? (
+            <button
+              type="button"
+              aria-label={playing ? "정지" : "재생"}
+              onClick={onTogglePlay}
+              className={cx(
+                "mr-1 flex h-8 items-center gap-1 rounded-full px-3 text-xs font-bold",
+                playing ? "bg-danger text-white" : "bg-accent text-white",
+              )}
+            >
+              {playing ? "■ 정지" : "▶ 재생"}
+            </button>
+          ) : null}
           <button type="button" aria-label="축소" onClick={() => setZoom((z) => Math.max(0.5, +(z - 0.25).toFixed(2)))} className="flex size-7 items-center justify-center rounded-full border border-line text-muted hover:text-fg">
             −
           </button>

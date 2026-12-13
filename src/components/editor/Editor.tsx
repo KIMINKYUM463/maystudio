@@ -124,7 +124,7 @@ export function Editor({ id }: { id: string }) {
         const finished = res.render.status === "done" || res.render.status === "error";
         syncRender(res.render, finished ? (res.render.status as "done" | "error") : undefined);
         if (res.render.status === "done") toast.success("영상이 완성됐어요!");
-        if (res.render.status === "error") toast.error("렌더링에 실패했어요. 내보내기 단계에서 원인을 확인하세요.");
+        if (res.render.status === "error") toast.error("렌더링에 실패했어요. 영상 편집 → 편집기의 「내보내기」 탭에서 원인을 확인하세요.");
         // The worker died without reporting (e.g. the PC slept); allow a fresh start.
         if (!res.active && !finished) setStale(true);
       } catch {

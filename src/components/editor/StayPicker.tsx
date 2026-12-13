@@ -184,7 +184,7 @@ export function StayPicker({ projectId, editor, onDone }: { projectId: string; e
             ))}
           </div>
         ) : stays.length === 0 ? (
-          <p className="rounded-2xl bg-surface-2 p-6 text-center text-sm text-muted">아직 준비된 숙소가 없어요. 상품·사진 단계에서 링크로 가져와 주세요.</p>
+          <p className="rounded-2xl bg-surface-2 p-6 text-center text-sm text-muted">아직 준비된 숙소가 없어요. 숙소 정보 단계에서 링크로 가져와 주세요.</p>
         ) : (
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {stays.map((stay, i) => (
