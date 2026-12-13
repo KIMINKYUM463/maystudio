@@ -29,7 +29,10 @@
     const seen = new Set();
     return [...doc.querySelectorAll(".lodging-room-result .lodging-room")]
       .map((el) => {
-        const name = (el.querySelector(".room-header__item-name, .vendor-item-title .travel-title, .vendor-item-title")?.textContent || "")
+        const nameEl = [".room-header__item-name", ".vendor-item-title .travel-title", ".vendor-item-title"]
+          .map((q) => el.querySelector(q))
+          .find(Boolean);
+        const name = (nameEl?.textContent || "")
           .replace(/\s+/g, " ")
           .trim();
         const prices = [...el.querySelectorAll(".price-value__amount")]
