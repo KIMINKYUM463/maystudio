@@ -252,6 +252,8 @@ export const sceneSchema = z.object({
   audioDurationSec: z.number().optional(),
   /** When each word starts in this scene's narration clip (seconds), from the TTS alignment; subtitles follow it. */
   wordStarts: z.array(z.number()).optional(),
+  /** This scene's voice is one piece of a continuous take (한 번 녹음): the video plays it for exactly its length, no gap. */
+  voiceJoin: z.boolean().optional(),
   /** 자막 나누기·합치기: words per subtitle chunk; ignored once the narration no longer has that many words. */
   subtitleSplits: z.array(z.number().int().min(1)).max(80).optional(),
 });

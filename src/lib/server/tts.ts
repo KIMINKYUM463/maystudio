@@ -1,6 +1,6 @@
 import { parseBuffer } from "music-metadata";
 import { ELEVENLABS_DEFAULT_VOICE, FISHAUDIO_VOICES, GEMINI_VOICES, TYPECAST_VOICES, type Project, type Settings, type Voice } from "../types";
-import { detectSilences, joinRanges, trimSpeechSilence } from "@/lib/server/audio-trim"; // 웹사이트판은 브라우저 소리 도구로 바꿔 낌
+import { cutAudio, detectSilences, joinRanges, trimSpeechSilence } from "@/lib/server/audio-trim"; // 웹사이트판은 브라우저 소리 도구로 바꿔 낌
 import { deleteProjectFile, detectAudioExt, saveAudioFile } from "./assets";
 
 async function fetchAudio(url: string, init: RequestInit): Promise<Buffer> {
@@ -261,11 +261,138 @@ async function narrateElevenLabsOneTake(project: Project, settings: Settings): P
   return { ...project, scenes };
 }
 
+/**
+ * 컷 미세 조정 (메이 12/14): ElevenLabs' letter timings are ±0.1 s off, so a cut placed between them landed 0.15 s early on
+ * one sentence and right on the first syllable on another. Each split is moved onto the REAL silence found in the voice:
+ * the cut goes `lead` seconds before the next sentence actually starts (a picture change just before the words is what
+ * editors do), and that sentence's word timings are moved by how far its real start was from the estimate.
+ */
+export function snapSentenceCuts(
+  silences: Array<{ start: number; end: number }>,
+  gaps: Array<{ prevEnd: number; onset: number }>,
+  lead = 0.08,
+): Array<{ cut: number; shift: number }> {
+  return gaps.map(({ prevEnd, onset }) => {
+    // The pause between two sentences is the longest quiet near the estimate; a short gap inside the next sentence's
+    // first words ("이번 | 초겨울") must not win just because it sits closer to a late estimate.
+    const near = silences
+      .filter((x) => x.end >= prevEnd - 0.15 && x.start <= onset + 0.2 && x.end <= onset + 0.35)
+      .sort((a, b) => b.end - b.start - (a.end - a.start) || Math.abs(a.end - onset) - Math.abs(b.end - onset))[0];
+    if (!near) return { cut: (prevEnd + onset) / 2, shift: 0 };
+    return { cut: Math.max(near.start + 0.02, near.end - lead), shift: Math.max(-0.2, Math.min(0.2, near.end - onset)) };
+  });
+}
+
+/** 긴 쉼만 줄이기: a pause longer than this (between or inside sentences) is shortened to JOIN_KEEP_PAUSE_SEC. */
+const JOIN_LONG_PAUSE_SEC = 0.4;
+const JOIN_KEEP_PAUSE_SEC = 0.25;
+
+/**
+ * 메이 12/13 「자르지 말고 끝까지 넣고 영상 컷만 조절」 + 「긴 쉼만 줄이기」: ONE eleven_v3 take of the whole script, only pauses
+ * longer than 0.4 s shortened to 0.25 s, everything else exactly as read. The continuous voice is then split only in the
+ * MIDDLE of the silence between sentences, so the scenes' clips played back to back are the same sound as the unsplit take
+ * (no syllable can slip across, no click). Scenes get `voiceJoin`, which makes the video use each clip's exact length (and
+ * covers transition overlaps) so the voice never jumps or overlaps.
+ */
+async function narrateElevenLabsJoined(project: Project, settings: Settings): Promise<Project> {
+  const lines = project.scenes.map((s) => s.narration.trim());
+  const parts: Array<{ index: number; from: number; to: number }> = [];
+  let full = "";
+  lines.forEach((line, index) => {
+    if (!line) return;
+    if (full) full += " ";
+    parts.push({ index, from: full.length, to: full.length + line.length });
+    full += line;
+  });
+  if (!parts.length) return project;
+  const id = encodeURIComponent(project.voice.voiceId || ELEVENLABS_DEFAULT_VOICE);
+  const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${id}/with-timestamps?output_format=mp3_44100_128`, {
+    method: "POST",
+    headers: { "xi-api-key": settings.elevenlabsKey, "Content-Type": "application/json" },
+    body: JSON.stringify({ text: full, model_id: process.env.MAYSTUDIO_ELEVENLABS_MODEL ?? "eleven_v3" }),
+    signal: AbortSignal.timeout(180_000),
+  });
+  if (!res.ok) throw new Error(`음성 생성 실패 (${res.status}): ${(await res.text()).slice(0, 300)}`);
+  const data = (await res.json()) as { audio_base64: string; alignment?: Alignment };
+  const take = Buffer.from(data.audio_base64, "base64");
+  const total = await audioDurationSec(take);
+  const al = data.alignment;
+  if (!al || al.characters.join("").length !== full.length) throw new Error("음성 시간 정보가 대본과 맞지 않아요. 다시 눌러 주세요.");
+  const starts = al.character_start_times_seconds;
+  const ends = al.character_end_times_seconds;
+  const tempo = project.voice.speed || 1;
+  const silences = await detectSilences(take, total);
+  const snapEnd = (t: number) => {
+    const x = silences.find((q) => q.start >= t - 0.05 && q.start <= t + 0.35);
+    return x ? Math.min(x.end, x.start + 0.04) : t + 0.12;
+  };
+  const snapStart = (t: number) => {
+    const x = [...silences].reverse().find((q) => q.end <= t + 0.05 && q.end >= t - 0.35);
+    return x ? Math.max(x.start, x.end - 0.04) : Math.max(0, t - 0.08);
+  };
+  const isSpoken = (c: number) => /[가-힣A-Za-z0-9]/.test(full[c] ?? "");
+  const spoken: number[] = [];
+  for (let c = 0; c < full.length; c++) if (isSpoken(c)) spoken.push(c);
+  if (!spoken.length) throw new Error("읽을 글자가 없어요.");
+
+  // Keep everything but the long pauses (each shortened to JOIN_KEEP_PAUSE_SEC, split evenly around the silence).
+  const ranges: Array<{ start: number; end: number }> = [];
+  let rangeStart = Math.min(starts[spoken[0]], snapStart(starts[spoken[0]]));
+  for (let k = 1; k < spoken.length; k++) {
+    const prev = spoken[k - 1];
+    const c = spoken[k];
+    const gap = starts[c] - ends[prev];
+    if (gap <= JOIN_LONG_PAUSE_SEC) continue;
+    const end = Math.min(starts[c] - JOIN_KEEP_PAUSE_SEC / 2, Math.max(snapEnd(ends[prev]), ends[prev] + JOIN_KEEP_PAUSE_SEC / 2));
+    const next = Math.max(end, Math.min(snapStart(starts[c]), starts[c] - JOIN_KEEP_PAUSE_SEC / 2));
+    if (next - end >= 0.08) {
+      ranges.push({ start: rangeStart, end });
+      rangeStart = next;
+    }
+  }
+  const last = spoken[spoken.length - 1];
+  ranges.push({ start: rangeStart, end: Math.min(total, Math.max(ends[last], snapEnd(ends[last])) + 0.1) });
+  const shift = (t: number) => {
+    let removed = ranges[0].start;
+    for (let r = 1; r < ranges.length && ranges[r].start <= t; r++) removed += ranges[r].start - ranges[r - 1].end;
+    return Math.max(0, (t - removed) / tempo);
+  };
+  const voice = await joinRanges(take, ranges, tempo);
+  const voiceSec = await audioDurationSec(voice);
+
+  // Split points: the middle of the (already shortened) silence between one sentence's last sound and the next one's first.
+  const firstOf = (p: { from: number; to: number }) => spoken.find((c) => c >= p.from && c < p.to) ?? p.from;
+  const lastOf = (p: { from: number; to: number }) => [...spoken].reverse().find((c) => c >= p.from && c < p.to) ?? p.to - 1;
+  const gaps = parts.slice(1).map((p, i) => ({ prevEnd: shift(ends[lastOf(parts[i])]), onset: shift(starts[firstOf(p)]) }));
+  const snapped = snapSentenceCuts(await detectSilences(voice, voiceSec, -38, 0.04), gaps);
+  const cuts = [0, ...snapped.map((x) => x.cut), voiceSec];
+  const wordShift = [0, ...snapped.map((x) => x.shift)];
+
+  const scenes = project.scenes.map((s) => ({ ...s, audioFile: undefined as string | undefined, audioDurationSec: undefined as number | undefined, wordStarts: undefined as number[] | undefined, voiceJoin: undefined as boolean | undefined }));
+  for (const [k, part] of parts.entries()) {
+    const clip = await cutAudio(voice, cuts[k], cuts[k + 1], 1);
+    const wordStarts: number[] = [];
+    for (let c = part.from; c < part.to; c++) {
+      if (c === part.from || (full[c - 1] === " " && full[c] !== " ")) wordStarts.push(Math.max(0, shift(starts[c]) + wordShift[k] - cuts[k]));
+    }
+    await deleteProjectFile(project.id, project.scenes[part.index].audioFile);
+    Object.assign(scenes[part.index], {
+      audioFile: await saveAudioFile(project.id, clip, scenes[part.index].id),
+      audioDurationSec: Math.round((cuts[k + 1] - cuts[k]) * 1000) / 1000,
+      wordStarts,
+      voiceJoin: true,
+    });
+  }
+  return { ...project, scenes };
+}
+
 /** Generates one narration clip per scene and returns the updated project. */
 export async function generateNarration(project: Project, settings: Settings): Promise<Project> {
   if (project.voice.provider === "elevenlabs" && settings.elevenlabsKey) {
     for (const scene of project.scenes) if (!scene.narration.trim()) await deleteProjectFile(project.id, scene.audioFile);
+    // 메이 12/13: 기본은 한 번 녹음 + 긴 쉼만 줄이기 + 쉼 한가운데서만 나누기. 예전 방식은 env 로만.
     if (process.env.MAYSTUDIO_ELEVENLABS_ONE_TAKE === "1") return narrateElevenLabsOneTake(project, settings);
+    if (process.env.MAYSTUDIO_ELEVENLABS_PER_LINE !== "1") return narrateElevenLabsJoined(project, settings);
     // 메이 12/10 「그냥 다시 원래대로 따로따로 녹음해봐」: one v3 take per sentence (cutting one long take at sentence
     // edges let a syllable of the next sentence slip in). Each line still gets silence trimming and word timings.
     let done = project;

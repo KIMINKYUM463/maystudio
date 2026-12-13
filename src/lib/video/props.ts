@@ -85,7 +85,20 @@ export function sceneDurationSec(scene: Scene, useAudio: boolean, gapSec = NARRA
 export function buildVideoProps(project: Project, resolveFile: (file: string) => string): VideoProps {
   const assetsById = new Map(project.assets.map((a) => [a.id, a]));
   const useAudio = project.voice.provider !== "none";
-  const scenes = project.scenes.map<VideoScene>((scene) => {
+  // 한 번 녹음(voiceJoin): scenes play their voice pieces back to back with no gap. Frames are counted on the running
+  // total (no rounding drift), and every scene but the last also covers the transition overlap so the next voice piece
+  // starts exactly when this one ends (메이 12/13).
+  const overlap = transitionFramesFor(project.style.template);
+  let joinedSec = 0;
+  const joinedFrames = (scene: Scene, index: number): number | null => {
+    if (!useAudio || !scene.voiceJoin || !scene.audioFile || !scene.audioDurationSec) return null;
+    const from = Math.round(joinedSec * FPS);
+    joinedSec += scene.audioDurationSec;
+    const isLast = index === project.scenes.length - 1;
+    const frames = Math.round(joinedSec * FPS) - from;
+    return isLast ? frames + Math.round((project.style.sentenceGapSec ?? NARRATION_TAIL_SEC) * FPS) : frames + overlap;
+  };
+  const scenes = project.scenes.map<VideoScene>((scene, index) => {
     const shots = [scene.assetId, ...scene.extraAssetIds].flatMap((assetId) => {
       const asset = assetId ? assetsById.get(assetId) : undefined;
       if (!asset) return [];
@@ -99,7 +112,7 @@ export function buildVideoProps(project: Project, resolveFile: (file: string) =>
       subCaption: scene.subCaption,
       narration: scene.narration,
       camera: scene.camera,
-      durationInFrames: Math.round(sceneDurationSec(scene, useAudio, project.style.sentenceGapSec ?? NARRATION_TAIL_SEC) * FPS),
+      durationInFrames: joinedFrames(scene, index) ?? Math.round(sceneDurationSec(scene, useAudio, project.style.sentenceGapSec ?? NARRATION_TAIL_SEC) * FPS),
       audioSrc: useAudio && scene.audioFile ? resolveFile(scene.audioFile) : null,
       wordStarts: useAudio && scene.audioFile ? scene.wordStarts : undefined,
       subtitleSplits: scene.subtitleSplits,
