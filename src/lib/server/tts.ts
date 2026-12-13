@@ -5,10 +5,30 @@ import { deleteProjectFile, detectAudioExt, saveAudioFile } from "./assets";
 
 async function fetchAudio(url: string, init: RequestInit): Promise<Buffer> {
   const res = await fetch(url, { ...init, signal: AbortSignal.timeout(60_000) });
-  if (!res.ok) {
-    throw new Error(`음성 생성 실패 (${res.status}): ${(await res.text()).slice(0, 300)}`);
-  }
+  if (!res.ok) throw new Error(ttsFailMessage(res.status, (await res.text()).slice(0, 300), url));
   return Buffer.from(await res.arrayBuffer());
+}
+
+/**
+ * 메이 12/13 수강생 「샘플을 만들지 못했어요」 (키는 연결됨): the real reason was hidden. Plain Korean per cause.
+ */
+export function ttsFailMessage(status: number, detail: string, url = ""): string {
+  const eleven = url.includes("elevenlabs");
+  if (eleven && /unusual_activity|free tier usage disabled/i.test(detail))
+    return "일레븐랩스가 무료 계정 사용을 막았어요(무료 계정에서 자주 생겨요). 일레븐랩스 유료 요금제(Starter 이상)로 바꾸거나 다른 목소리(Gemini 등)를 골라 주세요.";
+  if (eleven && /missing_permissions/i.test(detail))
+    return "일레븐랩스 키에 「음성 만들기(Text to Speech)」 권한이 꺼져 있어요. 일레븐랩스 → API Keys에서 그 권한을 켠 키를 새로 만들어 넣어 주세요.";
+  if (eleven && /voice_not_found|voice_does_not_exist|does not exist|not found/i.test(detail))
+    return "이 목소리는 지금 키의 일레븐랩스 계정에 없어요(다른 사람이 추가한 목소리예요). Rachel 같은 기본 목소리를 고르거나, 내 계정 목소리 ID를 넣어 주세요.";
+  if (eleven && /paid_plan_required|library|free users cannot use/i.test(detail))
+    return "일레븐랩스 무료 계정은 이 목소리(목소리 라이브러리)를 API로 쓸 수 없어요. 기본 목소리(Rachel 등)를 고르거나 유료 요금제로 바꿔 주세요.";
+  if (/quota_exceeded|insufficient|credits|payment_required/i.test(detail) || status === 402)
+    return "음성 크레딧이 다 떨어졌어요. 그 음성 서비스 사이트에서 크레딧을 충전하거나 다른 목소리를 골라 주세요.";
+  if (status === 401 || status === 403 || /invalid_api_key|api key/i.test(detail))
+    return "음성 API 키가 맞지 않아요. 설정에서 키를 다시 복사해 넣어 주세요(앞뒤 빈칸 없이).";
+  if (status === 429) return "음성을 단시간 너무 많이 만들었어요. 1분쯤 기다렸다가 다시 눌러 주세요.";
+  if (status >= 500) return "음성 서비스 서버에 지금 문제가 있어요. 우리 쪽이나 키 문제는 아니에요. 1~2분 뒤 다시 눌러 주세요.";
+  return `음성을 만들지 못했어요 (${status}): ${detail}`;
 }
 
 export function ttsKeyFor(voice: Voice, settings: Settings): string {

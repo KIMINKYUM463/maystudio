@@ -76,13 +76,18 @@ export function VoicePickerDialog({
     stop();
     setError(null);
     setLoading(c.id);
-    const el = new Audio(`/api/voice-sample?provider=${provider}&voiceId=${encodeURIComponent(c.id)}`);
+    const url = `/api/voice-sample?provider=${provider}&voiceId=${encodeURIComponent(c.id)}`;
+    const el = new Audio(url);
     audio.current = el;
     el.onended = () => setPlaying(null);
     el.onerror = () => {
       setLoading(null);
       setPlaying(null);
-      setError("샘플을 만들지 못했어요. 설정에서 API 키를 확인해 주세요.");
+      // The <audio> error hides the reason; ask once more to read it (메이 12/13: key was connected, message said "check key").
+      void fetch(url)
+        .then(async (res) => (res.ok ? null : ((await res.json().catch(() => null)) as { error?: string } | null)?.error))
+        .catch(() => null)
+        .then((why) => setError(`샘플을 만들지 못했어요. ${why ?? "설정에서 API 키를 확인해 주세요."}`));
     };
     el.oncanplay = () => setLoading(null);
     try {
