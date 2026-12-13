@@ -1,8 +1,11 @@
 "use client";
 
 import { CopyButton } from "@/components/CopyButton";
+import { useState } from "react";
 import { Button, buttonClass, Card, ProgressBar, SectionTitle, cx } from "@/components/ui";
-import { downloadUrl, projectFileUrl, shortLinkUrl } from "@/lib/client/api";
+import { errorMessage, projectFileUrl, shortLinkUrl } from "@/lib/client/api";
+import { joinNarration, saveBlob, saveFromUrl } from "@/lib/client/save-file";
+import { toast } from "@/components/toast";
 import { hasDisclosure } from "@/lib/script/copy";
 import { buildVideoProps, formatDuration, videoDurationInFrames } from "@/lib/video/props";
 import type { Project } from "@/lib/types";
@@ -74,6 +77,19 @@ export function ExportStep({ project, renderer }: StepProps & { renderer: Render
   const slideUrls = videoUrl ? render.carouselFiles.map((file) => projectFileUrl(project.id, file, version)) : [];
   const tips = project.style.template === "review" ? REVIEW_UPLOAD_TIPS : UPLOAD_TIPS;
   const fileBase = (project.product.name || project.title).replace(/[\\/:*?"<>|\s]+/g, "_").slice(0, 40) || "travel_short";
+  const save = (url: string, name: string) => void saveFromUrl(url, name).catch((error) => toast.error(errorMessage(error)));
+  const voiceUrls = project.scenes.filter((s) => s.audioFile).map((s) => projectFileUrl(project.id, s.audioFile!));
+  const [savingVoice, setSavingVoice] = useState(false);
+  async function saveVoice() {
+    setSavingVoice(true);
+    try {
+      await saveBlob(await joinNarration(voiceUrls), `${fileBase}_나레이션.wav`);
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setSavingVoice(false);
+    }
+  }
   const link = project.product.affiliateUrl ? shortLinkUrl(project.id) : "";
 
   return (
@@ -131,13 +147,19 @@ export function ExportStep({ project, renderer }: StepProps & { renderer: Render
               className="aspect-[9/16] w-full rounded-xl bg-black"
             />
             <div className="flex flex-col gap-3">
-              <a href={downloadUrl(videoUrl, `${fileBase}.mp4`)} className={buttonClass({ variant: "primary" })}>
+              {/* 메이 12/13: 링크로 받으면 웹판에서 안 받아지는 사람이 있어서, 화면이 파일을 직접 꺼내 저장한다 (휴대폰은 공유 창) */}
+              <button type="button" onClick={() => save(videoUrl, `${fileBase}.mp4`)} className={buttonClass({ variant: "primary" })}>
                 영상 다운로드 (MP4)
-              </a>
+              </button>
               {thumbUrl ? (
-                <a href={downloadUrl(thumbUrl, `${fileBase}_cover.jpg`)} className={buttonClass()}>
+                <button type="button" onClick={() => save(thumbUrl, `${fileBase}_cover.jpg`)} className={buttonClass()}>
                   커버 이미지 다운로드
-                </a>
+                </button>
+              ) : null}
+              {voiceUrls.length ? (
+                <button type="button" onClick={() => void saveVoice()} disabled={savingVoice} className={buttonClass()}>
+                  {savingVoice ? "나레이션 모으는 중…" : "나레이션 다운로드 (WAV)"}
+                </button>
               ) : null}
               {render.finishedAt ? (
                 <p className="text-xs text-faint">완성: {new Date(render.finishedAt).toLocaleString("ko-KR")}</p>
@@ -159,10 +181,10 @@ export function ExportStep({ project, renderer }: StepProps & { renderer: Render
           <ul className="grid grid-cols-3 gap-2 sm:grid-cols-6">
             {slideUrls.map((url, i) => (
               <li key={url}>
-                <a href={downloadUrl(url, `${fileBase}_${String(i + 1).padStart(2, "0")}.jpg`)} title={`${i + 1}장 다운로드`}>
+                <button type="button" className="block w-full" onClick={() => save(url, `${fileBase}_${String(i + 1).padStart(2, "0")}.jpg`)} title={`${i + 1}장 다운로드`}>
                   {/* eslint-disable-next-line @next/next/no-img-element -- rendered output served by our own API */}
                   <img src={url} alt={`캐러셀 ${i + 1}장`} className="aspect-[4/5] w-full rounded-lg bg-black object-cover" />
-                </a>
+                </button>
               </li>
             ))}
           </ul>
