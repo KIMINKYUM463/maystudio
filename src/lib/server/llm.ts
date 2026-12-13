@@ -274,3 +274,22 @@ export async function rewriteWithLlm(project: Project, scenes: Scene[], settings
   const raw = await callProvider(settings, SYSTEM_PROMPT, user);
   return parseLlmOutput(extractJson(raw), project.copy.commentKeyword || "숙소", project.style.showName ? "" : project.product.name);
 }
+
+/**
+ * 메이 12/13 「쉬운 한국어로」: the raw reason ("빈 답 (OTHER)", "AI 호출 실패 (503): …") meant nothing to students.
+ * Say what happened in plain words and what to do; nothing is lost either way.
+ */
+export function aiScriptFailMessage(message: string): string {
+  const keep = "지금 대본은 그대로 뒀어요.";
+  if (/SAFETY|PROHIBITED|BLOCKLIST|RECITATION|SPII/i.test(message))
+    return `AI가 숙소 정보 중 일부를 민감한 내용으로 보고 대본을 안 썼어요. 숙소 정보·레퍼런스 대본에 이상한 글이 섞였는지 보고 고친 뒤 다시 눌러 주세요. ${keep}`;
+  if (/MAX_TOKENS/i.test(message))
+    return `AI가 대본을 쓰다가 중간에 멈췄어요. 한 번 더 눌러 주세요. ${keep}`;
+  if (/\((401|403)\)|API key|API_KEY|PERMISSION_DENIED/i.test(message))
+    return `AI 키가 맞지 않거나 쓸 수 없는 키예요. 설정에서 AI 키를 다시 넣어 주세요. ${keep}`;
+  if (/\((429)\)/.test(message))
+    return `AI를 잠깐 너무 많이 불렀어요. 1분쯤 기다렸다가 다시 눌러 주세요. ${keep}`;
+  if (/\((500|502|503|504)\)|UNAVAILABLE|overloaded|timeout|aborted|fetch failed/i.test(message))
+    return `AI 서버가 지금 바빠요. 1~2분 뒤 다시 눌러 주세요. ${keep}`;
+  return `AI가 이번엔 대본을 주지 않았어요(세 번 시도함). 1~2분 뒤 다시 눌러 주세요. ${keep}`;
+}
