@@ -1,6 +1,7 @@
 "use client";
 
 import { Player, type PlayerRef } from "@remotion/player";
+import { phonePreview } from "@/lib/client/phone";
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import { FPS, VIDEO_HEIGHT, VIDEO_WIDTH, videoDurationInFrames, type VideoProps } from "@/lib/video/props";
 import { TravelShort } from "@/remotion/TravelShort";
@@ -41,7 +42,7 @@ const EditorPlayer = forwardRef<EditorPlayerHandle, { props: VideoProps; onFrame
       <Player
         ref={player}
         component={TravelShort}
-        inputProps={props}
+        inputProps={phonePreview() ? { ...props, lite: true } : props}
         durationInFrames={videoDurationInFrames(props)}
         compositionWidth={VIDEO_WIDTH}
         compositionHeight={VIDEO_HEIGHT}

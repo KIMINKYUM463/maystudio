@@ -6,6 +6,7 @@ import {
 import { fade } from "@remotion/transitions/fade";
 import { slide } from "@remotion/transitions/slide";
 import { wipe } from "@remotion/transitions/wipe";
+import { LiteContext } from "./lite";
 import React, { useEffect, useState } from "react";
 import { AbsoluteFill, Img, Sequence, Series, useDelayRender } from "remotion";
 import {
@@ -60,7 +61,14 @@ const Blank: React.FC = () => (
   <AbsoluteFill style={{ backgroundColor: "#000" }} />
 );
 
-export const TravelShort: React.FC<VideoProps> = (props) => {
+/** 휴대폰 미리보기(lite)에서는 무거운 효과를 빼도록 아래 컴포넌트들에 알린다 (메이 12/13 아이폰 미리보기 재생 시 탭 꺼짐). */
+export const TravelShort: React.FC<VideoProps> = (props) => (
+  <LiteContext.Provider value={Boolean(props.lite)}>
+    <TravelShortBody {...props} />
+  </LiteContext.Provider>
+);
+
+const TravelShortBody: React.FC<VideoProps> = (props) => {
   const { scenes, style, product, bgmSrc, logoSrc } = props;
   const fontsReady = useFonts(props.style);
   const theme = themeFor(style);

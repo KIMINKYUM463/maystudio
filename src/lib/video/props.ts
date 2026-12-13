@@ -51,6 +51,8 @@ export type VideoProduct = Pick<
 > & { reviewQuote: string };
 
 export type VideoProps = {
+  /** Phone preview only (never set for rendering): skips full-frame blur and color filters that crashed iPhone tabs (메이 12/13). */
+  lite?: boolean;
   scenes: VideoScene[];
   style: Style;
   product: VideoProduct;

@@ -1,4 +1,5 @@
 import React, { useMemo } from "react";
+import { useLite } from "./lite";
 import { AbsoluteFill, Audio, interpolate, useCurrentFrame, useVideoConfig } from "remotion";
 import { timeChunks } from "../lib/script/subtitles";
 import type { Style } from "../lib/types";
@@ -55,6 +56,7 @@ const TextScene: React.FC<SceneProps> = ({ scene, style, product, theme }) => {
 };
 
 const InfoScene: React.FC<SceneProps> = ({ scene, style, product, theme }) => {
+  const lite = useLite();
   const card = useEntrance(0);
   const chips = product.features.slice(0, 3);
   return (
@@ -67,7 +69,7 @@ const InfoScene: React.FC<SceneProps> = ({ scene, style, product, theme }) => {
           borderRadius: 48,
           padding: "64px 56px",
           background: "rgba(12,14,24,0.62)",
-          backdropFilter: "blur(18px)",
+          backdropFilter: lite ? undefined : "blur(18px)",
           border: "1.5px solid rgba(255,255,255,0.18)",
           color: "#fff",
           fontFamily: FONT.sans,
