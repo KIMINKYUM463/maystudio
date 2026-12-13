@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { joinNarration, saveBlob } from "@/lib/client/save-file";
+import { joinNarration, saveBlob, saveFromUrl } from "@/lib/client/save-file";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "@/components/toast";
 import { buttonClass, cx, Spinner } from "@/components/ui";
@@ -206,13 +206,22 @@ export function VideoEditorDialog({
             <Check ok={voiced} label="음성" />
             <Check ok={render.status === "done"} label={renderer.active ? `렌더링 ${Math.round(render.progress * 100)}%` : "렌더링"} />
           </div>
+          {voiced ? (
+            <button type="button" onClick={() => void saveNarration()} disabled={savingVoice} className={buttonClass({ variant: "secondary", size: "sm" })}>
+              {savingVoice ? <Spinner className="size-3" /> : null}
+              나레이션 내려받기
+            </button>
+          ) : null}
           {render.status === "done" && render.outputFile ? (
-            <a
-              href={`${projectFileUrl(project.id, render.outputFile)}?download=${encodeURIComponent(`${project.title}.mp4`)}`}
+            <button
+              type="button"
+              onClick={() =>
+                void saveFromUrl(projectFileUrl(project.id, render.outputFile!), `${project.title || "숏폼"}.mp4`).catch((error) => toast.error(errorMessage(error)))
+              }
               className={buttonClass({ variant: "secondary", size: "sm" })}
             >
               mp4 내려받기
-            </a>
+            </button>
           ) : null}
           <button type="button" onClick={() => ref.current?.close()} className={buttonClass({ variant: "ghost", size: "sm" })}>
             ✕ 닫기
