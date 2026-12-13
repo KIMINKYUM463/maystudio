@@ -200,8 +200,9 @@ export function VideoEditorDialog({
           <div className="mx-auto grid max-w-[1400px] gap-5 lg:grid-cols-[340px_minmax(0,1fr)]">
             {/* Player */}
             <div className="flex flex-col gap-3 lg:sticky lg:top-0 lg:self-start">
-              <div className="relative mx-auto w-full max-w-[320px] rounded-[2.75rem] bg-[#111827] p-[10px] shadow-[0_28px_50px_-24px_rgba(30,58,138,0.45)]">
-                <div className="relative overflow-hidden rounded-[2.2rem] bg-black">
+              {/* 메이 12/13 휴대폰: 미리보기가 첫 화면을 다 차지해서 아래 편집 칸이 안 보였다 → 휴대폰은 작게 */}
+              <div className="relative mx-auto w-full max-w-[200px] rounded-[2rem] bg-[#111827] p-[7px] shadow-[0_28px_50px_-24px_rgba(30,58,138,0.45)] sm:max-w-[320px] sm:rounded-[2.75rem] sm:p-[10px]">
+                <div className="relative overflow-hidden rounded-[1.6rem] bg-black sm:rounded-[2.2rem]">
                   <span aria-hidden className="pointer-events-none absolute top-2.5 left-1/2 z-10 h-6 w-24 -translate-x-1/2 rounded-full bg-black" />
                   {scenes.length ? (
                     phone && !playerOn ? (
@@ -230,7 +231,7 @@ export function VideoEditorDialog({
                 <button
                   type="button"
                   aria-label={playing ? "일시정지" : "재생"}
-                  onClick={(e) => player.current?.toggle(e)}
+                  onClick={(e) => (player.current ? player.current.toggle(e) : setPlayerOn(true))}
                   className="flex size-9 items-center justify-center rounded-full bg-accent text-white"
                 >
                   {playing ? "❚❚" : "▶"}
@@ -258,7 +259,7 @@ export function VideoEditorDialog({
 
             {/* Tabs */}
             <div className="min-w-0 rounded-2xl border border-line bg-surface shadow-[var(--shadow-card)]">
-              <nav className="flex gap-1 border-b border-line px-3 pt-3" role="tablist">
+              <nav className="flex gap-1 overflow-x-auto border-b border-line px-3 pt-3" role="tablist">
                 {TABS.map((t) => (
                   <button
                     key={t.id}
@@ -267,7 +268,7 @@ export function VideoEditorDialog({
                     aria-selected={tab === t.id}
                     onClick={() => setTab(t.id)}
                     className={cx(
-                      "rounded-t-xl px-4 py-2 text-sm font-semibold transition",
+                      "shrink-0 rounded-t-xl px-3 py-2 text-sm font-semibold whitespace-nowrap transition sm:px-4",
                       tab === t.id ? "bg-fg text-white" : "text-muted hover:text-fg",
                     )}
                   >
@@ -276,7 +277,8 @@ export function VideoEditorDialog({
                 ))}
               </nav>
 
-              <div className="max-h-[56dvh] overflow-y-auto p-4">
+              {/* 휴대폰은 안쪽 상자 스크롤 없이 화면 전체로 내려가게 (상자 안 스크롤에서 문장이 잘렸다) */}
+              <div className="p-3 sm:p-4 lg:max-h-[56dvh] lg:overflow-y-auto">
                 {tab === "scenes" ? (
                   <div className="flex flex-col gap-3">
                     <div className="flex items-center justify-between">
@@ -326,7 +328,7 @@ export function VideoEditorDialog({
                             <textarea
                               aria-label={`${i + 1}번 장면 나레이션`}
                               value={scene.narration}
-                              rows={2}
+                              rows={3}
                               maxLength={200}
                               onChange={(e) =>
                                 updateScene(scene.id, {
@@ -360,7 +362,7 @@ export function VideoEditorDialog({
 
                 {tab === "cover" ? (
                   <div className="grid gap-6 md:grid-cols-[240px_minmax(0,1fr)]">
-                    <div>
+                    <div className="mx-auto w-full max-w-[200px] md:max-w-none">
                       <div className="overflow-hidden rounded-2xl bg-surface-3 shadow-[var(--shadow-card)]">
                         <CoverPreview props={videoProps} />
                       </div>
@@ -385,9 +387,12 @@ export function VideoEditorDialog({
                                 active ? "border-accent ring-2 ring-accent/30" : "border-line hover:border-accent/40",
                               )}
                             >
-                              <div className="pointer-events-none overflow-hidden rounded-lg bg-surface-3">
-                                <CoverPreview props={{ ...videoProps, style: { ...videoProps.style, coverTemplate: option.id } }} />
-                              </div>
+                              {/* 휴대폰은 커버 7개를 다 그리면 무거워서(아이폰 탭 꺼짐) 이름만 — 고르면 위 큰 커버가 바뀐다 */}
+                              {phone ? null : (
+                                <div className="pointer-events-none overflow-hidden rounded-lg bg-surface-3">
+                                  <CoverPreview props={{ ...videoProps, style: { ...videoProps.style, coverTemplate: option.id } }} />
+                                </div>
+                              )}
                               <p className={cx("mt-1.5 truncate text-xs font-bold", active ? "text-accent" : "text-fg")}>{option.label}</p>
                               <p className="truncate text-[10px] text-muted">{option.hint}</p>
                             </button>

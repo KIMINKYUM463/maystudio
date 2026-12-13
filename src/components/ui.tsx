@@ -102,8 +102,9 @@ export function Card({ className, children }: { className?: string; children: Re
 
 export function SectionTitle({ title, description, action }: { title: string; description?: ReactNode; action?: ReactNode }) {
   return (
-    <div className="mb-4 flex items-start justify-between gap-4">
-      <div>
+    // 휴대폰에서 오른쪽 버튼이 제목·설명을 좁은 세로줄로 눌렀다(메이 12/13) → 자리가 모자라면 버튼이 아래 줄로 내려간다.
+    <div className="mb-4 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+      <div className="min-w-[min(100%,14rem)] flex-1">
         <h2 className="text-[17px] font-bold tracking-[-0.015em] text-fg">{title}</h2>
         {description ? <p className="mt-1 text-sm leading-relaxed text-muted">{description}</p> : null}
       </div>
