@@ -623,22 +623,57 @@ function ClipTrim({
     v.addEventListener("timeupdate", stop);
   };
   const trimmed = startSec > 0 || endSec > 0;
-  const slider = "w-full accent-[var(--color-accent)]";
+  // 메이 12/13 「이 구간만 쓰기 바가 너무 작아서 쓰기 힘들어」: 휴대폰에서 손가락으로 잡기 쉽게 굵은 막대·큰 손잡이,
+  // 막대는 카드 폭을 다 쓰고, 0.1초씩 옮기는 − + 버튼을 옆에 둔다.
+  const slider =
+    "h-9 w-full min-w-0 cursor-pointer appearance-none bg-transparent " +
+    "[&::-webkit-slider-runnable-track]:h-2.5 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-line " +
+    "[&::-webkit-slider-thumb]:-mt-[9px] [&::-webkit-slider-thumb]:size-7 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full " +
+    "[&::-webkit-slider-thumb]:border-4 [&::-webkit-slider-thumb]:border-white [&::-webkit-slider-thumb]:bg-accent [&::-webkit-slider-thumb]:shadow-md " +
+    "[&::-moz-range-track]:h-2.5 [&::-moz-range-track]:rounded-full [&::-moz-range-track]:bg-line " +
+    "[&::-moz-range-thumb]:size-6 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-4 [&::-moz-range-thumb]:border-white [&::-moz-range-thumb]:bg-accent";
+  const setStart = (value: number) => {
+    const sec = Math.round(Math.max(0, Math.min(value, end - 0.5)) * 10) / 10;
+    show(sec);
+    onChange({ clipStartSec: sec <= 0.05 ? 0 : sec });
+  };
+  const setEnd = (value: number) => {
+    const sec = Math.round(Math.min(clipSec, Math.max(value, start + 0.5)) * 10) / 10;
+    show(sec);
+    onChange({ clipEndSec: sec >= clipSec - 0.05 ? 0 : sec });
+  };
+  const step = "flex size-9 shrink-0 items-center justify-center rounded-full border border-line bg-surface text-base font-bold text-fg active:bg-surface-3";
   return (
-    <div className="mt-2 flex items-center gap-3 rounded-xl border border-line bg-surface-2 p-2">
-      {live ? (
-        <video ref={video} src={src} poster={poster} muted playsInline preload="metadata" className="h-24 w-[54px] shrink-0 rounded-md bg-black object-cover" />
-      ) : (
-        // eslint-disable-next-line @next/next/no-img-element -- user media served by our own API
-        <img src={poster} alt="" className="h-24 w-[54px] shrink-0 rounded-md bg-black object-cover" />
-      )}
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2 text-[11px] font-semibold text-muted">
-          <span className="truncate">{label}</span>
-          <span className="tabular ml-auto text-fg">{trimmed ? `${start.toFixed(1)}~${end.toFixed(1)}초만 쓰기` : `전체 (${clipSec.toFixed(1)}초)`}</span>
+    <div className="mt-2 flex flex-col gap-2 rounded-xl border border-line bg-surface-2 p-2.5">
+      <div className="flex items-center gap-3">
+        {live ? (
+          <video ref={video} src={src} poster={poster} muted playsInline preload="metadata" className="h-24 w-[54px] shrink-0 rounded-md bg-black object-cover" />
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element -- user media served by our own API
+          <img src={poster} alt="" className="h-24 w-[54px] shrink-0 rounded-md bg-black object-cover" />
+        )}
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          <span className="truncate text-xs font-semibold text-muted">{label}</span>
+          <span className="tabular text-sm font-bold text-fg">{trimmed ? `${start.toFixed(1)}~${end.toFixed(1)}초만 쓰기` : `전체 (${clipSec.toFixed(1)}초)`}</span>
+          <div className="flex flex-wrap gap-2 text-xs">
+            <button type="button" onClick={playKept} className="rounded-full border border-line bg-surface px-3 py-1.5 font-semibold text-fg hover:border-accent">
+              ▶ 쓰는 구간 보기
+            </button>
+            {trimmed ? (
+              <button type="button" onClick={() => onChange({ clipStartSec: 0, clipEndSec: 0 })} className="rounded-full border border-line bg-surface px-3 py-1.5 font-semibold text-muted hover:text-fg">
+                전체 쓰기
+              </button>
+            ) : null}
+          </div>
         </div>
-        <label className="mt-1 flex items-center gap-2 text-[11px] text-muted">
-          <span className="w-14 shrink-0">여기부터</span>
+      </div>
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center justify-between text-xs font-semibold text-muted">
+          <span>여기부터</span>
+          <span className="tabular text-fg">{start.toFixed(1)}초</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <button type="button" aria-label="여기부터 0.1초 앞으로" onClick={() => setStart(start - 0.1)} className={step}>−</button>
           <input
             type="range"
             aria-label={`${label} 여기부터 쓰기`}
@@ -646,16 +681,17 @@ function ClipTrim({
             max={clipSec}
             step={0.1}
             value={start}
-            onChange={(e) => {
-              const sec = Math.min(Number(e.target.value), end - 0.5);
-              show(sec);
-              onChange({ clipStartSec: sec <= 0.05 ? 0 : Math.max(0, sec) });
-            }}
+            onChange={(e) => setStart(Number(e.target.value))}
             className={slider}
           />
-        </label>
-        <label className="flex items-center gap-2 text-[11px] text-muted">
-          <span className="w-14 shrink-0">여기까지</span>
+          <button type="button" aria-label="여기부터 0.1초 뒤로" onClick={() => setStart(start + 0.1)} className={step}>+</button>
+        </div>
+        <div className="mt-1 flex items-center justify-between text-xs font-semibold text-muted">
+          <span>여기까지</span>
+          <span className="tabular text-fg">{end.toFixed(1)}초</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <button type="button" aria-label="여기까지 0.1초 앞으로" onClick={() => setEnd(end - 0.1)} className={step}>−</button>
           <input
             type="range"
             aria-label={`${label} 여기까지만 쓰기`}
@@ -663,23 +699,10 @@ function ClipTrim({
             max={clipSec}
             step={0.1}
             value={end}
-            onChange={(e) => {
-              const sec = Math.max(Number(e.target.value), start + 0.5);
-              show(sec);
-              onChange({ clipEndSec: sec >= clipSec - 0.05 ? 0 : sec });
-            }}
+            onChange={(e) => setEnd(Number(e.target.value))}
             className={slider}
           />
-        </label>
-        <div className="flex gap-2 text-[11px]">
-          <button type="button" onClick={playKept} className="rounded-full border border-line px-2 py-0.5 font-semibold text-fg hover:border-accent">
-            ▶ 쓰는 구간 보기
-          </button>
-          {trimmed ? (
-            <button type="button" onClick={() => onChange({ clipStartSec: 0, clipEndSec: 0 })} className="rounded-full border border-line px-2 py-0.5 font-semibold text-muted hover:text-fg">
-              전체 쓰기
-            </button>
-          ) : null}
+          <button type="button" aria-label="여기까지 0.1초 뒤로" onClick={() => setEnd(end + 0.1)} className={step}>+</button>
         </div>
       </div>
     </div>
