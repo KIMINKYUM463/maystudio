@@ -136,21 +136,28 @@ export async function cancelPrediction(settings: Settings, id: string): Promise<
 }
 
 /**
- * 메이 12/13 「10개 중 2번째가 만드는 중으로 멈춰 있어」: Replicate now also hands out files from
- * ai-gateway-outputs.*.r2.cloudflarestorage.com. The website edition (runs in the browser) can't read that host directly,
- * so it asks the site's own server (/media/replicate-file, outside /api so the page service worker never takes it) to fetch it. replicate.delivery keeps going through the relay.
+ * 메이 12/13 「10개 중 2번째가 만드는 중으로 멈춰 있어」 · 「리플리케이트가 또 저장 주소를 바꾸면?」: the website edition runs in
+ * the browser, which can only read replicate.delivery (through the relay). For any other file host the site's own server
+ * (/media/replicate-file, outside /api so the page service worker never takes it) asks Replicate for this job's file by
+ * its job id and streams it back — so a new storage address from Replicate keeps working without a code change.
  */
-function browserFileUrl(url: string): string {
-  if (typeof window === "undefined") return url;
+function browserFetch(url: string, job?: { settings: Settings; id: string }): Promise<Response> | null {
+  if (typeof window === "undefined") return null;
+  let host = "";
   try {
-    return new URL(url).hostname === "replicate.delivery" ? url : `/media/replicate-file?url=${encodeURIComponent(url)}`;
+    host = new URL(url).hostname;
   } catch {
-    return url;
+    return null;
   }
+  if (host === "replicate.delivery") return null;
+  if (job && /^[A-Za-z0-9_-]{1,64}$/.test(job.id)) {
+    return fetchWithRetry(`/media/replicate-file?id=${job.id}`, { headers: { "x-replicate-key": job.settings.replicateKey } }, 90_000);
+  }
+  return fetchWithRetry(`/media/replicate-file?url=${encodeURIComponent(url)}`, {}, 90_000);
 }
 
-export async function downloadPredictionFile(url: string): Promise<Buffer> {
-  const res = await fetchWithRetry(browserFileUrl(url), {}, 90_000);
+export async function downloadPredictionFile(url: string, job?: { settings: Settings; id: string }): Promise<Buffer> {
+  const res = (await browserFetch(url, job)) ?? (await fetchWithRetry(url, {}, 90_000));
   if (!res.ok) throw new BadRequestError(`영상을 받지 못했어요 (${res.status}).`);
   const buffer = Buffer.from(await res.arrayBuffer());
   if (buffer.byteLength < 32) throw new BadRequestError("받은 영상 파일이 비어 있어요.");
