@@ -888,11 +888,11 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
               사진·영상을 끌어다 놓거나 눌러서 선택하세요 (JPG·PNG·WEBP 15MB, MP4·MOV·WEBM 100MB)
             </button>
           ) : (
-            <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 xl:grid-cols-4">
               {assets.map((asset, i) => (
-                <li key={asset.id} className="flex overflow-hidden rounded-xl border border-line bg-surface-2 sm:block">
-                  {/* 메이 12/13 「모바일에서 버튼이 튀어나오고 글씨가 잘려」: 휴대폰은 한 줄에 한 장, 사진 왼쪽·버튼 오른쪽. */}
-                  <div className="relative aspect-[4/5] w-[42%] shrink-0 self-start sm:w-auto">
+                <li key={asset.id} className="min-w-0 overflow-hidden rounded-xl border border-line bg-surface-2">
+                  {/* 메이 12/13: 휴대폰도 한 줄에 2개. 카드 안 버튼·선택 칸은 카드 폭을 넘지 않게(min-w-0) 줄였다. */}
+                  <div className="relative aspect-[4/5]">
                     {asset.videoFile ? (
                       <GridClip
                         src={projectFileUrl(project.id, asset.videoFile)}
@@ -972,7 +972,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                       </span>
                     ) : null}
                   </div>
-                  <div className="flex min-w-0 flex-1 flex-col gap-2 p-2">
+                  <div className="flex min-w-0 flex-col gap-2 p-2">
                     {lineOf(asset.id) ? (
                       <p className="line-clamp-2 rounded-md bg-accent/[0.06] px-2 py-1 text-[11px] leading-snug text-fg" title={lineOf(asset.id)}>
                         🎬 {lineOf(asset.id)}
@@ -1107,11 +1107,11 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                         </>
                       ) : null}
                     </div>
-                    <label className="flex items-center gap-2 text-xs font-semibold text-muted" title="AI 이미지에 누가 나오는지: 장소만 · 엄마가 폰으로 찍은 1인칭 · 우리 가족(설정의 가족 사진)">
+                    <label className="flex flex-col items-stretch gap-1 text-xs font-semibold text-muted sm:flex-row sm:items-center sm:gap-2" title="AI 이미지에 누가 나오는지: 장소만 · 엄마가 폰으로 찍은 1인칭 · 우리 가족(설정의 가족 사진)">
                       사람
                       <select
                         aria-label={`${asset.label} 사람`}
-                        className="min-w-0 flex-1 rounded-md border border-line bg-surface px-2 py-1 text-xs text-fg"
+                        className="w-full min-w-0 flex-1 rounded-md border border-line bg-surface px-2 py-1 text-xs text-fg"
                         value={effectivePeople(asset.people ?? defaultPeople(asset.label), asset.label)}
                         onChange={(e) =>
                           editor.change("assets", (list) =>
@@ -1130,11 +1130,11 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                         )}
                       </select>
                     </label>
-                    <label className="flex items-center gap-2 text-xs font-semibold text-muted" title="실내 사진은 계절 이미지에서 창밖만 바뀌고 방 안엔 눈·비가 들어가지 않아요. 사진 분류 때 AI가 미리 정해 두고, 틀리면 여기서 고쳐요.">
+                    <label className="flex flex-col items-stretch gap-1 text-xs font-semibold text-muted sm:flex-row sm:items-center sm:gap-2" title="실내 사진은 계절 이미지에서 창밖만 바뀌고 방 안엔 눈·비가 들어가지 않아요. 사진 분류 때 AI가 미리 정해 두고, 틀리면 여기서 고쳐요.">
                       장소
                       <select
                         aria-label={`${asset.label} 장소`}
-                        className="min-w-0 flex-1 rounded-md border border-line bg-surface px-2 py-1 text-xs text-fg"
+                        className="w-full min-w-0 flex-1 rounded-md border border-line bg-surface px-2 py-1 text-xs text-fg"
                         value={asset.place ?? ""}
                         onChange={(e) =>
                           editor.change("assets", (list) =>
