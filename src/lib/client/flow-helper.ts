@@ -45,8 +45,27 @@ export function helperVersion(timeoutMs = 1500): Promise<string | null> {
 }
 
 /** The listing page as the helper saw it (rooms and prices rendered). Null when there is no helper or it failed. */
-export async function fetchPageWithHelper(url: string, timeoutMs = 120_000): Promise<{ html: string; url: string } | null> {
-  if (!(await helperPresent())) return null;
+/** Why the last fetchPageWithHelper came back empty (메이 12/13 수강생 「도우미가 있는데 자꾸 『도우미가 없어서』」). */
+export let lastHelperFetchError = "";
+
+/** The reason in plain words, with what to do. */
+export function helperFetchFailMessage(error: string): string {
+  if (error === "no-helper")
+    return "메이 Flow 도우미가 대답하지 않아요. 크롬 확장 프로그램 관리에서 도우미가 켜져 있는지 보고, ↻(새로고침)을 누른 뒤 이 화면도 새로고침(F5)해 주세요.";
+  if (error === "timeout")
+    return "도우미가 쿠팡 페이지를 5분 넘게 읽다가 멈췄어요. 빈 방을 찾느라 오래 걸리는 숙소일 수 있어요. 한 번 더 가져오기를 눌러 주세요.";
+  if (/context invalidated|Receiving end does not exist|message port closed/i.test(error))
+    return "도우미를 새로 켰거나 업데이트한 뒤 이 화면을 새로고침하지 않았어요. 화면을 새로고침(F5)하고 다시 가져와 주세요.";
+  return `도우미가 쿠팡 페이지를 읽지 못했어요 (${error.slice(0, 120)}). 크롬 확장 프로그램 관리에서 도우미 ↻(새로고침) → 이 화면 새로고침(F5) 뒤 다시 가져와 주세요.`;
+}
+
+export async function fetchPageWithHelper(url: string, timeoutMs = 300_000): Promise<{ html: string; url: string } | null> {
+  lastHelperFetchError = "";
+  // The helper answers in well under a second, but a busy computer was missing the 0.8 s window.
+  if (!(await helperPresent(2000))) {
+    lastHelperFetchError = "no-helper";
+    return null;
+  }
   const reqId = Math.random().toString(36).slice(2);
   const res = await new Promise<FetchResult>((resolve) => {
     const onMessage = (e: MessageEvent) => {
@@ -62,7 +81,9 @@ export async function fetchPageWithHelper(url: string, timeoutMs = 120_000): Pro
     window.addEventListener("message", onMessage);
     window.postMessage({ source: APP, type: "page-fetch", url, reqId }, window.location.origin);
   });
-  return res.ok && res.html ? { html: res.html, url: res.url || url } : null;
+  if (res.ok && res.html) return { html: res.html, url: res.url || url };
+  lastHelperFetchError = res.error || "빈 페이지";
+  return null;
 }
 
 export type FlowJob = {

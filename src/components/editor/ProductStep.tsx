@@ -3,7 +3,7 @@
 import { MediaZoom, type ZoomItem } from "./MediaZoom";
 import { fixText, REVIEW_FIXES } from "@/lib/script/review-fixes";
 import { openSettings } from "@/components/settings/SettingsDialog";
-import { fetchPageWithHelper, helperPresent, onFlowResults, photoDataUrl, sendFlowBatch, verticalPhotoDataUrl, type FlowJob } from "@/lib/client/flow-helper";
+import { fetchPageWithHelper, helperFetchFailMessage, helperPresent, lastHelperFetchError, onFlowResults, photoDataUrl, sendFlowBatch, verticalPhotoDataUrl, type FlowJob } from "@/lib/client/flow-helper";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { buildVideoPrompt, detectPromptType, finalVideoPrompt, labelHasPeople } from "@/lib/script/video-prompts";
 import { toast } from "@/components/toast";
@@ -154,13 +154,20 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
       // 쿠팡(객실·가격)·여기어때(서버 접속이 막힘)는 도우미가 내 브라우저에서 열어 읽어 온다
       const viaHelper = !copiedPage && /coupang\.com\/(m\/)?tp\/products\/|yeogi\.com\/domestic-accommodations\//.test(target);
       // 웹사이트판은 쿠팡이 사이트 서버를 막아서(403) 도우미가 없으면 폰 복사 칸을 연다
-      if (viaHelper && webFolder() && /coupang\.com/.test(target) && !(await helperPresent())) {
+      if (viaHelper && webFolder() && /coupang\.com/.test(target) && !(await helperPresent(2000))) {
         setPhoneLink(target);
         return;
       }
       const helperPage = copiedPage ?? (viaHelper ? await fetchPageWithHelper(target) : null);
-      if (viaHelper && !helperPage)
-        toast.info(/yeogi\.com/.test(target) ? "여기어때는 메이 Flow 도우미가 있어야 가져올 수 있어요. 도우미를 설치·새로고침해 주세요." : "메이 Flow 도우미가 없어서 객실·가격 없이 가져와요.");
+      if (viaHelper && !helperPage) {
+        if (/yeogi\.com/.test(target))
+          toast.info("여기어때는 메이 Flow 도우미가 있어야 가져올 수 있어요. 도우미를 설치·새로고침해 주세요.");
+        else if (lastHelperFetchError === "no-helper" && !webFolder()) toast.info("메이 Flow 도우미가 없어서 객실·가격 없이 가져와요.");
+        // 메이 12/13 수강생: 도우미가 있는데도 「도우미가 없어서」라고 나왔다 — 도우미가 페이지를 못 읽은 진짜 이유를 말한다.
+        else toast.error(helperFetchFailMessage(lastHelperFetchError));
+        // 웹사이트판은 사이트가 쿠팡을 직접 못 읽는다 → 여기서 멈춘다(빈 가져오기 대신).
+        if (webFolder()) return;
+      }
       const { imported } = await editor.run(() =>
         api<{
           project: Project;
