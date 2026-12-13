@@ -68,7 +68,16 @@ export function Editor({ id }: { id: string }) {
   const [settings, setSettings] = useState<MaskedSettings | null>(null);
   const [chosenStep, setStep] = useState<StepId | null>(null);
   // Until the user picks a step: empty projects open on 숙소 고르기, filled ones on 상품·사진.
-  const step: StepId = chosenStep ?? (project && project.assets.length === 0 && !project.product.name ? "stay" : "product");
+  // A pending 쿠팡 import (picked on the map, or resumed after the helper reconnect reload) opens on 상품 정보 so it starts.
+  const [pendingImport] = useState(() => {
+    try {
+      return typeof window !== "undefined" && Boolean(sessionStorage.getItem(`may-auto-import:${id}`));
+    } catch {
+      return false;
+    }
+  });
+  const step: StepId =
+    chosenStep ?? (pendingImport ? "product" : project && project.assets.length === 0 && !project.product.name ? "stay" : "product");
   const stepsRef = useRef<HTMLElement>(null);
 
   /** Switch step and bring the stepper back into view when the user had scrolled past it (e.g. "다음" at the page bottom). */

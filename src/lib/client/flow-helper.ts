@@ -48,18 +48,23 @@ export function helperVersion(timeoutMs = 1500): Promise<string | null> {
 /** Why the last fetchPageWithHelper came back empty (메이 12/13 수강생 「도우미가 있는데 자꾸 『도우미가 없어서』」). */
 export let lastHelperFetchError = "";
 
+/** The page kept a connection to a helper that was reloaded or updated since; a page reload fixes it. */
+export function staleHelperConnection(error: string): boolean {
+  return /context invalidated|Receiving end does not exist|message port closed/i.test(error);
+}
+
 /** The reason in plain words, with what to do. */
 export function helperFetchFailMessage(error: string): string {
   if (error === "no-helper")
     return "메이 Flow 도우미가 대답하지 않아요. 크롬 확장 프로그램 관리에서 도우미가 켜져 있는지 보고, ↻(새로고침)을 누른 뒤 이 화면도 새로고침(F5)해 주세요.";
   if (error === "timeout")
-    return "도우미가 쿠팡 페이지를 5분 넘게 읽다가 멈췄어요. 빈 방을 찾느라 오래 걸리는 숙소일 수 있어요. 한 번 더 가져오기를 눌러 주세요.";
+    return "도우미가 쿠팡 페이지를 2분 반 넘게 읽다가 멈췄어요. 빈 방을 찾느라 오래 걸리는 숙소일 수 있어요. 한 번 더 가져오기를 눌러 주세요.";
   if (/context invalidated|Receiving end does not exist|message port closed/i.test(error))
     return "도우미를 새로 켰거나 업데이트한 뒤 이 화면을 새로고침하지 않았어요. 화면을 새로고침(F5)하고 다시 가져와 주세요.";
   return `도우미가 쿠팡 페이지를 읽지 못했어요 (${error.slice(0, 120)}). 크롬 확장 프로그램 관리에서 도우미 ↻(새로고침) → 이 화면 새로고침(F5) 뒤 다시 가져와 주세요.`;
 }
 
-export async function fetchPageWithHelper(url: string, timeoutMs = 300_000): Promise<{ html: string; url: string } | null> {
+export async function fetchPageWithHelper(url: string, timeoutMs = 150_000): Promise<{ html: string; url: string } | null> {
   lastHelperFetchError = "";
   // The helper answers in well under a second, but a busy computer was missing the 0.8 s window.
   if (!(await helperPresent(2000))) {
