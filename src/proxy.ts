@@ -5,7 +5,8 @@ import { NextResponse, type NextRequest } from "next/server";
  * Set MAYSTUDIO_PASSWORD in .env.local to turn it on. Work on this computer (localhost) is never asked;
  * followers' pages stay public: the link page, its /go redirects and the media it shows.
  */
-const PUBLIC = [/^\/links\/?$/, /^\/go\//, /^\/api\/files\//, /^\/icon\.svg$/];
+// /may-copy.js: the phone 「메이」 bookmark loads it on Coupang's page, where our login cookie is not sent.
+const PUBLIC = [/^\/links\/?$/, /^\/go\//, /^\/api\/files\//, /^\/icon\.svg$/, /^\/may-copy\.js$/];
 const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
 
 function sameText(a: string, b: string): boolean {

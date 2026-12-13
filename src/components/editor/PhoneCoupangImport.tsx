@@ -11,16 +11,17 @@ import { Button, Card, SectionTitle, inputClass } from "@/components/ui";
  */
 const MARK = "MAYCOPY1";
 
-export const MAY_BOOKMARKLET =
-  "javascript:(()=>{if(!/coupang\\.com$/.test(location.hostname)){alert('쿠팡 숙소 페이지에서 눌러 주세요');return}" +
-  "const c=document.documentElement.cloneNode(true);c.querySelectorAll('style,svg,link,noscript,iframe').forEach(e=>e.remove());" +
-  "c.querySelectorAll('script').forEach(s=>{if(!(s.id==='travel-detail-product-data'||/json/.test(s.type)))s.remove()});" +
-  `const t='${MARK}'+JSON.stringify({url:location.href,html:c.outerHTML});` +
-  "const o=document.getElementById('may-copy');if(o)o.remove();const b=document.createElement('button');b.id='may-copy';" +
-  "b.textContent='메이스튜디오로 복사하기';" +
-  "b.style.cssText='position:fixed;z-index:2147483647;left:16px;right:16px;bottom:24px;padding:18px;font-size:18px;font-weight:700;background:#16a34a;color:#fff;border:0;border-radius:14px;box-shadow:0 4px 16px rgba(0,0,0,.3)';" +
-  "b.onclick=async()=>{let ok=false;try{await navigator.clipboard.writeText(t);ok=true}catch(e){const a=document.createElement('textarea');a.value=t;a.style.cssText='position:fixed;top:0;opacity:0';document.body.appendChild(a);a.focus();a.select();ok=document.execCommand('copy');a.remove()}" +
-  "b.textContent=ok?'복사됐어요! 메이스튜디오로 돌아가 붙여 넣으세요':'복사가 안 됐어요. 한 번 더 눌러 주세요'};document.body.appendChild(b)})()";
+/**
+ * 즐겨찾기는 사이트의 /may-copy.js 를 불러오는 한 줄만 (메이 12/13): 객실 사진 모으기 같은 고침이 즐겨찾기를 다시 만들지 않아도 들어간다.
+ * 예전 즐겨찾기(페이지만 복사)도 그대로 돌아가지만 객실 사진은 빠진다.
+ */
+export function mayBookmarklet(origin: string): string {
+  return (
+    "javascript:(()=>{if(!/coupang\\.com$/.test(location.hostname)){alert('쿠팡 숙소 페이지에서 눌러 주세요');return}" +
+    `const s=document.createElement('script');s.src='${origin}/may-copy.js?v='+Date.now();` +
+    "s.onerror=()=>alert('메이스튜디오에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요');document.body.appendChild(s)})()"
+  );
+}
 
 export type CopiedPage = { html: string; url: string };
 
@@ -93,7 +94,7 @@ export function PhoneCoupangImport({
     <Card className="border-2 border-accent">
       <SectionTitle
         title="휴대폰에서 쿠팡 가져오기"
-        description="이 기기에는 메이 Flow 도우미가 없어서, 쿠팡 페이지를 직접 열어 내용을 복사해 와요. 사진·소개·가격·후기가 컴퓨터처럼 들어와요(날짜별 객실 목록은 빼고)."
+        description="이 기기에는 메이 Flow 도우미가 없어서, 쿠팡 페이지를 직접 열어 내용을 복사해 와요. 사진·소개·가격·후기와 객실 사진(방마다 1장)이 들어와요."
         action={
           <Button size="sm" variant="ghost" onClick={onClose}>
             닫기
@@ -111,7 +112,7 @@ export function PhoneCoupangImport({
               <Button
                 size="sm"
                 variant="primary"
-                onClick={() => void copyText(MAY_BOOKMARKLET).then((ok) => setCopied(ok))}
+                onClick={() => void copyText(mayBookmarklet(window.location.origin)).then((ok) => setCopied(ok))}
               >
                 {copied ? "복사됐어요 ✓" : "① 즐겨찾기 글 복사하기"}
               </Button>
@@ -121,12 +122,21 @@ export function PhoneCoupangImport({
                 <li>⋮ → 북마크 → 방금 만든 것 길게 누르기 → 수정</li>
                 <li>이름을 <b>메이</b>로, 주소(URL)는 전부 지우고 복사한 글을 붙여넣기 → 저장</li>
               </ol>
+              <p className="font-semibold">아이폰 크롬</p>
+              <ol className="list-decimal pl-5 text-muted">
+                <li>오른쪽 아래 ⋯ → 「북마크에 추가」</li>
+                <li>⋯ → 북마크 → 방금 만든 것 길게 누르기 → 북마크 수정</li>
+                <li>이름을 <b>메이</b>로, URL은 전부 지우고 복사한 글을 붙여넣기 → 완료</li>
+              </ol>
               <p className="font-semibold">아이폰 사파리</p>
               <ol className="list-decimal pl-5 text-muted">
                 <li>아래 가운데 공유 버튼 → 「책갈피 추가」 → 저장</li>
                 <li>책 모양 버튼 → 책갈피 → 편집 → 방금 만든 것 누르기</li>
                 <li>이름을 <b>메이</b>로, 주소는 전부 지우고 복사한 글을 붙여넣기 → 완료</li>
               </ol>
+              <p className="text-xs text-muted">
+                예전에 만든 「메이」가 있으면 주소만 새 글로 바꿔 주세요. 그래야 객실(침대) 사진까지 들어와요.
+              </p>
             </div>
           ) : null}
         </div>
@@ -145,7 +155,8 @@ export function PhoneCoupangImport({
             </span>
           </li>
           <li>
-            화면 아래 초록 <b>「메이스튜디오로 복사하기」</b> 누르기
+            화면 아래 초록 버튼이 <b>「메이스튜디오로 복사하기」</b>로 바뀌면 누르기{" "}
+            <span className="text-muted">(빈 방이 있는 날짜를 찾느라 10~30초 걸릴 수 있어요)</span>
           </li>
           <li>이 화면으로 돌아와 아래 버튼 누르기</li>
         </ol>

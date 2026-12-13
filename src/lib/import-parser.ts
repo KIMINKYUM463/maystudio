@@ -14,6 +14,8 @@ export type ImportResult = {
   roomOptions?: RoomOption[];
   /** The chosen room's own photos; then only this room's shots are kept. */
   roomImages?: ImportedImage[];
+  /** Rooms copied on a phone (「메이」 즐겨찾기): Coupang's phone page shows one photo per room, so every room's photo is kept. */
+  phoneRooms?: boolean;
 };
 
 const PLATFORM_HOSTS: Array<[RegExp, Platform]> = [
@@ -303,7 +305,7 @@ export function withPriciestRoom(result: ImportResult, $: ReturnType<typeof load
   const raw = $("#may-room-photos").text();
   if (!raw) return result;
   try {
-    const data = JSON.parse(raw) as { rooms?: Array<{ name?: string; price?: number; photos?: string[]; detail?: string }> } & {
+    const data = JSON.parse(raw) as { rooms?: Array<{ name?: string; price?: number; photos?: string[]; detail?: string }>; phone?: boolean } & {
       name?: string; price?: number; photos?: string[]; detail?: string;
     };
     const list = data.rooms ?? [data];
@@ -317,7 +319,12 @@ export function withPriciestRoom(result: ImportResult, $: ReturnType<typeof load
     });
     if (!roomOptions.length) return result;
     const keys = new Set(roomOptions.flatMap((r) => r.images.map((i) => i.url.split("?")[0].split("/").pop())));
-    return { ...result, images: result.images.filter((i) => !keys.has(i.url.split("?")[0].split("/").pop())), roomOptions };
+    return {
+      ...result,
+      images: result.images.filter((i) => !keys.has(i.url.split("?")[0].split("/").pop())),
+      roomOptions,
+      ...(data.phone ? { phoneRooms: true } : {}),
+    };
   } catch {
     return result;
   }
@@ -332,9 +339,11 @@ export function applyRoomChoice(result: ImportResult, pick?: number): ImportResu
   // 판매가 follows the room the reel shows, so the script never mixes one room's people with another's price.
   // Price only, no "N인이면 1인 ○원": dividing by the room's max people was our own math, not what reels say (메이 12/10).
   const priceText = room.price ? `1박 ${formatWon(room.price)}~` : result.product.priceText;
+  // 메이 12/13 「휴대폰에서도 침대 사진이 들어와야」: the phone page has one photo per room — the chosen room's first, then the others'.
+  const roomImages = result.phoneRooms ? [...room.images, ...options.filter((r) => r !== room).flatMap((r) => r.images)] : room.images;
   return {
     ...result,
-    roomImages: room.images,
+    roomImages,
     product: {
       ...result.product,
       priceText,
