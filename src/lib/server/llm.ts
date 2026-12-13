@@ -290,6 +290,6 @@ export function aiScriptFailMessage(message: string): string {
   if (/\((429)\)/.test(message))
     return `AI를 잠깐 너무 많이 불렀어요. 1분쯤 기다렸다가 다시 눌러 주세요. ${keep}`;
   if (/\((500|502|503|504)\)|UNAVAILABLE|overloaded|timeout|aborted|fetch failed/i.test(message))
-    return `AI 서버가 지금 바빠요. 1~2분 뒤 다시 눌러 주세요. ${keep}`;
-  return `AI가 이번엔 대본을 주지 않았어요(세 번 시도함). 1~2분 뒤 다시 눌러 주세요. ${keep}`;
+    return `제미나이(구글 AI) 서버에 지금 사람이 몰려서 답을 못 줬어요. 우리 쪽이나 키 문제는 아니에요. 1~2분 뒤 다시 눌러 주세요. ${keep}`;
+  return `제미나이(구글 AI) 서버가 세 번 다 빈 답을 줬어요. 구글 서버 쪽 문제라 우리 쪽이나 키 문제는 아니에요. 1~2분 뒤 다시 눌러 주세요. ${keep}`;
 }
