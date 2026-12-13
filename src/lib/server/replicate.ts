@@ -138,12 +138,12 @@ export async function cancelPrediction(settings: Settings, id: string): Promise<
 /**
  * 메이 12/13 「10개 중 2번째가 만드는 중으로 멈춰 있어」: Replicate now also hands out files from
  * ai-gateway-outputs.*.r2.cloudflarestorage.com. The website edition (runs in the browser) can't read that host directly,
- * so it asks the site's own server (/api/replicate-file) to fetch it. replicate.delivery keeps going through the relay.
+ * so it asks the site's own server (/media/replicate-file, outside /api so the page service worker never takes it) to fetch it. replicate.delivery keeps going through the relay.
  */
 function browserFileUrl(url: string): string {
   if (typeof window === "undefined") return url;
   try {
-    return new URL(url).hostname === "replicate.delivery" ? url : `/api/replicate-file?url=${encodeURIComponent(url)}`;
+    return new URL(url).hostname === "replicate.delivery" ? url : `/media/replicate-file?url=${encodeURIComponent(url)}`;
   } catch {
     return url;
   }
