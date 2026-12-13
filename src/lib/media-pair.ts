@@ -35,6 +35,16 @@ export function mediaStem(filename: string): string {
   return base.replace(GENERIC_PREFIX, "").replace(CLIP_SUFFIX, "").replace(/[-_\s().]+/g, "");
 }
 
+/**
+ * A video filmed on a phone/camera (`20261203_183730.mp4`, `VID_20261203…`, `IMG_1234.MOV`, `PXL_…`, KakaoTalk) is the
+ * student's own footage, not a Flow clip made from a photo → it gets its own card instead of riding under photo 1
+ * (메이 12/13 수강생 「직접 찍은 영상을 올렸는데 사진 고르기에 안 보여요」).
+ */
+const CAMERA_NAME = /^(\d{8}[_\s-]?\d{6}|vid[_-]?\d{6,}|img[_-]?\d{3,}|pxl[_-]\d{8}|mov[_-]?\d|dji[_-]?\d|gopr|kakaotalk|screen|화면 ?기록)/i;
+export function isCameraVideo(file: Named): boolean {
+  return isVideoFile(file) && CAMERA_NAME.test(file.name.replace(/^.*[/\\]/, "").trim());
+}
+
 function take<T>(items: T[], index: number): T {
   return items.splice(index, 1)[0];
 }
@@ -54,7 +64,9 @@ export function planMediaUpload<T extends Named>(incoming: T[], assets: Pairable
     pairs.push({ image: take(images, imageIndex), video });
     used.add(video.name);
   }
-  const leftover = videos.filter((v) => !used.has(v.name));
+  // Own footage keeps its own card: never paired or attached by order (same-name pairing above still works).
+  const own = videos.filter((v) => !used.has(v.name) && isCameraVideo(v));
+  const leftover = videos.filter((v) => !used.has(v.name) && !own.includes(v));
 
   const stills = () => assets.filter((a) => !a.videoFile && !attach.some((x) => x.assetId === a.id));
 
@@ -79,5 +91,5 @@ export function planMediaUpload<T extends Named>(incoming: T[], assets: Pairable
     leftover.splice(0, n);
   }
 
-  return { pairs, attach, images, videos: leftover };
+  return { pairs, attach, images, videos: [...own, ...leftover] };
 }
