@@ -51,14 +51,45 @@ async function fileAt(p: string): Promise<File> {
 
 type Data = string | Uint8Array | ArrayBuffer | Blob;
 
-async function readFile(p: string, enc?: string | { encoding?: string }): Promise<string | Buffer> {
-  const file = await fileAt(p);
-  const encoding = typeof enc === "string" ? enc : enc?.encoding;
-  if (encoding) return file.text();
-  return Buffer.from(await file.arrayBuffer());
+/**
+ * 메이 12/13 수강생 「The requested file could not be read …」: a File taken from the folder dies when another job
+ * rewrites that file before it is read. Reads and writes of one file now take turns, and a read that still hits a
+ * just-replaced file takes a fresh copy and tries again.
+ */
+const fileQueue = new Map<string, Promise<unknown>>();
+
+function inTurn<T>(p: string, job: () => Promise<T>): Promise<T> {
+  const key = parts(p).join("/");
+  const run = (fileQueue.get(key) ?? Promise.resolve()).catch(() => undefined).then(job);
+  const tail = run.catch(() => undefined);
+  fileQueue.set(key, tail);
+  void tail.then(() => {
+    if (fileQueue.get(key) === tail) fileQueue.delete(key);
+  });
+  return run;
 }
 
-async function writeFile(p: string, data: Data): Promise<void> {
+async function readFresh<T>(p: string, read: (file: File) => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await read(await fileAt(p));
+    } catch (e) {
+      if ((e as DOMException).name !== "NotReadableError" || attempt >= 5) throw e;
+      await new Promise((r) => setTimeout(r, 60 * (attempt + 1)));
+    }
+  }
+}
+
+async function readFile(p: string, enc?: string | { encoding?: string }): Promise<string | Buffer> {
+  const encoding = typeof enc === "string" ? enc : enc?.encoding;
+  return inTurn(p, () => readFresh(p, async (file) => (encoding ? file.text() : Buffer.from(await file.arrayBuffer()))));
+}
+
+function writeFile(p: string, data: Data): Promise<void> {
+  return inTurn(p, () => writeNow(p, data));
+}
+
+async function writeNow(p: string, data: Data): Promise<void> {
   const segs = parts(p);
   const name = segs.pop()!;
   const dir = await dirAt(segs, true);
@@ -105,7 +136,8 @@ async function stat(p: string) {
 }
 
 async function copyFile(from: string, to: string): Promise<void> {
-  await writeFile(to, await fileAt(from));
+  const bytes = await inTurn(from, () => readFresh(from, async (file) => new Uint8Array(await file.arrayBuffer())));
+  await writeFile(to, bytes);
 }
 
 async function rename(from: string, to: string): Promise<void> {
@@ -145,9 +177,13 @@ export function createReadStream(p: string, opts?: { start?: number; end?: numbe
   return new ReadableStream({
     async start(controller) {
       try {
-        const file = await fileAt(p);
-        const blob = file.slice(opts?.start ?? 0, opts?.end === undefined ? undefined : opts.end + 1);
-        controller.enqueue(new Uint8Array(await blob.arrayBuffer()));
+        const bytes = await inTurn(p, () =>
+          readFresh(p, async (file) => {
+            const blob = file.slice(opts?.start ?? 0, opts?.end === undefined ? undefined : opts.end + 1);
+            return new Uint8Array(await blob.arrayBuffer());
+          }),
+        );
+        controller.enqueue(bytes);
         controller.close();
       } catch (e) {
         controller.error(e);
