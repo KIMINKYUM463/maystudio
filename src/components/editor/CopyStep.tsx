@@ -90,7 +90,7 @@ export function CopyStep({ project, editor }: StepProps) {
               : "첫 줄은 대가성 문구, 마지막 줄은 댓글 키워드 안내예요. 숙소 이름은 DM에서만 알려줘야 '여기 어디예요?' 댓글이 달려요."
           }
           action={
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="primary" onClick={() => void writeWithAi()} loading={writing}>
                 AI로 캡션 쓰기
               </Button>
