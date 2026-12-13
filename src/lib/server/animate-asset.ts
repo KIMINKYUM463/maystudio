@@ -1,7 +1,7 @@
 import { crop916 } from "./season-asset";
 import { ensureFocusX } from "./photo-focus";
 import { promises as fs } from "node:fs";
-import { buildVideoPrompt, detectPromptType, finalVideoPrompt, labelHasPeople, type PromptTypeId } from "../script/video-prompts";
+import { buildVideoPrompt, detectPromptType, finalVideoPrompt, labelHasPeople, type PromptTypeId, type VideoPeople } from "../script/video-prompts";
 import type { Project } from "../types";
 import { deleteProjectFile, saveVideoClip } from "./assets";
 import { smoothClip } from "./video-smooth";
@@ -70,7 +70,7 @@ async function attachClip(id: string, assetId: string, jobId: string, buffer: Bu
 export async function startAssetAnimate(
   id: string,
   assetId: string,
-  options: { promptType?: string; withPeople?: boolean; fix?: string } = {},
+  options: { promptType?: string; withPeople?: boolean; peopleMode?: VideoPeople; fix?: string } = {},
 ): Promise<AnimateResult> {
   const [project, settings] = await Promise.all([getProject(id), getSettings()]);
   const asset = project.assets.find((a) => a.id === assetId);
@@ -78,7 +78,8 @@ export async function startAssetAnimate(
   if (asset.animateJobId) return { project, status: "processing" };
   const type = PROMPT_TYPE_IDS.has(options.promptType ?? "") ? (options.promptType as PromptTypeId) : detectPromptType(asset.label, asset.group);
   // A photo set to 「우리 가족」 has people in it now, so the clip must not be told "no people" (메이 12/10).
-  const people = options.withPeople ?? (asset.people === "family" || labelHasPeople(asset.label));
+  const people: VideoPeople =
+    options.peopleMode ?? ((options.withPeople ?? (asset.people === "family" || labelHasPeople(asset.label))) ? "same" : "none");
   // The AI's per-photo line wins unless the user picked a template type by hand.
   const base = asset.videoPrompt && !options.promptType ? finalVideoPrompt(asset.videoPrompt, people) : buildVideoPrompt(type, people);
   // 카드의 「AI 영상 다시 만들기」도 검수 고칠 점(버튼·메모)을 넣는다 (메이 12/11: 바로 다시 만들기 눌렀는데 적용되냐)
@@ -95,7 +96,9 @@ export async function startAssetAnimate(
   // Seedance follows the photo's own shape and ignores aspect_ratio: a 4:3 listing photo came back as a 1664×1248 landscape
   // clip (메이 2026-12-11). Every model gets a 9:16 still, so every clip is vertical.
   const vertical = await crop916(bytes, await ensureFocusX(id, assetId, bytes).catch(() => 0.5)).catch(() => bytes);
-  const prediction = await createI2vPrediction(settings, imageDataUri(vertical, vertical === bytes ? asset.file : "still.jpg"), prompt);
+  const still = imageDataUri(vertical, vertical === bytes ? asset.file : "still.jpg");
+  // 사람 없는 장소 컷: 마지막 장면도 원본 사진 → 차·사람이 들어와 머무는 영상이 안 나온다 (메이 12/13 자갈 마당 트럭)
+  const prediction = await createI2vPrediction(settings, still, prompt, people === "none" ? still : undefined);
   return { project: await setJob(id, assetId, prediction.id), status: "starting" };
 }
 

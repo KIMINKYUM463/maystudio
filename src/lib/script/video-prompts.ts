@@ -13,7 +13,30 @@ const KEEP_SCENE = [
   "Rigid structures never bend, warp, melt, stretch, wobble or morph; straight lines stay perfectly straight; nothing appears or disappears.",
   "Only the soft natural elements named above move, subtly and slowly. Photorealistic, same lighting and colours as the photo.",
 ].join(" ");
-const NO_PEOPLE = "No people appear.";
+// 메이 12/13 「리플리케이트에서 자동차가 왜 지나가?」: wan/seedance take no negative prompt, so vehicles are ruled out here too.
+const NO_PEOPLE = "No people appear. No cars, trucks or other vehicles appear or drive through; roads, driveways and yards stay empty.";
+/**
+ * 영상 속 사람 (메이 12/13 「영상에 사람들 나오게 하려면?」): none = empty place (default), same = keep the people already in the
+ * photo, family / couple = new Korean people walk into the scene naturally.
+ */
+export type VideoPeople = "none" | "same" | "family" | "couple";
+export const VIDEO_PEOPLE_OPTIONS: Array<{ id: VideoPeople; label: string }> = [
+  { id: "none", label: "사람 없음 (장소만)" },
+  { id: "same", label: "사진 속 사람 그대로" },
+  { id: "family", label: "가족이 나오게" },
+  { id: "couple", label: "커플이 나오게" },
+];
+const NEW_PEOPLE: Record<"family" | "couple", string> = {
+  family:
+    "A young Korean (East Asian) family — a mother, a father and one small child — calmly walks into the scene and enjoys the place, natural and unposed, not looking at the camera, small in the frame; they stay the same people the whole clip. No other people and no vehicles appear.",
+  couple:
+    "A young Korean (East Asian) couple calmly walks into the scene and enjoys the place together, natural and unposed, not looking at the camera, small in the frame; they stay the same two people the whole clip. No other people and no vehicles appear.",
+};
+function peopleLine(people: boolean | VideoPeople): string {
+  const mode: VideoPeople = people === true ? "same" : people === false ? "none" : people;
+  if (mode === "family" || mode === "couple") return NEW_PEOPLE[mode];
+  return mode === "same" ? SAME_PEOPLE : NO_PEOPLE;
+}
 const SAME_PEOPLE =
   "Same people throughout the clip, do not change face, hair, age or clothing; no new people appear; everyone stays the same Korean (East Asian) person as in the image, never a foreigner.";
 
@@ -99,9 +122,9 @@ export function labelHasPeople(label: string): boolean {
   return PEOPLE_PATTERN.test(label);
 }
 
-export function buildVideoPrompt(type: PromptTypeId, withPeople: boolean): string {
+export function buildVideoPrompt(type: PromptTypeId, withPeople: boolean | VideoPeople): string {
   const motion = PROMPT_TYPES.find((t) => t.id === type)?.motion ?? PROMPT_TYPES[0].motion;
-  return [motion, withPeople ? SAME_PEOPLE : NO_PEOPLE, KEEP_SCENE].join(" ");
+  return [motion, peopleLine(withPeople), KEEP_SCENE].join(" ");
 }
 
 const PHOTO_GUARD =
@@ -109,6 +132,9 @@ const PHOTO_GUARD =
   "One continuous shot from the very first frame, no cuts. Smooth, steady camera like a gimbal or dolly: no shaking, no bobbing, no wobble. Indoors no snow or rain falls inside; weather only outside the windows. Keep the photo exactly as it is: same layout, shapes and colours; straight lines stay straight; no added people, buildings, objects or text.";
 
 /** The prompt sent to Flow / Replicate for a photo with an AI-written motion line (asset.videoPrompt) + 메이's guard line. */
-export function finalVideoPrompt(motion: string, withPeople = false): string {
-  return [motion.trim().replace(/\s+/g, " "), PHOTO_GUARD, withPeople ? SAME_PEOPLE : NO_PEOPLE].join(" ");
+export function finalVideoPrompt(motion: string, withPeople: boolean | VideoPeople = false): string {
+  const newPeople = withPeople === "family" || withPeople === "couple";
+  // 새 사람이 들어오는 컷은 「사람 추가 금지」 문장을 빼야 한다
+  const guard = newPeople ? PHOTO_GUARD.replace("no added people, buildings, objects or text.", "no added buildings, objects or text.") : PHOTO_GUARD;
+  return [motion.trim().replace(/\s+/g, " "), guard, peopleLine(withPeople)].join(" ");
 }
