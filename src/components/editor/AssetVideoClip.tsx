@@ -11,6 +11,8 @@ import type { StepProps } from "./useProjectEditor";
 
 export const VIDEO_ACCEPT = "video/mp4,video/quicktime,video/webm";
 export const ANIMATE_POLL_MS = 2500;
+/** 메이 12/13: Replicate는 만든 결과를 1시간만 보관한다. */
+export const REPLICATE_KEEP_NOTICE = "리플리케이트 서버에서는 생성 후 1시간만 보관되고 삭제처리되니 오래 작업 시 영상을 다운로드 해두세요!";
 
 export type AnimateResult = { project: Project; status: "starting" | "processing" | "succeeded" | "failed"; error?: string };
 
@@ -187,9 +189,12 @@ export function AssetVideoClip({
             사진에 사람이 있어요
           </label>
           {canReplicate ? (
-            <Button size="sm" variant="primary" onClick={() => void startReplicate()} loading={busy || Boolean(asset.animateJobId)} disabled={locked}>
-              {asset.videoFile ? "AI 영상 다시 만들기" : "AI 영상으로 만들기"}
-            </Button>
+            <>
+              <Button size="sm" variant="primary" onClick={() => void startReplicate()} loading={busy || Boolean(asset.animateJobId)} disabled={locked}>
+                {asset.videoFile ? "AI 영상 다시 만들기" : "AI 영상으로 만들기"}
+              </Button>
+              <p className="text-[11px] font-semibold text-warning">⚠️ {REPLICATE_KEEP_NOTICE}</p>
+            </>
           ) : (
             <p className="text-[11px] text-faint">
               설정에 AI 영상 키를 넣으면 여기서 바로 영상을 만들어요. 다른 곳에서 만든 영상(mp4)을 올려도 돼요.
