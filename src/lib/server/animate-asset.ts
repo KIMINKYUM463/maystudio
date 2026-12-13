@@ -14,6 +14,7 @@ import {
   downloadPredictionFile,
   getPrediction,
   imageDataUri,
+  missingOutputMessage,
   outputFileUrl,
 } from "./replicate";
 import { getProject, getSettings, projectFilePath, updateProject } from "./store";
@@ -108,7 +109,7 @@ export async function pollAssetAnimate(id: string, assetId: string): Promise<Ani
   const prediction = await getPrediction(settings, asset.animateJobId);
   if (prediction.status === "succeeded") {
     const url = outputFileUrl(prediction.output);
-    if (!url) return { project: await setJob(id, assetId, undefined), status: "failed", error: "Replicate가 영상 주소를 주지 않았어요." };
+    if (!url) return { project: await setJob(id, assetId, undefined), status: "failed", error: missingOutputMessage(prediction) };
     return { project: await attachClip(id, assetId, asset.animateJobId, await downloadPredictionFile(url)), status: "succeeded" };
   }
   if (prediction.status === "failed" || prediction.status === "canceled") {

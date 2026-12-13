@@ -20,11 +20,33 @@ export function animatePath(projectId: string, assetId: string): string {
 
 /** POST then poll until the mp4 is attached (or Replicate reports failure). */
 export async function waitForAnimate(editor: StepProps["editor"], projectId: string, assetId: string): Promise<AnimateResult> {
+  return keepPolling(() => editor.run(() => api<AnimateResult>(animatePath(projectId, assetId))), "AI 영상 만들기가 실패했어요.");
+}
+
+/** A dropped connection or a timed-out check, not a real failure: the job keeps going on the AI side. */
+export function isPassingNetworkError(error: unknown): boolean {
+  const text = error instanceof Error ? `${error.name} ${error.message}` : String(error);
+  return /timed out|timeout|TimeoutError|Failed to fetch|NetworkError|Load failed|network error|fetch failed|인터넷 연결이 잠깐|\((502|503|504)\)/i.test(text);
+}
+
+/**
+ * Polls until done. One timed-out check used to stop the whole wait, so the finished clip was never fetched and
+ * Replicate deleted it an hour later (메이 12/13 수강생 「signal timed out」 → 「영상 주소를 주지 않았어요」).
+ * Now a network hiccup only waits longer and checks again (up to ~5 minutes of failures in a row).
+ */
+export async function keepPolling<T extends { status: string; error?: string }>(check: () => Promise<T>, failText: string): Promise<T> {
+  let misses = 0;
   while (true) {
-    const result = await editor.run(() => api<AnimateResult>(animatePath(projectId, assetId)));
-    if (result.status === "succeeded") return result;
-    if (result.status === "failed") throw new Error(result.error || "AI 영상 만들기가 실패했어요.");
-    await new Promise((resolve) => setTimeout(resolve, ANIMATE_POLL_MS));
+    let result: T | null = null;
+    try {
+      result = await check();
+      misses = 0;
+    } catch (error) {
+      if (!isPassingNetworkError(error) || ++misses > 20) throw error;
+    }
+    if (result?.status === "succeeded") return result;
+    if (result?.status === "failed") throw new Error(result.error || failText);
+    await new Promise((resolve) => setTimeout(resolve, result ? ANIMATE_POLL_MS : Math.min(15_000, ANIMATE_POLL_MS * 2 ** misses)));
   }
 }
 

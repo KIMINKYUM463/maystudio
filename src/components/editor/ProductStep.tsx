@@ -17,7 +17,7 @@ import { CLIP_COST_USD, DEFAULT_REPLICATE_MODEL, KRW_PER_USD, SEASON_IMAGE_COST_
 import { buildSeasonPrompt, defaultPeople, effectivePeople, isSharedBath, resolveSeason, SEASON_LABELS, type PeopleMode } from "@/lib/script/season-prompts";
 import { replicateReady, visionReady } from "@/lib/settings-view";
 import { CATEGORIES, MAX_ASSETS, SEASONS, type Category, type Product, type Project, type Season } from "@/lib/types";
-import { ANIMATE_POLL_MS, animatePath, AssetVideoClip, VIDEO_ACCEPT, waitForAnimate, type AnimateResult } from "./AssetVideoClip";
+import { animatePath, AssetVideoClip, keepPolling, VIDEO_ACCEPT, waitForAnimate, type AnimateResult } from "./AssetVideoClip";
 import type { StepProps } from "./useProjectEditor";
 import { PhoneCoupangImport, type CopiedPage } from "./PhoneCoupangImport";
 import { webFolder } from "@/lib/client/web-folder";
@@ -27,12 +27,7 @@ type SeasonResult = { project: Project; status: "starting" | "processing" | "suc
 const seasonPath = (projectId: string, assetId: string) => `/api/projects/${projectId}/assets/${assetId}/season`;
 
 async function waitForSeason(editor: StepProps["editor"], projectId: string, assetId: string): Promise<SeasonResult> {
-  while (true) {
-    const result = await editor.run(() => api<SeasonResult>(seasonPath(projectId, assetId)));
-    if (result.status === "succeeded") return result;
-    if (result.status === "failed") throw new Error(result.error || "계절 이미지 만들기가 실패했어요.");
-    await new Promise((resolve) => setTimeout(resolve, ANIMATE_POLL_MS));
-  }
+  return keepPolling(() => editor.run(() => api<SeasonResult>(seasonPath(projectId, assetId))), "계절 이미지 만들기가 실패했어요.");
 }
 
 const CATEGORY_LABELS: Record<Category, string> = {

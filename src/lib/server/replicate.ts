@@ -7,7 +7,15 @@ import { BadRequestError } from "./http";
 export { DEFAULT_REPLICATE_MODEL, REPLICATE_I2V_MODELS } from "../replicate-models";
 export type { ReplicateModelId } from "../replicate-models";
 export type PredictionStatus = "starting" | "processing" | "succeeded" | "failed" | "canceled";
-export type Prediction = { id: string; status: PredictionStatus; output?: unknown; error?: string | null };
+export type Prediction = {
+  id: string;
+  status: PredictionStatus;
+  output?: unknown;
+  error?: string | null;
+  completed_at?: string | null;
+  /** Replicate deletes API outputs an hour after they finish. */
+  data_removed?: boolean;
+};
 
 const MIME: Record<string, string> = { ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp" };
 
@@ -38,12 +46,36 @@ export function outputFileUrl(output: unknown): string | null {
   return null;
 }
 
+/** Network hiccup or a busy gateway: safe to ask again when nothing is created by the request. */
+function passing(error: unknown): boolean {
+  const text = error instanceof Error ? `${error.name} ${error.message}` : String(error);
+  return /timed out|TimeoutError|AbortError|fetch failed|Failed to fetch|NetworkError|Load failed|ECONNRESET|ETIMEDOUT/i.test(text);
+}
+
+/** GETs only (checks, downloads): a slow or dropped connection tries again with a fresh time limit. */
+async function fetchWithRetry(url: string, init: RequestInit, timeoutMs: number, tries = 3): Promise<Response> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const res = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+      if ([502, 503, 504].includes(res.status) && attempt < tries) throw new Error(`fetch failed (${res.status})`);
+      return res;
+    } catch (error) {
+      if (attempt >= tries || !passing(error)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 1500 * attempt));
+    }
+  }
+}
+
 async function replicateJson(key: string, url: string, init?: RequestInit): Promise<unknown> {
-  const res = await fetch(url, {
+  const reqInit: RequestInit = {
     ...init,
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...(init?.headers ?? {}) },
-    signal: AbortSignal.timeout(30_000),
-  });
+  };
+  // A POST creates a paid prediction, so it is sent once; status checks are retried.
+  const res =
+    (init?.method ?? "GET").toUpperCase() === "GET"
+      ? await fetchWithRetry(url, reqInit, 30_000)
+      : await fetch(url, { ...reqInit, signal: AbortSignal.timeout(30_000) });
   const text = await res.text();
   let data: unknown = text;
   try {
@@ -98,9 +130,18 @@ export async function getPrediction(settings: Settings, id: string): Promise<Pre
 }
 
 export async function downloadPredictionFile(url: string): Promise<Buffer> {
-  const res = await fetch(url, { signal: AbortSignal.timeout(90_000) });
+  const res = await fetchWithRetry(url, {}, 90_000);
   if (!res.ok) throw new BadRequestError(`영상을 받지 못했어요 (${res.status}).`);
   const buffer = Buffer.from(await res.arrayBuffer());
   if (buffer.byteLength < 32) throw new BadRequestError("받은 영상 파일이 비어 있어요.");
   return buffer;
+}
+
+/** Why a finished prediction has no file, in plain words. */
+export function missingOutputMessage(prediction: Prediction, now = Date.now(), what = "영상"): string {
+  const done = prediction.completed_at ? Date.parse(prediction.completed_at) : NaN;
+  if (prediction.data_removed || (Number.isFinite(done) && now - done > 55 * 60_000)) {
+    return `${what}은 다 만들어졌는데, 1시간 안에 받아 오지 못해서 Replicate가 지웠어요(Replicate는 만든 결과를 1시간만 보관해요). 다시 만들어 주세요. 만드는 동안 이 화면을 켜 두면 다 되자마자 바로 받아 와요.`;
+  }
+  return `Replicate가 다 만들었다고 했는데 ${what} 파일이 없어요. 다시 만들어 주세요.`;
 }
