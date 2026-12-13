@@ -26,7 +26,22 @@ export async function api<T>(path: string, { json, headers, ...init }: ApiInit =
 }
 
 export function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : "알 수 없는 오류가 발생했습니다.";
+  if (!(error instanceof Error)) return "알 수 없는 오류가 발생했습니다.";
+  return plainBrowserError(error) ?? error.message;
+}
+
+/**
+ * Browser-made English errors students saw (메이 12/13): turn them into what happened and what to do.
+ */
+export function plainBrowserError(error: Error): string | null {
+  const text = `${error.name} ${error.message}`;
+  if (/NotReadableError|could not be read/i.test(text))
+    return "파일을 읽지 못했어요. 구글 드라이브·원드라이브·아이클라우드 같은 동기화 폴더나 휴대폰 연결 폴더에 있는 파일이면 바탕화면 같은 컴퓨터 폴더로 먼저 복사한 뒤 다시 올려 주세요. 저장 폴더가 그런 동기화 폴더라면 설정에서 컴퓨터 폴더로 바꿔 주세요.";
+  if (/NotAllowedError|SecurityError/i.test(text))
+    return "저장 폴더를 쓸 권한이 꺼졌어요. 화면을 새로고침한 뒤 폴더 권한을 다시 허용해 주세요.";
+  if (/Failed to fetch|NetworkError|Load failed|network error/i.test(text))
+    return "인터넷 연결이 잠깐 끊겼거나 접속이 막혔어요. 인터넷을 확인하고 화면을 새로고침한 뒤 다시 눌러 주세요. 계속되면 광고 차단 같은 브라우저 확장 프로그램을 끄고 해 보세요.";
+  return null;
 }
 
 /** URL of a project-relative file (e.g. "assets/a.jpg"); `version` busts the browser cache after re-renders. */
