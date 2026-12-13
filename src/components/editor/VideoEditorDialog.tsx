@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { joinNarration, saveBlob } from "@/lib/client/save-file";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "@/components/toast";
 import { buttonClass, cx, Spinner } from "@/components/ui";
@@ -113,6 +114,19 @@ export function VideoEditorDialog({
     editor.change("scenes", (list) => list.map((s) => (s.id === id ? { ...s, ...patch } : s)));
   }
 
+  const [savingVoice, setSavingVoice] = useState(false);
+  /** 장면별 나레이션을 순서대로 이어 한 파일(wav)로 저장 */
+  async function saveNarration() {
+    setSavingVoice(true);
+    try {
+      const urls = project.scenes.filter((s) => s.audioFile).map((s) => projectFileUrl(project.id, s.audioFile!));
+      await saveBlob(await joinNarration(urls), `${project.title || "숏폼"}_나레이션.wav`);
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setSavingVoice(false);
+    }
+  }
   const [voicePlaying, setVoicePlaying] = useState<string | null>(null);
   /** ▶ 목소리 듣기 — pressing it again (■ 멈추기) stops; another scene's voice replaces it. */
   function playVoice(scene: Scene) {
@@ -290,8 +304,19 @@ export function VideoEditorDialog({
               <div className="p-3 sm:p-4 lg:max-h-[56dvh] lg:overflow-y-auto">
                 {tab === "scenes" ? (
                   <div className="flex flex-col gap-3">
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-xs text-muted">장면을 누르면 그 위치로 이동해요. 대본을 고친 뒤에는 목소리를 다시 만들어 주세요.</p>
+                      {voiced ? (
+                        <button
+                          type="button"
+                          onClick={() => void saveNarration()}
+                          disabled={savingVoice}
+                          className={buttonClass({ variant: "secondary", size: "sm" })}
+                        >
+                          {savingVoice ? <Spinner className="size-3" /> : null}
+                          ⬇ 나레이션 저장
+                        </button>
+                      ) : null}
                       {voiceOn ? (
                         <button
                           type="button"
