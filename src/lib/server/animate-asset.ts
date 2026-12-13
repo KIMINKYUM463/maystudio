@@ -16,6 +16,7 @@ import {
   imageDataUri,
   missingOutputMessage,
   outputFileUrl,
+  cancelPrediction,
 } from "./replicate";
 import { getProject, getSettings, projectFilePath, updateProject } from "./store";
 
@@ -96,6 +97,32 @@ export async function startAssetAnimate(
   const vertical = await crop916(bytes, await ensureFocusX(id, assetId, bytes).catch(() => 0.5)).catch(() => bytes);
   const prediction = await createI2vPrediction(settings, imageDataUri(vertical, vertical === bytes ? asset.file : "still.jpg"), prompt);
   return { project: await setJob(id, assetId, prediction.id), status: "starting" };
+}
+
+/**
+ * 「멈추기」 (메이 12/13 「만드는 중에서 안 넘어가고 버튼이 막혀서 다시 만들 수가 없어」): clears the job so the photo can be
+ * made again. If Replicate already finished, the clip is still taken first; otherwise the job is cancelled there (free).
+ */
+export async function stopAssetAnimate(id: string, assetId: string): Promise<AnimateResult> {
+  const [project, settings] = await Promise.all([getProject(id), getSettings()]);
+  const asset = project.assets.find((a) => a.id === assetId);
+  if (!asset) throw new BadRequestError("사진을 찾을 수 없습니다.");
+  const jobId = asset.animateJobId;
+  if (!jobId) return { project, status: asset.videoFile ? "succeeded" : "failed" };
+  const prediction = await getPrediction(settings, jobId).catch(() => null);
+  if (prediction?.status === "succeeded") {
+    const url = outputFileUrl(prediction.output);
+    if (url) {
+      try {
+        return { project: await attachClip(id, assetId, jobId, await downloadPredictionFile(url)), status: "succeeded" };
+      } catch {
+        /* could not take it — clear the job below so the photo can be made again */
+      }
+    }
+  } else if (prediction && (prediction.status === "starting" || prediction.status === "processing")) {
+    await cancelPrediction(settings, jobId).catch(() => {});
+  }
+  return { project: await setJob(id, assetId, undefined), status: "failed", error: "멈췄어요. 다시 만들 수 있어요." };
 }
 
 export async function pollAssetAnimate(id: string, assetId: string): Promise<AnimateResult> {

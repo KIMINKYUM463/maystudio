@@ -1,4 +1,4 @@
-import { pollAssetAnimate, startAssetAnimate } from "@/lib/server/animate-asset";
+import { pollAssetAnimate, startAssetAnimate, stopAssetAnimate } from "@/lib/server/animate-asset";
 import { readJsonBody, route } from "@/lib/server/http";
 import { z } from "zod";
 
@@ -22,4 +22,10 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
 export const GET = route(async (_request: Request, { params }: Ctx) => {
   const { id, assetId } = await params;
   return Response.json(await pollAssetAnimate(id, assetId));
+});
+
+/** 「멈추기」: takes a finished clip if there is one, otherwise cancels the job and frees the photo. */
+export const DELETE = route(async (_request: Request, { params }: Ctx) => {
+  const { id, assetId } = await params;
+  return Response.json(await stopAssetAnimate(id, assetId));
 });

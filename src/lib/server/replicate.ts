@@ -129,6 +129,12 @@ export async function getPrediction(settings: Settings, id: string): Promise<Pre
   return (await replicateJson(settings.replicateKey, `https://api.replicate.com/v1/predictions/${id}`)) as Prediction;
 }
 
+/** Stops a running job on Replicate (free). Errors are ignored by callers: the job may already be over. */
+export async function cancelPrediction(settings: Settings, id: string): Promise<void> {
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return;
+  await replicateJson(settings.replicateKey, `https://api.replicate.com/v1/predictions/${id}/cancel`, { method: "POST" });
+}
+
 export async function downloadPredictionFile(url: string): Promise<Buffer> {
   const res = await fetchWithRetry(url, {}, 90_000);
   if (!res.ok) throw new BadRequestError(`영상을 받지 못했어요 (${res.status}).`);

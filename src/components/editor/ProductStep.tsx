@@ -17,7 +17,7 @@ import { CLIP_COST_USD, DEFAULT_REPLICATE_MODEL, KRW_PER_USD, SEASON_IMAGE_COST_
 import { buildSeasonPrompt, defaultPeople, effectivePeople, isSharedBath, resolveSeason, SEASON_LABELS, type PeopleMode } from "@/lib/script/season-prompts";
 import { replicateReady, visionReady } from "@/lib/settings-view";
 import { CATEGORIES, MAX_ASSETS, SEASONS, type Category, type Product, type Project, type Season } from "@/lib/types";
-import { animatePath, AssetVideoClip, keepPolling, REPLICATE_KEEP_NOTICE, VIDEO_ACCEPT, waitForAnimate, type AnimateResult } from "./AssetVideoClip";
+import { animatePath, AssetVideoClip, keepPolling, REPLICATE_KEEP_NOTICE, stopAnimate, VIDEO_ACCEPT, waitForAnimate, type AnimateResult } from "./AssetVideoClip";
 import type { StepProps } from "./useProjectEditor";
 import { PhoneCoupangImport, type CopiedPage } from "./PhoneCoupangImport";
 import { webFolder } from "@/lib/client/web-folder";
@@ -904,8 +904,18 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                       <img src={projectFileUrl(project.id, asset.file)} alt={asset.label} className="size-full object-cover" />
                     )}
                     {asset.videoFile ? null : asset.animateJobId || asset.seasonJobId ? (
-                      <span className="absolute inset-0 flex items-center justify-center bg-black/40 text-xs font-bold text-white">
+                      <span className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/40 text-xs font-bold text-white">
                         {asset.seasonJobId ? "계절 이미지 만드는 중…" : "만드는 중…"}
+                        {asset.animateJobId ? (
+                          // 메이 12/13: 「만드는 중」에서 안 넘어가면 버튼이 막혀 다시 만들 수 없었다.
+                          <button
+                            type="button"
+                            onClick={() => void stopAnimate(editor, project.id, asset.id).catch((error) => toast.error(errorMessage(error)))}
+                            className="rounded-full bg-white/90 px-3 py-1 text-[11px] font-bold text-fg"
+                          >
+                            멈추기
+                          </button>
+                        ) : null}
                       </span>
                     ) : null}
                     <span className="absolute top-2 left-2 rounded-md bg-black/70 px-1.5 py-0.5 text-xs font-bold text-white">
