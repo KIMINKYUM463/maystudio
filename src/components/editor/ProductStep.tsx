@@ -160,7 +160,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
         return;
       }
       if (viaHelper && !copiedPage)
-        toast.info("쿠팡에서 객실·가격·사진을 읽는 중이에요. 보통 30초쯤, 방이 다 찬 숙소는 빈 날짜를 찾느라 1~2분 걸려요.");
+        toast.info("쿠팡에서 객실·가격·사진을 읽는 중이에요. 보통 30초쯤, 방이 다 찬 숙소는 빈 날짜를 찾느라 3분까지 걸려요.");
       let helperPage = copiedPage ?? (viaHelper ? await fetchPageWithHelper(target) : null);
       // 메이 12/13 「이유만 알려 주지 말고 안 나오게」: 도우미를 새로 켜거나 업데이트하면 이 화면에 남은 예전 연결이 끊겨 있다.
       // 화면을 한 번 새로고침하면 새 연결이 붙으므로, 알아서 새로고침하고 같은 링크로 다시 가져온다(한 번만).
@@ -187,6 +187,10 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
       if (viaHelper && !helperPage && lastHelperFetchError && lastHelperFetchError !== "no-helper" && lastHelperFetchError !== "timeout") {
         helperPage = await fetchPageWithHelper(target);
       }
+      // 메이 12/14 「객실 칸을 못 찾았으면 없이라도 사진을 가져와야지」: the page still has the main photos.
+      if (helperPage && /coupang\.com\/(m\/)?tp\/products\//.test(target) && !/lodging-room["\s]|may-room-photos/.test(helperPage.html)) {
+        toast.info("객실 칸을 찾지 못해서 메인 사진만 받아왔어요. 객실 사진이 필요하면 다른 날짜로 다시 가져오거나 사진을 직접 올려 주세요.");
+      }
       if (helperPage) {
         try {
           sessionStorage.removeItem(`may-helper-reloaded:${project.id}`);
@@ -200,8 +204,12 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
         else if (lastHelperFetchError === "no-helper" && !webFolder()) toast.info("메이 Flow 도우미가 없어서 객실·가격 없이 가져와요.");
         // 메이 12/13 수강생: 도우미가 있는데도 「도우미가 없어서」라고 나왔다 — 도우미가 페이지를 못 읽은 진짜 이유를 말한다.
         else toast.error(helperFetchFailMessage(lastHelperFetchError));
-        // 웹사이트판은 사이트가 쿠팡을 직접 못 읽는다 → 여기서 멈춘다(빈 가져오기 대신).
-        if (webFolder()) return;
+        // 웹사이트판은 사이트가 쿠팡을 직접 못 읽는다. 메이 12/14 「객실 칸을 못 찾았으면 없이라도 사진을 가져와야지」:
+        // 그냥 멈추지 말고 쿠팡 페이지에서 「메이」로 복사해 붙여 넣는 칸을 바로 연다(도우미 없이 사진·객실이 들어온다).
+        if (webFolder()) {
+          if (/coupang\.com/.test(target)) setPhoneLink(target);
+          return;
+        }
       }
       const { imported } = await editor.run(() =>
         api<{
