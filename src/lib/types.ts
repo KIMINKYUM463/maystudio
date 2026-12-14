@@ -292,6 +292,8 @@ export const sceneSchema = z.object({
 export const styleSchema = z.object({
   template: z.enum(TEMPLATE_IDS).default("emotional"),
   coverTemplate: z.enum(COVER_TEMPLATES).default("auto"),
+  /** 메이 12/15 「썸네일은 이미지컷을 고를 수 있게」: 커버 배경 사진(장면에 쓴 사진의 asset id). 비어 있으면 첫 장면 첫 사진. */
+  coverAssetId: z.string().max(64).nullable().optional(),
   /** Puts the cover on the reel's first frame (~0.03s) so Instagram's auto cover is the designed one. */
   // 메이 rule: the thumbnail is the reel's first frame (0.03s), so Instagram's auto cover is our design.
   coverInVideo: z.boolean().default(true),

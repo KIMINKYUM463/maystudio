@@ -180,6 +180,18 @@ export function VideoEditorDialog({
   const voiceOn = project.voice.provider !== "none";
   const voiced = voiceOn && scenes.length > 0 && scenes.every((s) => !s.narration.trim() || s.audioFile);
   const render = project.render;
+  // 커버 사진 후보: 장면 순서대로 쓴 사진(중복 없이).
+  const coverChoices = (() => {
+    const seen = new Set<string>();
+    return project.scenes
+      .flatMap((sc) => [sc.assetId, ...sc.extraAssetIds])
+      .flatMap((id) => {
+        const asset = id && !seen.has(id) ? project.assets.find((a) => a.id === id) : undefined;
+        if (!asset?.file) return [];
+        seen.add(asset.id);
+        return [asset];
+      });
+  })();
   const assetSrc = (id: string | null) => {
     const asset = id ? project.assets.find((a) => a.id === id) : undefined;
     return asset ? projectFileUrl(project.id, asset.file) : null;
@@ -446,6 +458,32 @@ export function VideoEditorDialog({
                               )}
                               <p className={cx("mt-1.5 truncate text-xs font-bold", active ? "text-accent" : "text-fg")}>{option.label}</p>
                               <p className="truncate text-[10px] text-muted">{option.hint}</p>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {/* 메이 12/15 「썸네일은 이미지컷을 고를 수 있게」: 장면에 쓴 사진 중에서 커버 배경을 고른다. */}
+                      <p className="mt-5 text-sm font-bold">커버 사진</p>
+                      <p className="mt-0.5 text-xs text-muted">영상에 쓴 장면 사진 중에서 커버 배경을 골라요. 처음엔 첫 장면 사진이에요.</p>
+                      <div className="mt-2 flex gap-2 overflow-x-auto pb-1" role="radiogroup" aria-label="커버 사진">
+                        {coverChoices.map((asset, i) => {
+                          const active = (project.style.coverAssetId ?? coverChoices[0]?.id) === asset.id;
+                          return (
+                            <button
+                              key={asset.id}
+                              type="button"
+                              role="radio"
+                              aria-checked={active}
+                              aria-label={`커버 사진 ${i + 1}`}
+                              onClick={() => editor.change("style", (s) => ({ ...s, coverAssetId: i === 0 ? null : asset.id }))}
+                              className={cx(
+                                "relative aspect-[9/16] w-16 shrink-0 overflow-hidden rounded-lg border-2 transition",
+                                active ? "border-accent ring-2 ring-accent/30" : "border-transparent opacity-80 hover:opacity-100",
+                              )}
+                            >
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img src={projectFileUrl(project.id, asset.file)} alt="" loading="lazy" className="size-full object-cover" />
+                              <span className="absolute left-1 top-1 rounded bg-black/55 px-1 text-[10px] font-bold text-white">{i + 1}</span>
                             </button>
                           );
                         })}

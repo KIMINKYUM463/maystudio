@@ -59,6 +59,8 @@ export type VideoProps = {
   product: VideoProduct;
   bgmSrc: string | null;
   logoSrc: string | null;
+  /** 커버 배경으로 고른 사진 (style.coverAssetId). 없으면 첫 장면 첫 사진. */
+  coverSrc?: string | null;
   /** Every project photo in the user's order; carousel photo slides pick unused ones from here. */
   photos: string[];
 };
@@ -133,6 +135,10 @@ export function buildVideoProps(project: Project, resolveFile: (file: string) =>
     product: { name, region: project.style.showPlace ? region : "", priceText, originalPriceText, rating, features, platform, reviewQuote },
     bgmSrc: project.style.bgmFile ? resolveFile(project.style.bgmFile) : null,
     logoSrc: project.style.logoFile ? resolveFile(project.style.logoFile) : null,
+    coverSrc: (() => {
+      const asset = project.style.coverAssetId ? assetsById.get(project.style.coverAssetId) : undefined;
+      return asset?.file ? resolveFile(asset.file) : null;
+    })(),
     photos: project.assets.map((a) => resolveFile(a.file)),
   };
 }
