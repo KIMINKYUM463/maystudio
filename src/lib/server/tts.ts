@@ -286,6 +286,9 @@ export function snapSentenceCuts(
 /** 긴 쉼만 줄이기: a pause longer than this (between or inside sentences) is shortened to JOIN_KEEP_PAUSE_SEC. */
 const JOIN_LONG_PAUSE_SEC = 0.4;
 const JOIN_KEEP_PAUSE_SEC = 0.25;
+/** 피시오디오: 실제 무음이 이보다 길면 FISH_KEEP_PAUSE_SEC만 남긴다 (문장 사이·문장 안 모두). */
+const FISH_LONG_PAUSE_SEC = 0.2;
+const FISH_KEEP_PAUSE_SEC = 0.12;
 
 /**
  * 메이 12/13 「자르지 말고 끝까지 넣고 영상 컷만 조절」 + 「긴 쉼만 줄이기」: ONE eleven_v3 take of the whole script, only pauses
@@ -294,6 +297,126 @@ const JOIN_KEEP_PAUSE_SEC = 0.25;
  * (no syllable can slip across, no click). Scenes get `voiceJoin`, which makes the video use each clip's exact length (and
  * covers transition overlaps) so the voice never jumps or overlaps.
  */
+type TimedTake = { take: Buffer; starts: number[]; ends: number[]; tempo: number };
+
+async function elevenTakeWithTimings(full: string, project: Project, settings: Settings): Promise<TimedTake> {
+  const id = encodeURIComponent(project.voice.voiceId || ELEVENLABS_DEFAULT_VOICE);
+  const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${id}/with-timestamps?output_format=mp3_44100_128`, {
+    method: "POST",
+    headers: { "xi-api-key": settings.elevenlabsKey, "Content-Type": "application/json" },
+    body: JSON.stringify({ text: full, model_id: process.env.MAYSTUDIO_ELEVENLABS_MODEL ?? "eleven_v3" }),
+    signal: AbortSignal.timeout(180_000),
+  });
+  if (!res.ok) throw new Error(`음성 생성 실패 (${res.status}): ${(await res.text()).slice(0, 300)}`);
+  const data = (await res.json()) as { audio_base64: string; alignment?: Alignment };
+  const al = data.alignment;
+  if (!al || al.characters.join("").length !== full.length) throw new Error("음성 시간 정보가 대본과 맞지 않아요. 다시 눌러 주세요.");
+  // ElevenLabs reads at normal pace; the speed setting is applied afterwards (pitch kept).
+  return { take: Buffer.from(data.audio_base64, "base64"), starts: al.character_start_times_seconds, ends: al.character_end_times_seconds, tempo: project.voice.speed || 1 };
+}
+
+const SPOKEN_CHAR = /[가-힣A-Za-z0-9]/;
+
+/**
+ * Maps word-piece timings onto every character of `full`. The pieces are matched to the script's letters by a small
+ * edit-distance alignment, so a piece the voice normalised differently (numbers, symbols) only blurs its own letters;
+ * letters with no match take the time between their matched neighbours.
+ */
+export function charTimesFromSegments(full: string, segments: Array<{ text: string; start: number; end: number }>): { starts: number[]; ends: number[] } | null {
+  const a: number[] = [];
+  for (let c = 0; c < full.length; c++) if (SPOKEN_CHAR.test(full[c])) a.push(c);
+  const b: Array<{ ch: string; start: number; end: number }> = [];
+  for (const seg of segments) {
+    const letters = [...seg.text].filter((ch) => SPOKEN_CHAR.test(ch));
+    letters.forEach((ch, i) => {
+      const step = (seg.end - seg.start) / letters.length;
+      b.push({ ch, start: seg.start + step * i, end: seg.start + step * (i + 1) });
+    });
+  }
+  if (!a.length || !b.length) return null;
+  const n = a.length;
+  const m = b.length;
+  const cost: number[][] = Array.from({ length: n + 1 }, (_, i) => Array.from({ length: m + 1 }, (_, j) => (i === 0 ? j : j === 0 ? i : 0)));
+  for (let i = 1; i <= n; i++)
+    for (let j = 1; j <= m; j++)
+      cost[i][j] = Math.min(cost[i - 1][j - 1] + (full[a[i - 1]] === b[j - 1].ch ? 0 : 1), cost[i - 1][j] + 1, cost[i][j - 1] + 1);
+  // Too different (another text was read): give up so the caller records line by line instead.
+  if (cost[n][m] > Math.max(4, n * 0.25)) return null;
+  const hit = new Array<number>(n).fill(-1);
+  for (let i = n, j = m; i > 0 && j > 0; ) {
+    if (cost[i][j] === cost[i - 1][j - 1] + (full[a[i - 1]] === b[j - 1].ch ? 0 : 1)) {
+      hit[i - 1] = j - 1;
+      i--;
+      j--;
+    } else if (cost[i][j] === cost[i - 1][j] + 1) i--;
+    else j--;
+  }
+  const starts = new Array<number>(full.length).fill(0);
+  const ends = new Array<number>(full.length).fill(0);
+  for (let i = 0; i < n; i++) {
+    if (hit[i] >= 0) {
+      starts[a[i]] = b[hit[i]].start;
+      ends[a[i]] = b[hit[i]].end;
+      continue;
+    }
+    let p = i - 1;
+    while (p >= 0 && hit[p] < 0) p--;
+    let q = i + 1;
+    while (q < n && hit[q] < 0) q++;
+    const from = p >= 0 ? b[hit[p]].end : 0;
+    const to = q < n ? b[hit[q]].start : b[m - 1].end;
+    const k = (i - p) / (q - p);
+    starts[a[i]] = from + (to - from) * k * 0.999;
+    ends[a[i]] = Math.max(starts[a[i]], from + (to - from) * Math.min(1, (i - p + 1) / (q - p)));
+  }
+  // Spaces and punctuation sit at the end of the letter before them (they are never used to cut).
+  let lastEnd = 0;
+  for (let c = 0; c < full.length; c++) {
+    if (SPOKEN_CHAR.test(full[c])) lastEnd = ends[c];
+    else starts[c] = ends[c] = lastEnd;
+  }
+  return { starts, ends };
+}
+
+/** 메이 12/15 「피시오디오도 일레븐랩스처럼 한 번에」: the whole script in one take with word timings (stream/with-timestamp). */
+async function fishTakeWithTimings(full: string, project: Project, settings: Settings): Promise<TimedTake> {
+  const res = await fetch("https://api.fish.audio/v1/tts/stream/with-timestamp", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${settings.fishaudioKey}`, "Content-Type": "application/json", model: "s3-pro-free" },
+    body: JSON.stringify({
+      text: full,
+      reference_id: project.voice.voiceId || FISHAUDIO_VOICES[0].id,
+      format: "mp3",
+      mp3_bitrate: 128,
+      latency: "normal",
+      normalize: true,
+      prosody: { speed: project.voice.speed, volume: 0 },
+    }),
+    signal: AbortSignal.timeout(180_000),
+  });
+  if (!res.ok) throw new Error(`음성 생성 실패 (${res.status}): ${(await res.text()).slice(0, 300)}`);
+  const chunks: Buffer[] = [];
+  const byChunk = new Map<number, { offset: number; segments: Array<{ text: string; start: number; end: number }> }>();
+  for (const line of (await res.text()).split("\n")) {
+    if (!line.startsWith("data:")) continue;
+    let d: { audio_base64?: string; alignment?: { segments?: Array<{ text: string; start: number; end: number }> } | null; chunk_seq?: number; chunk_audio_offset_sec?: number };
+    try {
+      d = JSON.parse(line.slice(5));
+    } catch {
+      continue;
+    }
+    if (d.audio_base64) chunks.push(Buffer.from(d.audio_base64, "base64"));
+    if (d.alignment?.segments) byChunk.set(d.chunk_seq ?? 0, { offset: d.chunk_audio_offset_sec ?? 0, segments: d.alignment.segments });
+  }
+  const segments = [...byChunk.entries()]
+    .sort((x, y) => x[0] - y[0])
+    .flatMap(([, c]) => c.segments.map((s) => ({ text: s.text, start: s.start + c.offset, end: s.end + c.offset })));
+  const times = chunks.length ? charTimesFromSegments(full, segments) : null;
+  if (!times) throw new Error("음성 시간 정보가 대본과 맞지 않아요.");
+  // Fish Audio already read at the chosen speed (prosody), so nothing is sped up afterwards.
+  return { take: Buffer.concat(chunks), ...times, tempo: 1 };
+}
+
 async function narrateElevenLabsJoined(project: Project, settings: Settings): Promise<Project> {
   const lines = project.scenes.map((s) => s.narration.trim());
   const parts: Array<{ index: number; from: number; to: number }> = [];
@@ -305,22 +428,10 @@ async function narrateElevenLabsJoined(project: Project, settings: Settings): Pr
     full += line;
   });
   if (!parts.length) return project;
-  const id = encodeURIComponent(project.voice.voiceId || ELEVENLABS_DEFAULT_VOICE);
-  const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${id}/with-timestamps?output_format=mp3_44100_128`, {
-    method: "POST",
-    headers: { "xi-api-key": settings.elevenlabsKey, "Content-Type": "application/json" },
-    body: JSON.stringify({ text: full, model_id: process.env.MAYSTUDIO_ELEVENLABS_MODEL ?? "eleven_v3" }),
-    signal: AbortSignal.timeout(180_000),
-  });
-  if (!res.ok) throw new Error(`음성 생성 실패 (${res.status}): ${(await res.text()).slice(0, 300)}`);
-  const data = (await res.json()) as { audio_base64: string; alignment?: Alignment };
-  const take = Buffer.from(data.audio_base64, "base64");
+  const { take, starts, ends, tempo } =
+    project.voice.provider === "fishaudio" ? await fishTakeWithTimings(full, project, settings) : await elevenTakeWithTimings(full, project, settings);
   const total = await audioDurationSec(take);
-  const al = data.alignment;
-  if (!al || al.characters.join("").length !== full.length) throw new Error("음성 시간 정보가 대본과 맞지 않아요. 다시 눌러 주세요.");
-  const starts = al.character_start_times_seconds;
-  const ends = al.character_end_times_seconds;
-  const tempo = project.voice.speed || 1;
+  const fish = project.voice.provider === "fishaudio";
   const silences = await detectSilences(take, total);
   const snapEnd = (t: number) => {
     const x = silences.find((q) => q.start >= t - 0.05 && q.start <= t + 0.35);
@@ -342,6 +453,21 @@ async function narrateElevenLabsJoined(project: Project, settings: Settings): Pr
     const prev = spoken[k - 1];
     const c = spoken[k];
     const gap = starts[c] - ends[prev];
+    if (fish) {
+      // 메이 12/15 「쉼을 조금 더 잘라내야겠는데 (몸만 담가도 앞)」: 피시오디오 단어 시간은 쉼까지 단어에 붙여 줘서
+      // 글자 간격으로는 쉼이 안 보인다 → 실제 무음을 찾아 FISH_LONG_PAUSE_SEC 넘으면 FISH_KEEP_PAUSE_SEC만 남긴다.
+      const quiet = silences
+        .filter((q) => q.end > ends[prev] - 0.5 && q.start < starts[c] + 0.15 && q.end - q.start > FISH_LONG_PAUSE_SEC)
+        .sort((x, y) => y.end - y.start - (x.end - x.start))[0];
+      if (!quiet) continue;
+      const end = quiet.start + FISH_KEEP_PAUSE_SEC / 2;
+      const next = quiet.end - FISH_KEEP_PAUSE_SEC / 2;
+      if (next - end >= 0.05 && end > rangeStart) {
+        ranges.push({ start: rangeStart, end });
+        rangeStart = next;
+      }
+      continue;
+    }
     if (gap <= JOIN_LONG_PAUSE_SEC) continue;
     const end = Math.min(starts[c] - JOIN_KEEP_PAUSE_SEC / 2, Math.max(snapEnd(ends[prev]), ends[prev] + JOIN_KEEP_PAUSE_SEC / 2));
     const next = Math.max(end, Math.min(snapStart(starts[c]), starts[c] - JOIN_KEEP_PAUSE_SEC / 2));
@@ -403,6 +529,15 @@ export async function generateNarration(project: Project, settings: Settings): P
       done = { ...done, scenes: done.scenes.map((s, j) => (j === index ? { ...result.scenes[index], narration: s.narration } : s)) };
     }
     return done;
+  }
+  if (project.voice.provider === "fishaudio" && settings.fishaudioKey && process.env.MAYSTUDIO_FISH_PER_LINE !== "1") {
+    // 메이 12/15: 피시오디오도 한 번에 녹음해 쉼 한가운데서 나눈다. 안 되면(시간 정보가 대본과 다름 등) 예전처럼 문장마다.
+    try {
+      for (const scene of project.scenes) if (!scene.narration.trim()) await deleteProjectFile(project.id, scene.audioFile);
+      return await narrateElevenLabsJoined(project, settings);
+    } catch (err) {
+      console.warn("피시오디오 한 번 녹음 실패, 문장마다 녹음으로", err);
+    }
   }
   const scenes = [];
   const lines = project.scenes.map((s) => s.narration.trim());
