@@ -407,6 +407,27 @@ export function ScriptStep({ project, editor, settings, part = "text" }: StepPro
   );
 }
 
+/**
+ * 장면 칸 작은 그림: 영상이 붙은 사진은 그 영상의 첫 화면을 보여 준다 — 미리보기·완성 영상은 영상이 나가는데 여기만 사진이라
+ * 「왼쪽 사진이랑 오른쪽 미리보기가 다르게 나와요」(메이 12/15 수강생: 객실사우나 사진에 싱잉볼 영상이 붙어 있었다).
+ */
+function Thumb({ projectId, asset }: { projectId: string; asset: Project["assets"][number] }) {
+  return asset.videoFile ? (
+    <video
+      key={asset.videoFile}
+      src={`${projectFileUrl(projectId, asset.videoFile)}#t=0.1`}
+      muted
+      playsInline
+      preload="metadata"
+      aria-label={asset.label}
+      className="size-full object-cover"
+    />
+  ) : (
+    // eslint-disable-next-line @next/next/no-img-element -- user media served by our own API
+    <img src={projectFileUrl(projectId, asset.file)} alt={asset.label} className="size-full object-cover" />
+  );
+}
+
 /** Photo grid to choose from (메이 2026-12-10: pick by looking at the photos, not from a text list). */
 function PhotoGrid({
   projectId,
@@ -445,8 +466,7 @@ function PhotoGrid({
                   off ? "opacity-35" : "hover:ring-2",
                 )}
               >
-                {/* eslint-disable-next-line @next/next/no-img-element -- user media served by our own API */}
-                <img src={projectFileUrl(projectId, a.file)} alt={a.label} className="size-full object-cover" />
+                <Thumb projectId={projectId} asset={a} />
                 <span className="absolute top-0.5 left-0.5 rounded bg-black/70 px-1 text-[10px] font-bold text-white">{i + 1}</span>
                 {a.videoFile ? <span className="absolute top-0.5 right-0.5 rounded bg-black/70 px-1 text-[10px] text-white">🎬</span> : null}
                 <span className="absolute inset-x-0 bottom-0 truncate bg-black/55 px-1 text-[10px] text-white">{a.label || "사진"}</span>
@@ -487,8 +507,7 @@ function AssetPicker({
         className="group relative aspect-[9/16] w-24 overflow-hidden rounded-lg bg-surface-3 outline-none ring-accent focus-visible:ring-2"
       >
         {current ? (
-          // eslint-disable-next-line @next/next/no-img-element -- user media served by our own API
-          <img src={projectFileUrl(projectId, current.file)} alt={current.label} className="size-full object-cover" />
+          <Thumb projectId={projectId} asset={current} />
         ) : (
           <span className="absolute inset-0 flex items-center justify-center text-xs text-faint">사진 고르기</span>
         )}
@@ -509,8 +528,7 @@ function AssetPicker({
             if (!asset) return null;
             return (
               <li key={id} className="relative size-[44px] overflow-hidden rounded bg-surface-3">
-                {/* eslint-disable-next-line @next/next/no-img-element -- user media served by our own API */}
-                <img src={projectFileUrl(projectId, asset.file)} alt={asset.label} className="size-full object-cover" />
+                <Thumb projectId={projectId} asset={asset} />
                 <button
                   type="button"
                   aria-label="컷 빼기"
