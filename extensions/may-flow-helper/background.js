@@ -264,14 +264,27 @@ async function fetchVideo(jobId, url, tabId) {
 }
 
 // ---- 쿠팡 가져오기(웹사이트판): 쿠팡은 다른 사이트의 직접 요청을 막아서, 뒤쪽 탭으로 열어 읽는다 ----
-const PAGE_TIMEOUT_MS = 30_000
+// 0.6.6 (메이 12/14 「다른 숙소도 2분 반에 멈춰요」): 탭 「로딩 완료」를 제한 없이 기다려서 영원히 멈췄다.
+// 모든 기다림에 제한 시간을 두고, 전체도 2분 안에 끝낸다. 객실이 없어도 메인 사진이 든 페이지는 돌려준다.
+const PAGE_TIMEOUT_MS = 20_000
+const LOAD_TIMEOUT_MS = 20_000
+const FETCH_BUDGET_MS = 110_000
 
-function waitTabLoaded(tabId) {
+function withTimeout(promise, ms, fallback) {
+  return Promise.race([promise, new Promise((resolve) => setTimeout(() => resolve(fallback), ms))])
+}
+
+function waitTabLoaded(tabId, ms = LOAD_TIMEOUT_MS) {
   return new Promise((resolve) => {
+    let finished = false
     const done = () => {
+      if (finished) return
+      finished = true
+      clearTimeout(timer)
       chrome.tabs.onUpdated.removeListener(listener)
       resolve()
     }
+    const timer = setTimeout(done, ms) // 광고·추적 스크립트로 「로딩 중」이 안 끝나도 그 시점 페이지로 진행
     const listener = (id, info) => id === tabId && info.status === "complete" && done()
     chrome.tabs.onUpdated.addListener(listener)
     chrome.tabs.get(tabId).then((t) => t.status === "complete" && done(), done)
@@ -301,16 +314,18 @@ function withStayDates(url, addDays = 7) {
 
 async function fetchPage(url) {
   if (!/^https:\/\/([a-z0-9-]+\.)*(coupang|yeogi)\.com\//i.test(String(url))) throw new Error("쿠팡·여기어때 주소만 가져올 수 있어요.")
+  const end = Date.now() + FETCH_BUDGET_MS
   let result = await fetchPageOnce(withStayDates(url))
-  // 인기 숙소는 날짜마다 다 차 있을 때가 많다(드립앤드롭: 12/16·17·24 매진, 21 있음) → 날짜를 바꿔 최대 3번 더
+  // 인기 숙소는 날짜마다 다 차 있을 때가 많다(드립앤드롭: 12/16·17·24 매진, 21 있음) → 날짜를 바꿔 더 (시간이 남는 만큼만)
   if (/\/tp\/products\//.test(url) && !/checkIn=/.test(url)) {
     for (const days of [11, 15, 22]) {
-      if (!result.ok || result.rooms) break
+      if (!result.ok || result.rooms || Date.now() + PAGE_TIMEOUT_MS + LOAD_TIMEOUT_MS > end) break
       const again = await fetchPageOnce(withStayDates(url, days))
       if (again.ok) result = again.rooms ? again : result
     }
   }
-  return { ok: result.ok, html: result.html, url: result.url }
+  if (!result.ok) return { ok: false, error: result.error || "쿠팡 페이지를 읽지 못했어요." }
+  return { ok: true, html: result.html, url: result.url, rooms: result.rooms || 0 }
 }
 
 /**
@@ -369,12 +384,15 @@ async function collectPriciestRoom() {
 
 async function fetchPageOnce(url) {
   const tab = await chrome.tabs.create({ url, active: false })
+  // 뒤쪽 탭을 브라우저가 절전으로 내리지 않게
+  chrome.tabs.update(tab.id, { autoDiscardable: false }).catch(() => {})
   try {
-    const deadline = Date.now() + PAGE_TIMEOUT_MS
     await waitTabLoaded(tab.id)
+    const deadline = Date.now() + PAGE_TIMEOUT_MS
     // 보안 확인 화면이 먼저 뜨면 상품 데이터가 나올 때까지 조금 기다린다
     while (true) {
-      const [{ result }] = await chrome.scripting.executeScript({
+      const ran = await withTimeout(
+        chrome.scripting.executeScript({
         target: { tabId: tab.id },
         func: () => {
           // 쿠팡: 상품 데이터 / 여기어때: Next.js 페이지 데이터(__NEXT_DATA__)
@@ -388,14 +406,26 @@ async function fetchPageOnce(url) {
             rooms,
             html: document.documentElement.outerHTML,
             url: location.href,
+            blocked: /보안 확인|자동입력 방지|Access Denied|로봇이 아닙니다|captcha/i.test(document.body?.innerText || ""),
           }
         },
-      })
+        }),
+        8_000,
+        null,
+      )
+      const result = ran?.[0]?.result
+      if (!result) {
+        if (Date.now() > deadline) return { ok: false, error: "쿠팡 페이지가 응답하지 않아요." }
+        await new Promise((r) => setTimeout(r, 1000))
+        continue
+      }
+      if (result.blocked) return { ok: false, error: "쿠팡 보안 확인 화면이 떠 있어요. 쿠팡을 직접 한 번 열어 확인을 마친 뒤 다시 가져와 주세요." }
       if (result.ready || Date.now() > deadline) {
         // 가장 비싼 방의 「객실사진 및 정보 더보기」를 열어 그 방 사진·면적·비품을 모아 페이지에 붙인 뒤 HTML을 다시 읽는다 (2026-12-10)
         if (result.rooms > 0) {
           try {
-            const [{ result: again }] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: collectPriciestRoom })
+            const got = await withTimeout(chrome.scripting.executeScript({ target: { tabId: tab.id }, func: collectPriciestRoom }), 30_000, null)
+            const again = got?.[0]?.result
             if (again?.html) return { ok: true, html: again.html, url: result.url, rooms: result.rooms }
           } catch {
             /* 방 사진을 못 모아도 객실·가격은 이미 있다 */
