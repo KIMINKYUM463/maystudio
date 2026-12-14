@@ -352,15 +352,39 @@
   function newImage(baseline) {
     const seen = new Set(baseline)
     // 세로(9:16)로 만든 결과를 먼저
-    const fresh = resultImages().filter((img) => !seen.has(imgKey(img)))
+    const fresh = resultImages().filter((img) => !seen.has(imgKey(img)) && !oldThumbs.has(img) && afterOld(img))
     return fresh.find((img) => img.naturalHeight > img.naturalWidth) || fresh[0] || null
   }
 
+  // 메이 12/15 수강생 「사진에 안 맞는 영상」: 예전 결과 썸네일도 마우스가 올라가면 그때 <video> 가 생겨서, 보내기 전 기준
+  // 목록에 없던 옛 영상(다른 컷 것)을 새 결과로 잘못 가져갔다 → 보낼 때 이미 있던 썸네일을 기억해 두고 그 안의 영상은 버린다.
+  const oldThumbs = new WeakSet()
+  // 보낼 때 대화창 맨 아래 결과(썸네일·이미지). 새 결과는 대화창에서 그보다 뒤(아래)에만 생긴다 — 위쪽 옛 결과는
+  // 스크롤·마우스로 나중에 불려 와도(그래서 기준 목록에 없어도) 가져가지 않는다.
+  let lastOldResult = null
+  const markOldThumbs = () => {
+    const all = [...resultThumbs(), ...resultImages()]
+    all.forEach((t) => oldThumbs.add(t))
+    lastOldResult = all.reduce((last, el) => (!last || last.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING ? el : last), null)
+  }
+  const afterOld = (el) => {
+    if (!lastOldResult || !lastOldResult.isConnected) return true
+    if (el === lastOldResult) return false
+    return Boolean(lastOldResult.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)
+  }
+  function inOldThumb(v) {
+    for (let el = v.parentElement, depth = 0; el && depth < 8; el = el.parentElement, depth++) {
+      const thumbs = findButtons(PLAY_RE, el)
+      if (thumbs.length === 1) return oldThumbs.has(thumbs[0]) || !afterOld(thumbs[0])
+      if (thumbs.length > 1) return false // 여러 썸네일을 품은 큰 상자까지 올라왔다 — 어느 것인지 모름
+    }
+    return false
+  }
   function newVideo(baseline) {
     const seen = new Set(baseline)
     return [...document.querySelectorAll("video")].find((v) => {
       const src = videoSrc(v)
-      return src && !seen.has(srcKey(src))
+      return src && !seen.has(srcKey(src)) && !inOldThumb(v)
     }) || null
   }
 
@@ -717,6 +741,7 @@
       await ensureFlowSettings(job.kind)
       const baseline = job.kind === "image" ? currentImageKeys() : currentVideoKeys()
       const thumbBefore = resultThumbs().length
+      markOldThumbs()
       const message =
         job.kind === "image" && job.refName
           ? `Edit the image named ${job.fileName} (the photo I uploaded last) and generate exactly 1 image in vertical 9:16 portrait` +
@@ -724,10 +749,10 @@
             `(same faces, hair, glasses, hair ties) into the edited ${job.fileName}. Do not make a video. ` +
             `Do not ask me any questions, just start generating. Image prompt: ${job.prompt.replace(/\s+/g, " ")}`
           : job.kind === "image"
-          ? `Edit only the most recently uploaded image in this project (the photo I uploaded just now) and generate exactly 1 image ` +
+          ? `Edit only the image named ${job.fileName} (the photo I uploaded just now) and generate exactly 1 image ` +
             `in vertical 9:16 portrait${job.imageModel ? ` with ${job.imageModel}` : ""}. Do not make a video. ` +
             `Do not ask me any questions, just start generating. Image prompt: ${job.prompt.replace(/\s+/g, " ")}`
-          : `Use only the most recently uploaded image in this project (the photo I uploaded just now) as the starting frame ` +
+          : `Use only the image named ${job.fileName} (the photo I uploaded just now) as the starting frame ` +
             `and generate exactly 1 video in vertical 9:16 portrait, 3 seconds long, with no sound (silent, no audio, no music). ` +
             `Do not ask me any questions, just start generating. Video prompt: ${job.prompt.replace(/\s+/g, " ")}`
       if (!(await fillChat(message)) || !(await submitChat())) {
@@ -799,7 +824,7 @@
         // 새 결과 썸네일이 생겼으면 마우스를 올려 영상을 불러온다
         const thumbs = resultThumbs()
         // 예전 버전에서 넘어온 작업은 기준 개수가 없다 → 처음부터 차례로 올려 보고, 다른 사진이 가져간 영상은 건너뛴다
-        const fresh = thumbs.slice(job.thumbBaseline ?? 0)
+        const fresh = thumbs.slice(job.thumbBaseline ?? 0).filter((t) => !oldThumbs.has(t) && afterOld(t))
         for (const thumb of fresh) {
           await trusted({ type: "trusted-hover", ...center(thumb) })
           await sleep(2500)
