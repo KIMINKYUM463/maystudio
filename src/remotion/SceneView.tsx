@@ -205,7 +205,7 @@ const SubtitleScene: React.FC<SceneProps> = ({ scene, theme, style }) => {
         chunks={chunks}
         font={font.family}
         size={font.size}
-        centerY={MAY_SUBTITLE.centerY}
+        centerY={style.subtitleY ?? MAY_SUBTITLE.centerY}
         stroke={MAY_SUBTITLE.stroke}
         may={{ weight: font.weight, letterSpacing: font.letterSpacing ?? MAY_SUBTITLE.letterSpacing, shadow: MAY_SUBTITLE.shadow, strokeColor: MAY_SUBTITLE.strokeColor }}
       />
@@ -218,7 +218,7 @@ const SubtitleScene: React.FC<SceneProps> = ({ scene, theme, style }) => {
       chunks={chunks}
       font={look.font}
       size={look.size}
-      centerY={look.centerY}
+      centerY={style.subtitleY ?? look.centerY}
       stroke={look.stroke}
       accent={style.motion ? style.accentColor : undefined}
     />
