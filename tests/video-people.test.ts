@@ -5,7 +5,10 @@ import { i2vInput } from "@/lib/server/replicate";
 // 메이 12/13: 자갈 마당 사진에 트럭이 지나감 / 영상에 사람 나오게 하기
 describe("video people and vehicles", () => {
   it("an empty place bans vehicles and ends on the photo (wan, seedance)", () => {
-    expect(buildVideoPrompt("still", "none")).toMatch(/No cars, trucks/);
+    expect(buildVideoPrompt("still", "none")).toMatch(/stay empty and quiet/);
+    // 메이 12/14: never name a vehicle (Seedance drew one) and turn the camera word "truck" into a glide
+    expect(buildVideoPrompt("still", "none")).not.toMatch(/truck|cars/i);
+    expect(finalVideoPrompt("Indoor view, slow truck sideways across the lobby for the whole 4 seconds.")).toMatch(/slow glide sideways across the lobby for the whole clip/);
     expect(i2vInput("wan-video/wan-2.2-i2v-fast", "IMG", "p", "IMG")).toMatchObject({ image: "IMG", last_image: "IMG" });
     expect(i2vInput("bytedance/seedance-1-lite", "IMG", "p", "IMG")).toMatchObject({ last_frame_image: "IMG" });
     expect(i2vInput("wan-video/wan-2.2-i2v-fast", "IMG", "p")).not.toHaveProperty("last_image");

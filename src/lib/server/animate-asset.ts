@@ -3,6 +3,7 @@ import { ensureFocusX } from "./photo-focus";
 import { promises as fs } from "node:fs";
 import { buildVideoPrompt, detectPromptType, finalVideoPrompt, labelHasPeople, type PromptTypeId, type VideoPeople } from "../script/video-prompts";
 import type { Project } from "../types";
+import { NARRATION_TAIL_SEC, sceneDurationSec } from "../video/props";
 import { deleteProjectFile, saveVideoClip } from "./assets";
 import { smoothClip } from "./video-smooth";
 import { fixText } from "../script/review-fixes";
@@ -17,8 +18,37 @@ import {
   missingOutputMessage,
   outputFileUrl,
   cancelPrediction,
+  type Prediction,
 } from "./replicate";
 import { getProject, getSettings, projectFilePath, updateProject } from "./store";
+
+/** Seedance 1 Pro Fast clips start exactly on the photo → the editor uses them from frame 0 (no 0.5s lead trim). */
+function startsOnPhoto(prediction: Prediction): boolean {
+  return Boolean(prediction.model?.includes("seedance-1-pro-fast"));
+}
+
+/**
+ * 메이 12/14 「그냥 2초로 하는 건 어때」: one photo is on screen ~1.8s on average, so a 2s clip covers it; a shot longer than
+ * 2.2s gets 3s (longer shots get whole seconds up to 6). Photos not placed in a scene yet get 2s.
+ */
+export function clipSecondsFor(project: Project, assetId: string): number {
+  const scene = project.scenes.find((s) => s.assetId === assetId || s.extraAssetIds.includes(assetId));
+  if (!scene) return 2;
+  // On screen a scene lasts its voice + the sentence gap; with several photos the cuts follow subtitle phrases, so one
+  // photo can get ~30% more than an even share (메이 12/14: a 2.27s hook shot froze on a 2s clip).
+  const sceneSec = sceneDurationSec(scene, true, project.style.sentenceGapSec ?? NARRATION_TAIL_SEC);
+  const shots = 1 + scene.extraAssetIds.length;
+  const shotSec = shots > 1 ? (sceneSec / shots) * 1.3 : sceneSec;
+  // A Seedance clip may play down to 0.85x, so a 2s clip covers ~2.3s on screen.
+  if (shotSec <= 2.25) return 2;
+  if (shotSec <= 3.4) return 3;
+  return Math.min(6, Math.ceil(shotSec / 0.85));
+}
+
+/** Water, steam, fire, night lights: the prompt already asks for a locked-off tripod — Seedance gets the real switch too. */
+export function wantsFixedCamera(prompt: string): boolean {
+  return /locked-off|camera does not move|tripod/i.test(prompt);
+}
 
 const PROMPT_TYPE_IDS = new Set<string>(["hotspring", "pool", "night", "fire", "kiln", "food", "interior", "view", "nature"]);
 
@@ -37,8 +67,8 @@ async function setJob(id: string, assetId: string, animateJobId: string | undefi
  * finish the same job at once: only the one that still sees the job pending attaches; the others drop
  * their copy, so the photo never points at a file another poller deleted.
  */
-async function attachClip(id: string, assetId: string, jobId: string, buffer: Buffer): Promise<Project> {
-  const videoFile = await saveVideoClip(id, assetId, await smoothClip(buffer));
+async function attachClip(id: string, assetId: string, jobId: string, buffer: Buffer, full = false): Promise<Project> {
+  const videoFile = await saveVideoClip(id, assetId, await smoothClip(buffer), { full });
   let previous: string | undefined;
   let attached = false;
   try {
@@ -98,7 +128,11 @@ export async function startAssetAnimate(
   const vertical = await crop916(bytes, await ensureFocusX(id, assetId, bytes).catch(() => 0.5)).catch(() => bytes);
   const still = imageDataUri(vertical, vertical === bytes ? asset.file : "still.jpg");
   // 사람 없는 장소 컷: 마지막 장면도 원본 사진 → 차·사람이 들어와 머무는 영상이 안 나온다 (메이 12/13 자갈 마당 트럭)
-  const prediction = await createI2vPrediction(settings, still, prompt, people === "none" ? still : undefined);
+  const prediction = await createI2vPrediction(settings, still, prompt, people === "none" ? still : undefined, {
+    durationSec: clipSecondsFor(project, assetId),
+    // 메이 12/14: no locked camera — every clip gets a camera move
+    cameraFixed: false,
+  });
   return { project: await setJob(id, assetId, prediction.id), status: "starting" };
 }
 
@@ -117,7 +151,7 @@ export async function stopAssetAnimate(id: string, assetId: string): Promise<Ani
     const url = outputFileUrl(prediction.output);
     if (url) {
       try {
-        return { project: await attachClip(id, assetId, jobId, await downloadPredictionFile(url, { settings, id: jobId })), status: "succeeded" };
+        return { project: await attachClip(id, assetId, jobId, await downloadPredictionFile(url, { settings, id: jobId }), startsOnPhoto(prediction)), status: "succeeded" };
       } catch {
         /* could not take it — clear the job below so the photo can be made again */
       }
@@ -140,7 +174,7 @@ export async function pollAssetAnimate(id: string, assetId: string): Promise<Ani
   if (prediction.status === "succeeded") {
     const url = outputFileUrl(prediction.output);
     if (!url) return { project: await setJob(id, assetId, undefined), status: "failed", error: missingOutputMessage(prediction) };
-    return { project: await attachClip(id, assetId, asset.animateJobId, await downloadPredictionFile(url, { settings, id: asset.animateJobId })), status: "succeeded" };
+    return { project: await attachClip(id, assetId, asset.animateJobId, await downloadPredictionFile(url, { settings, id: asset.animateJobId }), startsOnPhoto(prediction)), status: "succeeded" };
   }
   if (prediction.status === "failed" || prediction.status === "canceled") {
     return {

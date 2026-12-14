@@ -16,10 +16,10 @@ export function transitionFramesFor(template: TemplateId): number {
 }
 /** Silence kept after a narration line so it is not cut by the next transition. */
 /** Breath after each line; TTS edge silence is trimmed at generation, so this is the whole gap. */
-const NARRATION_TAIL_SEC = 0.08;
+export const NARRATION_TAIL_SEC = 0.08;
 
 /** One cut inside a scene: the photo, plus its AI clip when one was uploaded. */
-export type VideoShot = { imageSrc: string; videoSrc: string | null; videoSec?: number; /** 「여기까지만 쓰기」 */ endSec?: number; /** 「여기부터 쓰기」 */ startSec?: number };
+export type VideoShot = { imageSrc: string; videoSrc: string | null; videoSec?: number; /** clip starts on the photo: no lead trim */ full?: boolean; /** 「여기까지만 쓰기」 */ endSec?: number; /** 「여기부터 쓰기」 */ startSec?: number };
 
 /** The clip length saved in its file name by saveVideoClip ("…-clip-xxxx-d4.03.mp4"). */
 export function clipSecFromFile(file: string | undefined): number | undefined {
@@ -102,7 +102,7 @@ export function buildVideoProps(project: Project, resolveFile: (file: string) =>
     const shots = [scene.assetId, ...scene.extraAssetIds].flatMap((assetId) => {
       const asset = assetId ? assetsById.get(assetId) : undefined;
       if (!asset) return [];
-      return [{ imageSrc: resolveFile(asset.file), videoSrc: asset.videoFile ? resolveFile(asset.videoFile) : null, videoSec: clipSecFromFile(asset.videoFile), endSec: asset.videoFile && asset.clipEndSec ? asset.clipEndSec : undefined, startSec: asset.videoFile && asset.clipStartSec ? asset.clipStartSec : undefined }];
+      return [{ imageSrc: resolveFile(asset.file), videoSrc: asset.videoFile ? resolveFile(asset.videoFile) : null, videoSec: clipSecFromFile(asset.videoFile), ...(asset.videoFile && /-full(-d\d|\.)/.test(asset.videoFile) ? { full: true } : {}), endSec: asset.videoFile && asset.clipEndSec ? asset.clipEndSec : undefined, startSec: asset.videoFile && asset.clipStartSec ? asset.clipStartSec : undefined }];
     });
     return {
       id: scene.id,

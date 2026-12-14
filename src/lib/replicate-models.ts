@@ -1,11 +1,17 @@
 /** Replicate official image-to-video models used instead of a manual Google Flow export. */
-export const DEFAULT_REPLICATE_MODEL = "wan-video/wan-2.2-i2v-fast";
+export const DEFAULT_REPLICATE_MODEL = "bytedance/seedance-1-pro-fast";
+/**
+ * 메이 12/14 비교(객실·해변·수영장): Wan 2.2는 사람·차가 갑자기 들어오고 흔들림 → Seedance 1 Pro Fast 720p로.
+ * 컷 하나가 평균 1.8초라 2초로 만들고, 2.2초 넘는 컷만 3초. 초당 $0.025 (2초 $0.05 · 3초 $0.075).
+ */
+export const SEEDANCE_FAST = "bytedance/seedance-1-pro-fast";
+export const SEEDANCE_FAST_USD_PER_SEC = 0.025;
 
 export const REPLICATE_I2V_MODELS = [
   {
-    id: "wan-video/wan-2.2-i2v-fast",
-    label: "Wan 2.2 Fast",
-    hint: "싸고 빠름 · 약 5초 · 숙소 사진 움직임용 기본값",
+    id: "bytedance/seedance-1-pro-fast",
+    label: "Seedance 1 Pro Fast (추천)",
+    hint: "720p · 컷 길이에 맞춰 2~3초 · 사진을 잘 지키고 덜 흔들림 · 1개 약 70~110원",
   },
   {
     id: "bytedance/seedance-1-lite",
@@ -19,6 +25,12 @@ export const REPLICATE_I2V_MODELS = [
   },
 ] as const;
 
+/**
+ * 예전 기본값 Wan 2.2 Fast(대부분 수강생 설정에 그대로 저장됨)는 Seedance 1 Pro Fast로 바꿔 쓴다 (메이 12/14 배포).
+ * 직접 고른 다른 모델(Seedance Lite·Kling)은 그대로.
+ */
+export const RETIRED_REPLICATE_MODELS = ["wan-video/wan-2.2-i2v-fast"];
+
 export type ReplicateModelId = (typeof REPLICATE_I2V_MODELS)[number]["id"];
 
 /**
@@ -27,6 +39,7 @@ export type ReplicateModelId = (typeof REPLICATE_I2V_MODELS)[number]["id"];
  * shortcut: fixed table, check replicate.com model pages when prices change.
  */
 export const CLIP_COST_USD: Record<string, number> = {
+  "bytedance/seedance-1-pro-fast": 0.06,
   "wan-video/wan-2.2-i2v-fast": 0.05,
   "bytedance/seedance-1-lite": 0.18,
   "kwaivgi/kling-v2.5-turbo-pro": 0.35,

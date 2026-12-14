@@ -36,6 +36,8 @@ describe("replicate i2v", () => {
     expect(modelIdFor({ replicateModel: "" })).toBe(DEFAULT_REPLICATE_MODEL);
     expect(modelIdFor({ replicateModel: "someone/unknown" })).toBe(DEFAULT_REPLICATE_MODEL);
     expect(modelIdFor({ replicateModel: "kwaivgi/kling-v2.5-turbo-pro" })).toBe("kwaivgi/kling-v2.5-turbo-pro");
+    // 예전 기본값 Wan이 저장된 설정 → Seedance 1 Pro Fast (메이 12/14)
+    expect(modelIdFor({ replicateModel: "wan-video/wan-2.2-i2v-fast" })).toBe("bytedance/seedance-1-pro-fast");
   });
 
   it("encodes jpg stills and rejects formats Replicate will not take", () => {
