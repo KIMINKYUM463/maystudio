@@ -6,6 +6,15 @@ import { buildSeasonPrompt, defaultPeople, effectivePeople, resolveSeason } from
 import type { Asset, Project } from "../types";
 import { deleteProjectFile, inspectImage } from "./assets";
 import { BadRequestError } from "./http";
+import { imageMime, layoutMatch, MIN_LAYOUT_MATCH } from "./season-guard";
+
+/** Never swap the photo for a picture of some other place (see season-guard). */
+async function rejectUnrelated(source: Buffer, image: Buffer): Promise<void> {
+  const match = await layoutMatch(source, image).catch(() => 1);
+  if (match < MIN_LAYOUT_MATCH) {
+    throw new BadRequestError("AI가 원본과 전혀 다른 곳을 그렸어요. 원본 사진은 그대로 뒀으니 한 번 더 눌러 주세요.");
+  }
+}
 import {
   createSeasonImagePrediction,
   downloadPredictionFile,
@@ -67,7 +76,7 @@ async function geminiSeasonImage(key: string, jpeg: Buffer, prompt: string, fami
     method: "POST",
     headers: { "x-goog-api-key": key, "content-type": "application/json" },
     body: JSON.stringify({
-      contents: [{ parts: [{ inlineData: { mimeType: "image/jpeg", data: jpeg.toString("base64") } }, ...familyPart, { text: prompt }] }],
+      contents: [{ parts: [{ inlineData: { mimeType: imageMime(jpeg), data: jpeg.toString("base64") } }, ...familyPart, { text: prompt }] }],
       generationConfig: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: "9:16" } },
     }),
   });
@@ -111,6 +120,7 @@ export async function startSeasonImage(id: string, assetId: string): Promise<Sea
     await setJob(id, assetId, jobId);
     try {
       const image = await geminiSeasonImage(settings.geminiKey.trim(), bytes, prompt, familyPhoto);
+      await rejectUnrelated(bytes, image);
       return { project: await attachSeasonImage(id, assetId, jobId, image), status: "succeeded" };
     } catch (error) {
       await setJob(id, assetId, undefined);
@@ -176,6 +186,18 @@ export async function pollSeasonImage(id: string, assetId: string): Promise<Seas
     const url = outputFileUrl(prediction.output);
     if (!url) return { project: await setJob(id, assetId, undefined), status: "failed", error: missingOutputMessage(prediction) };
     const buffer = await downloadPredictionFile(url, { settings, id: asset.seasonJobId });
+    const source = asset.preSeasonFile ?? asset.file;
+    const raw = await fs.readFile(projectFilePath(id, source)).catch(() => null);
+    if (raw) {
+      const sent = await crop916(raw, source === asset.file ? await ensureFocusX(id, assetId, raw).catch(() => 0.5) : 0.5).catch(() => raw);
+      if ((await layoutMatch(sent, buffer).catch(() => 1)) < MIN_LAYOUT_MATCH) {
+        return {
+          project: await setJob(id, assetId, undefined),
+          status: "failed",
+          error: "AI가 원본과 전혀 다른 곳을 그렸어요. 원본 사진은 그대로 뒀으니 한 번 더 눌러 주세요.",
+        };
+      }
+    }
     return { project: await attachSeasonImage(id, assetId, asset.seasonJobId, buffer), status: "succeeded" };
   }
   if (prediction.status === "failed" || prediction.status === "canceled") {
