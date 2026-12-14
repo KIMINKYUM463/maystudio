@@ -470,6 +470,15 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
     }
   }
 
+  /** 「선택한 사진 삭제」 (메이 12/15) — asks once, then deletes one by one. */
+  async function removePicked() {
+    const ids = pickedAssets.map((a) => a.id);
+    if (!ids.length || !window.confirm(`선택한 사진 ${ids.length}장을 삭제할까요? AI 영상도 같이 지워지고 되돌릴 수 없어요.`)) return;
+    for (const id of ids) await removeAsset(id);
+    setPicked(new Set());
+    toast.success(`사진 ${ids.length}장을 삭제했어요.`);
+  }
+
   function moveAsset(index: number, delta: -1 | 1) {
     editor.change("assets", (list) => {
       const target = index + delta;
@@ -776,7 +785,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
       <Card>
         <SectionTitle
           title={`사진·영상 ${assets.length}/${MAX_ASSETS}`}
-          description="쓸 사진은 '↓ 최종에 넣기'로 아래 최종 장면 칸에 보내세요. 대본은 그것만으로 만들어요. 아무것도 안 넣으면 전부 후보로 써요."
+          description="이 숙소 사진이에요. 사진을 누르면 선택되고, 「✏️ 이 컷 고치기」로 한 장씩 고쳐요."
           action={
             <div className="flex flex-wrap justify-end gap-1">
               {/* Like the live site: no 분류·모자이크·자동 영상 buttons here (classification runs on import). */}
@@ -823,6 +832,16 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                   className="rounded-full border border-line bg-surface px-3 py-1 text-xs font-semibold text-fg transition hover:border-faint disabled:opacity-50"
                 >
                   {picked.size === assets.length ? "선택 해제" : `전체 선택 (${assets.length}장)`}
+                </button>
+              ) : null}
+              {pickedAssets.length > 0 ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void removePicked()}
+                  className="rounded-full border border-danger/40 bg-surface px-3 py-1 text-xs font-semibold text-danger transition hover:bg-danger/10 disabled:opacity-50"
+                >
+                  선택한 사진 삭제 ({pickedAssets.length}장)
                 </button>
               ) : null}
               {canSeason ? (
@@ -1060,21 +1079,25 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                     ) : (
                       <p className="px-2 py-1 text-[11px] text-faint">아직 장면에 안 쓰였어요</p>
                     )}
-                    <Button
-                      size="sm"
-                      variant={asset.final ? "ghost" : "primary"}
-                      onClick={() =>
-                        editor.change("assets", (list) => list.map((a) => (a.id === asset.id ? { ...a, final: !a.final } : a)))
-                      }
-                      disabled={busy}
-                    >
-                      {asset.final ? "↑ 최종에서 빼기" : "↓ 최종에 넣기"}
-                    </Button>
                     {/* 메이 12/14 「더보기·AI 영상 관리 두 번 눌러야 열리고, 펼치면 너무 길어」 → 한 번 누르면 가운데 창 */}
-                    <Button size="sm" onClick={() => setEditingId(asset.id)}>
-                      ✏️ 이 컷 고치기
-                      {asset.review === "image" || asset.review === "video" ? <span className="ml-1 rounded bg-warning px-1 text-[10px] text-white">다시</span> : null}
-                    </Button>
+                    <div className="flex gap-1">
+                      <Button size="sm" variant="primary" className="min-w-0 flex-1" onClick={() => setEditingId(asset.id)}>
+                        ✏️ 이 컷 고치기
+                        {asset.review === "image" || asset.review === "video" ? <span className="ml-1 rounded bg-warning px-1 text-[10px] text-white">다시</span> : null}
+                      </Button>
+                      <button
+                        type="button"
+                        title="이 사진 삭제"
+                        aria-label={`${i + 1}번 사진 삭제`}
+                        disabled={busy}
+                        onClick={() => {
+                          if (window.confirm(`${i + 1}번 사진을 삭제할까요? 이 사진의 AI 영상도 같이 지워지고 되돌릴 수 없어요.`)) void removeAsset(asset.id);
+                        }}
+                        className="shrink-0 rounded-md border border-line px-2 text-xs text-muted hover:border-danger hover:text-danger disabled:opacity-50"
+                      >
+                        삭제
+                      </button>
+                    </div>
                   </div>
                 </li>
               ))}
@@ -1096,37 +1119,6 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
             }}
           />
         ) : null}
-        {/* 최종 장면: photos sent down with "↓ 최종에 넣기" — the script uses only these. */}
-        <div className="mt-6 rounded-2xl border-2 border-dashed border-accent/30 bg-accent/[0.03] p-4">
-          <h3 className="text-sm font-bold">
-            최종 장면 <span className="text-accent">{assets.filter((a) => a.final).length}</span>
-          </h3>
-          {assets.some((a) => a.final) ? (
-            <>
-              <p className="mt-1 text-xs text-muted">대본은 이 사진들만으로 만들어요. 순서는 위 사진 순서를 따라요. 넣고 뺀 뒤에는 대본을 다시 만들어 주세요.</p>
-              <ol className="mt-3 flex gap-2 overflow-x-auto pb-1">
-                {assets
-                  .filter((a) => a.final)
-                  .map((a, n) => (
-                    <li key={a.id} className="relative w-24 shrink-0 overflow-hidden rounded-lg border border-line bg-surface">
-                      {/* eslint-disable-next-line @next/next/no-img-element -- user media served by our own API */}
-                      <img src={projectFileUrl(project.id, a.file)} alt={a.label} className="aspect-[4/5] w-full object-cover" />
-                      <span className="absolute top-1 left-1 rounded bg-black/70 px-1 text-[10px] font-bold text-white">{n + 1}</span>
-                      <button
-                        type="button"
-                        onClick={() => editor.change("assets", (list) => list.map((x) => (x.id === a.id ? { ...x, final: false } : x)))}
-                        className="block w-full py-1 text-[11px] text-muted hover:text-danger"
-                      >
-                        빼기
-                      </button>
-                    </li>
-                  ))}
-              </ol>
-            </>
-          ) : (
-            <p className="mt-1 text-xs text-muted">아직 비어 있어요. 위 사진에서 &lsquo;↓ 최종에 넣기&rsquo;를 누르면 여기로 와요. 비어 있으면 위 사진 전부를 후보로 써요.</p>
-          )}
-        </div>
         <p className="mt-3 text-xs text-faint">
           순서를 바꾼 뒤에는 대본을 다시 만들어야 장면에 반영돼요. 사진만 있으면 천천히 확대·이동하는 효과가 들어가고, 영상이
           있으면 그 영상이 재생돼요.{" "}
@@ -1199,6 +1191,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                   <button
                     type="button"
                     onClick={() => {
+                      if (!window.confirm(`${i + 1}번 사진을 삭제할까요? 이 사진의 AI 영상도 같이 지워지고 되돌릴 수 없어요.`)) return;
                       setEditingId(null);
                       void removeAsset(asset.id);
                     }}
