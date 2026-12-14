@@ -16,6 +16,7 @@ export function transitionFramesFor(template: TemplateId): number {
 }
 /** Silence kept after a narration line so it is not cut by the next transition. */
 /** Breath after each line; TTS edge silence is trimmed at generation, so this is the whole gap. */
+/** 메이 12/15: 「문장 사이 쉼」 조절은 화면에서 뺐다 — 예전에 바꿔 둔 값(style.sentenceGapSec)도 쓰지 않고 모두 이 값. */
 export const NARRATION_TAIL_SEC = 0.08;
 
 /** One cut inside a scene: the photo, plus its AI clip when one was uploaded. */
@@ -96,7 +97,7 @@ export function buildVideoProps(project: Project, resolveFile: (file: string) =>
     joinedSec += scene.audioDurationSec;
     const isLast = index === project.scenes.length - 1;
     const frames = Math.round(joinedSec * FPS) - from;
-    return isLast ? frames + Math.round((project.style.sentenceGapSec ?? NARRATION_TAIL_SEC) * FPS) : frames + overlap;
+    return isLast ? frames + Math.round((NARRATION_TAIL_SEC) * FPS) : frames + overlap;
   };
   const scenes = project.scenes.map<VideoScene>((scene, index) => {
     const shots = [scene.assetId, ...scene.extraAssetIds].flatMap((assetId) => {
@@ -112,7 +113,12 @@ export function buildVideoProps(project: Project, resolveFile: (file: string) =>
       subCaption: scene.subCaption,
       narration: scene.narration,
       camera: scene.camera,
-      durationInFrames: joinedFrames(scene, index) ?? Math.round(sceneDurationSec(scene, useAudio, project.style.sentenceGapSec ?? NARRATION_TAIL_SEC) * FPS),
+      durationInFrames:
+        joinedFrames(scene, index) ??
+        Math.round(sceneDurationSec(scene, useAudio, NARRATION_TAIL_SEC) * FPS) +
+          // 메이 12/15 수강생(피시오디오) 「음성이 겹쳐서 들려」: 문장마다 따로 녹음한 목소리는 장면이 전환 길이(0.3초)만큼 겹치면서
+          // 다음 문장이 앞 문장 끝을 덮었다(쉼 0.08초 < 전환 0.3초). 한 번 녹음처럼 마지막 장면 말고는 전환만큼 늘려 겹치지 않게.
+          (useAudio && scene.audioFile && scene.audioDurationSec && index < project.scenes.length - 1 ? overlap : 0),
       audioSrc: useAudio && scene.audioFile ? resolveFile(scene.audioFile) : null,
       wordStarts: useAudio && scene.audioFile ? scene.wordStarts : undefined,
       subtitleSplits: scene.subtitleSplits,
