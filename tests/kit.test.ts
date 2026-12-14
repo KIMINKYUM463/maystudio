@@ -82,7 +82,7 @@ describe("AI video prompts", () => {
   });
   it("always pins the scene and switches the people clause", () => {
     const empty = buildVideoPrompt("hotspring", false);
-    expect(empty).toContain("soft steam rises");
+    expect(empty).toContain("keeps rising and drifting");
     expect(empty).toContain("No people appear.");
     expect(empty).toContain("straight lines stay perfectly straight");
     const people = buildVideoPrompt("interior", true);

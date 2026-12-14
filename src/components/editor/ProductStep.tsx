@@ -3,9 +3,9 @@
 import { MediaZoom, type ZoomItem } from "./MediaZoom";
 import { fixText, REVIEW_FIXES } from "@/lib/script/review-fixes";
 import { openSettings } from "@/components/settings/SettingsDialog";
-import { fetchPageWithHelper, helperFetchFailMessage, helperPresent, lastHelperFetchError, staleHelperConnection, onFlowResults, photoDataUrl, sendFlowBatch, verticalPhotoDataUrl, type FlowJob } from "@/lib/client/flow-helper";
+import { fetchPageWithHelper, helperFetchFailMessage, helperOlderThan, helperPresent, helperVersion, lastHelperFetchError, staleHelperConnection, onFlowResults, photoDataUrl, sendFlowBatch, verticalPhotoDataUrl, type FlowJob } from "@/lib/client/flow-helper";
 import { useEffect, useRef, useState, type DragEvent } from "react";
-import { buildVideoPrompt, detectPromptType, finalVideoPrompt, labelHasPeople } from "@/lib/script/video-prompts";
+import { labelHints, buildVideoPrompt, detectPromptType, finalVideoPrompt, labelHasPeople } from "@/lib/script/video-prompts";
 import { toast } from "@/components/toast";
 import { Button, Card, Field, inputClass, SectionTitle, cx } from "@/components/ui";
 import { api, errorMessage, projectFileUrl } from "@/lib/client/api";
@@ -14,14 +14,17 @@ import { videoPoster } from "@/lib/client/video-poster";
 import { planMediaUpload } from "@/lib/media-pair";
 import { animateTargets, type PhotoGroup } from "@/lib/photo-groups";
 import { quoteFromNotes } from "@/lib/review-quote";
-import { CLIP_COST_USD, DEFAULT_REPLICATE_MODEL, KRW_PER_USD, RETIRED_REPLICATE_MODELS, SEASON_IMAGE_COST_USD } from "@/lib/replicate-models";
-import { buildSeasonPrompt, defaultPeople, effectivePeople, isSharedBath, resolveSeason, SEASON_LABELS, type PeopleMode } from "@/lib/script/season-prompts";
+import { refLook, refReelFor } from "@/lib/stay-ref";
+import { CLIP_COST_USD, DEFAULT_REPLICATE_MODEL, KRW_PER_USD, RETIRED_REPLICATE_MODELS, SEASON_IMAGE_COST_USD, STEAM_COVER_COST_USD } from "@/lib/replicate-models";
+import { isHotWaterLabel, buildSeasonPrompt, defaultPeople, effectivePeople, isSharedBath, resolveSeason, SEASON_LABELS, type PeopleMode } from "@/lib/script/season-prompts";
 import { replicateReady, visionReady } from "@/lib/settings-view";
 import { CATEGORIES, MAX_ASSETS, SEASONS, type Category, type Product, type Project, type Season } from "@/lib/types";
 import { animatePath, AssetVideoClip, keepPolling, REPLICATE_KEEP_NOTICE, stopAnimate, VIDEO_ACCEPT, waitForAnimate, type AnimateResult } from "./AssetVideoClip";
 import type { StepProps } from "./useProjectEditor";
 import { PhoneCoupangImport, type CopiedPage } from "./PhoneCoupangImport";
 import { webFolder } from "@/lib/client/web-folder";
+import { RefVideoCard } from "./RefVideoCard";
+import { OwnPromptBox } from "./OwnPromptBox";
 
 type SeasonResult = { project: Project; status: "starting" | "processing" | "succeeded" | "failed"; error?: string };
 
@@ -118,6 +121,10 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
     ),
   ];
   const [zoom, setZoom] = useState<ZoomItem | null>(null);
+  /** The photo open in the 「이 컷 고치기」 window. */
+  const [editingId, setEditingId] = useState<string | null>(null);
+  /** 「다른 사진 고르기」 grid open in the edit window. */
+  const [pickingOther, setPickingOther] = useState(false);
   const [classifying, setClassifying] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -203,13 +210,14 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
           toast.info("여기어때는 메이 Flow 도우미가 있어야 가져올 수 있어요. 도우미를 설치·새로고침해 주세요.");
         else if (lastHelperFetchError === "no-helper" && !webFolder()) toast.info("메이 Flow 도우미가 없어서 객실·가격 없이 가져와요.");
         // 메이 12/13 수강생: 도우미가 있는데도 「도우미가 없어서」라고 나왔다 — 도우미가 페이지를 못 읽은 진짜 이유를 말한다.
+        // 메이 12/14 「도우미를 새로 받아 주셔야 쿠팡 수집을 해온다고 해줘」: 0.6.5까지는 쿠팡 탭을 끝없이 기다리다 멈췄다.
+        else if (lastHelperFetchError === "timeout" && helperOlderThan(await helperVersion().catch(() => null), "0.6.6"))
+          toast.error("메이 Flow 도우미를 새로 받아 주셔야 쿠팡에서 사진·객실을 가져와요. 위쪽 「Flow 도우미 받기」에서 새로 받아 설치한 뒤 이 화면을 새로고침해 주세요.");
         else toast.error(helperFetchFailMessage(lastHelperFetchError));
         // 웹사이트판은 사이트가 쿠팡을 직접 못 읽는다. 메이 12/14 「객실 칸을 못 찾았으면 없이라도 사진을 가져와야지」:
         // 그냥 멈추지 말고 쿠팡 페이지에서 「메이」로 복사해 붙여 넣는 칸을 바로 연다(도우미 없이 사진·객실이 들어온다).
-        if (webFolder()) {
-          if (/coupang\.com/.test(target)) setPhoneLink(target);
-          return;
-        }
+        // 메이 12/14 「이 방법이 너무 복잡해, 수강생들 못 할 거야」: 실패했다고 「메이」 복사 칸을 자동으로 열지 않는다.
+        if (webFolder()) return;
       }
       const { imported } = await editor.run(() =>
         api<{
@@ -298,10 +306,14 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                 familyMembers: settings?.familyMembers,
                 momSleeves: settings?.momSleeves,
                 hasFamilyPhoto: peopleMode === "family" && Boolean(familyRef),
+                look: refLook(refReelFor(project.product)),
               })
-            : asset.videoPrompt
-              ? finalVideoPrompt(asset.videoPrompt, people)
-              : buildVideoPrompt(detectPromptType(asset.label, asset.group), people);
+            : asset.videoPromptKo?.trim()
+              ? // Flow 에이전트는 한국어도 알아들어서 수강생이 쓴 한국어를 그대로 보낸다.
+                finalVideoPrompt(asset.videoPromptKo.trim(), people)
+              : asset.videoPrompt
+                ? finalVideoPrompt(asset.videoPrompt, people)
+                : buildVideoPrompt(detectPromptType(asset.label, asset.group), people);
         // 검수 고칠 점이 있으면 어느 버튼으로 보내든 같이 넣는다. Flow 에이전트는 한국어 메모도 알아듣는다.
         const marked = asset.review === kind || (asset.review === "image" && kind === "image") || (asset.review === "video" && kind === "video");
         const fix =
@@ -316,7 +328,11 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
             kind === "image"
               ? await photoDataUrl(projectFileUrl(project.id, asset.preSeasonFile ?? asset.file))
               : await verticalPhotoDataUrl(projectFileUrl(project.id, asset.file), await photoFocusX(project.id, asset)),
-          prompt: fix ? `${prompt} Fix from review: ${fix}` : prompt,
+          prompt: (() => {
+            const own = kind === "image" && asset.imagePromptKo?.trim() ? ` The creator's own description of this picture (Korean, follow it first): ${asset.imagePromptKo.trim()}` : "";
+            const hinted = kind === "video" ? [prompt, labelHints(asset.label)].filter(Boolean).join(" ") : `${prompt}${own}`;
+            return fix ? `${hinted} Fix from review: ${fix}` : hinted;
+          })(),
           kind,
           // 메이 12/13: 「Nano Banana Pro」를 이름으로 부탁하면 Pro가 없는 계정에서 Flow가 「어떤 모델로 할까요?」 하고 멈췄다 →
           // 모델 이름 없이 보내 그 계정의 기본 이미지 모델로 만든다.
@@ -535,8 +551,8 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
   }
 
   /** Photo → seasonal 9:16 image (the instructor's step before the AI clip). Clips already made are skipped. */
-  async function seasonImages(targets: typeof assets, key: string) {
-    const todo = targets.filter((a) => !a.videoFile && !a.animateJobId);
+  async function seasonImages(targets: typeof assets, key: string, allowClip = false) {
+    const todo = targets.filter((a) => (allowClip || !a.videoFile) && !a.animateJobId);
     if (todo.length === 0) {
       toast.error("AI 영상이 이미 붙은 사진은 계절 이미지로 바꿀 수 없어요.");
       return;
@@ -553,9 +569,44 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
           toast.error(`${asset.label || "사진"}: ${errorMessage(error)}`);
         }
       }
-      if (ok > 0) toast.success(`${SEASON_LABELS[season]} 이미지 ${ok}장으로 바꿨어요. 마음에 들면 AI 영상으로 만들어 보세요.`);
+      if (ok > 0 && todo.every((a) => a.videoFile)) toast.success("새 이미지를 만들었어요. 마음에 들면 「이 이미지로 영상 다시 만들기」를 눌러 주세요.");
+      else if (ok > 0) toast.success(`${SEASON_LABELS[season]} 이미지 ${ok}장으로 바꿨어요. 마음에 들면 AI 영상으로 만들어 보세요.`);
     } finally {
       setSeasoning(null);
+    }
+  }
+
+  /** Draft image on a photo with a clip: make the new clip from it (the old clip stays until it is done), or throw it away. */
+  const [draftAnimating, setDraftAnimating] = useState<string | null>(null);
+  async function animateDraft(asset: (typeof assets)[number]) {
+    setDraftAnimating(asset.id);
+    try {
+      // 폰 촬영 images have nobody in them, so only 등장인물 or a photo that already shows people keeps people.
+      const peopleMode = asset.people === "family" || labelHasPeople(asset.label) ? "same" : "none";
+      await editor.run(() => api<AnimateResult>(animatePath(project.id, asset.id), { method: "POST", json: { fromDraft: true, peopleMode } }));
+      await waitForAnimate(editor, project.id, asset.id);
+      toast.success("새 이미지로 영상을 다시 만들었어요.");
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setDraftAnimating(null);
+    }
+  }
+  async function replaceImage(asset: (typeof assets)[number], file: File) {
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      await editor.run(() => api<{ project: Project }>(`/api/projects/${project.id}/assets/${encodeURIComponent(asset.id)}/flow-image`, { method: "POST", body: form }));
+      toast.success(asset.videoFile ? "사진을 올렸어요. 마음에 들면 「이 이미지로 영상 다시 만들기」를 눌러 주세요." : "사진을 바꿨어요. 「원래 사진으로」를 누르면 되돌아가요.");
+    } catch (error) {
+      toast.error(errorMessage(error));
+    }
+  }
+  async function discardDraft(assetId: string) {
+    try {
+      await editor.run(() => api<{ project: Project }>(`${seasonPath(project.id, assetId)}?draft=1`, { method: "DELETE" }));
+    } catch (error) {
+      toast.error(errorMessage(error));
     }
   }
 
@@ -574,6 +625,9 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
   const season = resolveSeason(project.style.season);
   const busy = batching || seasoning !== null;
   const pickedAssets = assets.filter((a) => picked.has(a.id));
+  // 첫 컷이 겨울 온천이면 그 한 장은 Pro로 만들어진다 (season-asset seasonModelFor와 같은 규칙)
+  const coverAsset = assets.find((a) => a.id === project.scenes[0]?.assetId);
+  const steamCover = season === "winter" && Boolean(coverAsset && isHotWaterLabel(coverAsset.label) && pickedAssets.some((a) => a.id === coverAsset.id));
   const savedModel = settings?.replicateModel ?? "";
   const clipCost = (RETIRED_REPLICATE_MODELS.includes(savedModel) ? undefined : CLIP_COST_USD[savedModel]) ?? CLIP_COST_USD[DEFAULT_REPLICATE_MODEL];
 
@@ -617,6 +671,8 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
           다르게 바꾸지 마세요.
         </p>
       </Card>
+
+      {product.category === "stay" ? <RefVideoCard project={project} editor={editor} settings={settings} /> : null}
 
       <Card>
         <SectionTitle title="상품 정보" description="비어 있는 칸만 자동으로 채워지고, 직접 고친 내용은 덮어쓰지 않아요." />
@@ -711,21 +767,6 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
               </label>
             </div>
           </Field>
-          <label className="flex cursor-pointer items-start gap-3 sm:col-span-2">
-            <input
-              type="checkbox"
-              className="mt-1"
-              checked={product.visited}
-              onChange={(e) => setProduct({ visited: e.target.checked })}
-            />
-            <span>
-              <span className="text-sm font-semibold">직접 다녀온 숙소예요 (1인칭 후기 말투)</span>
-              <span className="block text-xs text-faint">
-                켜면 &apos;너무 좋더라구요 · 힐링 제대로 하고왔어요&apos;처럼 경험담으로 써요. 안 가본 곳을 다녀온 것처럼 쓰면
-                표시광고법상 기만 광고가 될 수 있어 꺼두면 추천 말투(&apos;딱 좋아요&apos;)로 바뀌어요.
-              </span>
-            </span>
-          </label>
         </div>
       </Card>
       </>
@@ -811,10 +852,12 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                   onClick={() => void seasonImages(pickedAssets, "batch")}
                   loading={seasoning === "batch"}
                   disabled={uploading || busy}
-                  title={`사진을 ${SEASON_LABELS[season]} 느낌의 9:16 이미지로 먼저 바꿔요. 한 장에 약 ${Math.round(SEASON_IMAGE_COST_USD * KRW_PER_USD)}원 · 제미나이 나노바나나 2.1 요금`}
+                  title={`사진을 ${SEASON_LABELS[season]} 느낌의 9:16 이미지로 먼저 바꿔요. 한 장에 약 ${Math.round(SEASON_IMAGE_COST_USD * KRW_PER_USD)}원 · 제미나이 나노바나나 3${steamCover ? ` · 첫 컷 온천은 김을 살리려고 나노바나나 Pro(약 ${Math.round(STEAM_COVER_COST_USD * KRW_PER_USD)}원)` : ""}`}
                 >
                   선택한 {pickedAssets.length}장 {SEASON_LABELS[season]} 이미지로 · 약{" "}
-                  {Math.round(pickedAssets.length * SEASON_IMAGE_COST_USD * KRW_PER_USD).toLocaleString("ko-KR")}원
+                  {Math.round(
+                    (pickedAssets.length * SEASON_IMAGE_COST_USD + (steamCover ? STEAM_COVER_COST_USD - SEASON_IMAGE_COST_USD : 0)) * KRW_PER_USD,
+                  ).toLocaleString("ko-KR")}원
                 </Button>
               ) : null}
               {pickedAssets.length > 0 ? (
@@ -901,9 +944,25 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
           ) : (
             <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 xl:grid-cols-4">
               {assets.map((asset, i) => (
-                <li key={asset.id} className="min-w-0 overflow-hidden rounded-xl border border-line bg-surface-2">
+                <li
+                  key={asset.id}
+                  className={cx("min-w-0 overflow-hidden rounded-xl border bg-surface-2", picked.has(asset.id) ? "border-accent ring-2 ring-accent" : "border-line")}
+                >
                   {/* 메이 12/13: 휴대폰도 한 줄에 2개. 카드 안 버튼·선택 칸은 카드 폭을 넘지 않게(min-w-0) 줄였다. */}
-                  <div className="relative aspect-[4/5]">
+                  {/* 메이 12/14: 사진 아무 데나 눌러도 선택 (확대·선택·멈추기 버튼은 그대로) */}
+                  <div
+                    className="relative aspect-[4/5] cursor-pointer"
+                    onClick={(e) => {
+                      if ((e.target as HTMLElement).closest("button, label, input, a, video[controls]")) return;
+                      if (busy || asset.animateJobId || asset.seasonJobId) return;
+                      setPicked((prev) => {
+                        const next = new Set(prev);
+                        if (next.has(asset.id)) next.delete(asset.id);
+                        else next.add(asset.id);
+                        return next;
+                      });
+                    }}
+                  >
                     {asset.videoFile ? (
                       <GridClip
                         src={projectFileUrl(project.id, asset.videoFile)}
@@ -995,7 +1054,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                   </div>
                   <div className="flex min-w-0 flex-col gap-2 p-2">
                     {lineOf(asset.id) ? (
-                      <p className="line-clamp-2 rounded-md bg-accent/[0.06] px-2 py-1 text-[11px] leading-snug text-fg" title={lineOf(asset.id)}>
+                      <p className="line-clamp-2 rounded-md bg-accent/[0.06] px-2 py-1 text-[13px] leading-snug text-fg" title={lineOf(asset.id)}>
                         🎬 {lineOf(asset.id)}
                       </p>
                     ) : (
@@ -1011,225 +1070,11 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                     >
                       {asset.final ? "↑ 최종에서 빼기" : "↓ 최종에 넣기"}
                     </Button>
-                    <input
-                      aria-label={`${i + 1}번 사진 라벨`}
-                      className={cx(inputClass, "py-1.5 text-xs")}
-                      placeholder="라벨 (오션뷰, 객실…)"
-                      maxLength={30}
-                      value={asset.label}
-                      onChange={(e) =>
-                        editor.change("assets", (list) =>
-                          list.map((a) => (a.id === asset.id ? { ...a, label: e.target.value } : a)),
-                        )
-                      }
-                    />
-                    {/* 메이 12/13: 크롬 「동영상을 다른 이름으로 저장」이 안 되는 사람이 있어서 직접 저장 버튼 */}
-                    <div className="flex flex-wrap gap-1.5 text-xs">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void saveFromUrl(projectFileUrl(project.id, asset.file), `${i + 1}번_${asset.label || "사진"}.jpg`).catch((error) =>
-                            toast.error(errorMessage(error)),
-                          )
-                        }
-                        className="flex-1 rounded-md border border-line bg-surface px-2 py-1.5 font-semibold text-fg hover:border-accent"
-                      >
-                        ⬇ 이미지
-                      </button>
-                      {asset.videoFile ? (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void saveFromUrl(
-                              projectFileUrl(project.id, asset.videoFile!),
-                              `${i + 1}번_${asset.label || "영상"}.${asset.videoFile!.split(".").pop() || "mp4"}`,
-                            ).catch((error) => toast.error(errorMessage(error)))
-                          }
-                          className="flex-1 rounded-md border border-line bg-surface px-2 py-1.5 font-semibold text-fg hover:border-accent"
-                        >
-                          ⬇ 영상
-                        </button>
-                      ) : null}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => removeAsset(asset.id)}
-                      className="self-center text-sm text-muted underline-offset-2 hover:text-danger hover:underline"
-                    >
-                      삭제
-                    </button>
-                    <details className="text-xs">
-                      <summary className="cursor-pointer text-muted hover:text-fg">더보기</summary>
-                      <div className="mt-2 flex flex-col gap-2">
-                    <div className="flex items-center gap-1">
-                      <Button size="sm" variant="ghost" onClick={() => moveAsset(i, -1)} disabled={i === 0} aria-label="앞으로">
-                        ←
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => moveAsset(i, 1)}
-                        disabled={i === assets.length - 1}
-                        aria-label="뒤로"
-                      >
-                        →
-                      </Button>
-                    </div>
-                    {asset.credit ? (
-                      <a
-                        href={asset.credit.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="truncate text-[11px] text-muted underline-offset-2 hover:text-fg hover:underline"
-                        title={`${asset.credit.title} — ${asset.credit.author} (${asset.credit.license}). 캡션에 출처가 자동으로 들어가요.`}
-                      >
-                        무료 풍경 · {asset.credit.license} · {asset.credit.author}
-                      </a>
-                    ) : null}
-                    {asset.originalFile ? (
-                      <button
-                        type="button"
-                        onClick={() => void blurFaces(asset.id)}
-                        disabled={facing !== null}
-                        className="self-end text-xs text-muted underline-offset-2 hover:text-fg hover:underline disabled:opacity-50"
-                      >
-                        {facing === asset.id ? "되돌리는 중…" : "모자이크 취소"}
-                      </button>
-                    ) : null}
-                    {/* 검수 (우리 검수 페이지 방식): 좋음 / 이미지 다시 / 영상만 다시 / 빼기 + 고칠 점 버튼 + 한국어 메모 */}
-                    <div className={cx("rounded-lg border p-2", asset.review && asset.review !== "ok" ? "border-warning/60 bg-warning/5" : "border-line")}>
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="text-[11px] font-bold text-muted">검수</span>
-                        {asset.revision ? <span className="rounded bg-accent px-1.5 py-0.5 text-[10px] font-bold text-white">다시 만듦 v{asset.revision}</span> : null}
-                      </div>
-                      <div className="mt-1 grid grid-cols-2 gap-1" role="radiogroup" aria-label={`${asset.label} 검수`}>
-                        {([
-                          ["ok", "좋음"],
-                          ["image", "이미지 다시"],
-                          ["video", "영상만 다시"],
-                          ["drop", "빼기"],
-                        ] as const).map(([value, text]) => (
-                          <button
-                            key={value}
-                            type="button"
-                            role="radio"
-                            aria-checked={(asset.review ?? "ok") === value}
-                            onClick={() => setReview(asset.id, { review: value })}
-                            className={cx(
-                              "rounded-md border px-1 py-1 text-[11px] font-semibold",
-                              (asset.review ?? "ok") === value ? "border-accent bg-accent text-white" : "border-line bg-surface hover:border-faint",
-                            )}
-                          >
-                            {text}
-                          </button>
-                        ))}
-                      </div>
-                      {asset.review === "image" || asset.review === "video" ? (
-                        <>
-                          <div className="mt-1.5 flex flex-wrap gap-1">
-                            {REVIEW_FIXES.filter((f) => f.for === "both" || f.for === asset.review).map((f) => {
-                              const on = asset.reviewFixes?.includes(f.id) ?? false;
-                              return (
-                                <button
-                                  key={f.id}
-                                  type="button"
-                                  aria-pressed={on}
-                                  onClick={() =>
-                                    setReview(asset.id, {
-                                      reviewFixes: on ? (asset.reviewFixes ?? []).filter((x) => x !== f.id) : [...(asset.reviewFixes ?? []), f.id],
-                                    })
-                                  }
-                                  className={cx("rounded-full border px-2 py-0.5 text-[11px]", on ? "border-accent bg-accent/10 font-semibold text-accent" : "border-line text-muted")}
-                                >
-                                  {f.label}
-                                </button>
-                              );
-                            })}
-                          </div>
-                          <input
-                            className={cx(inputClass, "mt-1.5 py-1 text-xs")}
-                            maxLength={300}
-                            placeholder="고칠 점을 한국어로 (예: 오른쪽 파라솔이 사라졌어, 원래대로)"
-                            value={asset.reviewNote ?? ""}
-                            onChange={(e) => setReview(asset.id, { reviewNote: e.target.value })}
-                          />
-                        </>
-                      ) : null}
-                    </div>
-                    <label className="flex flex-col items-stretch gap-1 text-xs font-semibold text-muted sm:flex-row sm:items-center sm:gap-2" title="AI 이미지에 누가 나오는지: 장소만 · 엄마가 폰으로 찍은 1인칭 · 우리 가족(설정의 가족 사진)">
-                      사람
-                      <select
-                        aria-label={`${asset.label} 사람`}
-                        className="w-full min-w-0 flex-1 rounded-md border border-line bg-surface px-2 py-1 text-xs text-fg"
-                        value={effectivePeople(asset.people ?? defaultPeople(asset.label), asset.label)}
-                        onChange={(e) =>
-                          editor.change("assets", (list) =>
-                            list.map((a) => (a.id === asset.id ? { ...a, people: e.target.value as PeopleMode } : a)),
-                          )
-                        }
-                      >
-                        <option value="none">없음 (장소만)</option>
-                        <option value="pov">1인칭 (엄마 폰 촬영)</option>
-                        {isSharedBath(asset.label) ? (
-                          <option value="family" disabled>
-                            우리 가족 (남녀 따로 쓰는 탕이라 안 돼요)
-                          </option>
-                        ) : (
-                          <option value="family">우리 가족{settings?.familyPhotoFile ? "" : " (설정에 사진 없음)"}</option>
-                        )}
-                      </select>
-                    </label>
-                    <label className="flex flex-col items-stretch gap-1 text-xs font-semibold text-muted sm:flex-row sm:items-center sm:gap-2" title="실내 사진은 계절 이미지에서 창밖만 바뀌고 방 안엔 눈·비가 들어가지 않아요. 사진 분류 때 AI가 미리 정해 두고, 틀리면 여기서 고쳐요.">
-                      장소
-                      <select
-                        aria-label={`${asset.label} 장소`}
-                        className="w-full min-w-0 flex-1 rounded-md border border-line bg-surface px-2 py-1 text-xs text-fg"
-                        value={asset.place ?? ""}
-                        onChange={(e) =>
-                          editor.change("assets", (list) =>
-                            list.map((a) => (a.id === asset.id ? { ...a, place: (e.target.value || undefined) as "indoor" | "outdoor" | undefined } : a)),
-                          )
-                        }
-                      >
-                        {asset.place ? null : <option value="">자동 (AI가 사진 보고 판단)</option>}
-                        <option value="indoor">실내 (창밖만 계절)</option>
-                        <option value="outdoor">실외 (눈·단풍 등 계절)</option>
-                      </select>
-                    </label>
-                    {canSeason && !asset.videoFile && !asset.animateJobId ? (
-                      <div className="flex items-center gap-2">
-                        <Button
-                          size="sm"
-                          className="flex-1"
-                          onClick={() => void seasonImages([asset], asset.id)}
-                          loading={seasoning === asset.id || Boolean(asset.seasonJobId)}
-                          disabled={busy || Boolean(asset.seasonJobId)}
-                          title={`사진을 ${SEASON_LABELS[season]} 느낌의 9:16 이미지로 바꿔요 (약 ${Math.round(SEASON_IMAGE_COST_USD * KRW_PER_USD)}원). 원본은 보관돼요.`}
-                        >
-                          {asset.season ? `${SEASON_LABELS[season]} 이미지 다시` : `${SEASON_LABELS[season]} 이미지로`}
-                        </Button>
-                        {asset.preSeasonFile ? (
-                          <button
-                            type="button"
-                            onClick={() => void undoSeason(asset.id)}
-                            disabled={busy}
-                            className="shrink-0 text-xs text-muted underline-offset-2 hover:text-fg hover:underline disabled:opacity-50"
-                          >
-                            원래 사진
-                          </button>
-                        ) : null}
-                      </div>
-                    ) : null}
-                    <AssetVideoClip
-                      projectId={project.id}
-                      asset={asset}
-                      editor={editor}
-                      canReplicate={canReplicate}
-                      locked={busy}
-                      hasFamilyPhoto={Boolean(settings?.familyPhotoFile)}
-                    />
-                      </div>
-                    </details>
+                    {/* 메이 12/14 「더보기·AI 영상 관리 두 번 눌러야 열리고, 펼치면 너무 길어」 → 한 번 누르면 가운데 창 */}
+                    <Button size="sm" onClick={() => setEditingId(asset.id)}>
+                      ✏️ 이 컷 고치기
+                      {asset.review === "image" || asset.review === "video" ? <span className="ml-1 rounded bg-warning px-1 text-[10px] text-white">다시</span> : null}
+                    </Button>
                   </div>
                 </li>
               ))}
@@ -1298,6 +1143,268 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
         </p>
       </Card>
       ) : null}
+      {(() => {
+        const i = assets.findIndex((a) => a.id === editingId);
+        const asset = assets[i];
+        if (!asset) return null;
+        return (
+          <AssetEditWindow title={`${i + 1}번 · ${asset.label || "사진"}`} onClose={() => { setEditingId(null); setPickingOther(false); }}>
+            <div className="grid gap-5 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+              {/* 왼쪽: 크게 보기 + 이 사진 관리 */}
+              <div className="flex flex-col gap-3">
+                <div className="overflow-hidden rounded-xl bg-black">
+                  {asset.videoFile ? (
+                    <video key={asset.videoFile} src={projectFileUrl(project.id, asset.videoFile)} className="mx-auto max-h-[56vh] w-auto" controls autoPlay muted loop playsInline />
+                  ) : (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={projectFileUrl(project.id, asset.file)} alt={asset.label} className="mx-auto max-h-[56vh] w-auto" />
+                  )}
+                </div>
+                {lineOf(asset.id) ? <p className="rounded-md bg-accent/[0.06] px-3 py-2 text-[15px] font-semibold leading-snug">🎬 {lineOf(asset.id)}</p> : null}
+                <input
+                  aria-label="라벨"
+                  className={cx(inputClass, "py-1.5 text-sm")}
+                  placeholder="라벨 (오션뷰, 객실…)"
+                  maxLength={30}
+                  value={asset.label}
+                  onChange={(e) => editor.change("assets", (list) => list.map((a) => (a.id === asset.id ? { ...a, label: e.target.value } : a)))}
+                />
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                  <Button size="sm" variant="ghost" onClick={() => moveAsset(i, -1)} disabled={i === 0}>
+                    ← 앞으로
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => moveAsset(i, 1)} disabled={i === assets.length - 1}>
+                    뒤로 →
+                  </Button>
+                  <button
+                    type="button"
+                    onClick={() => void saveFromUrl(projectFileUrl(project.id, asset.file), `${i + 1}번_${asset.label || "사진"}.jpg`).catch((error) => toast.error(errorMessage(error)))}
+                    className="rounded-md border border-line px-2 py-1 font-semibold hover:border-accent"
+                  >
+                    ⬇ 이미지
+                  </button>
+                  {asset.videoFile ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void saveFromUrl(projectFileUrl(project.id, asset.videoFile!), `${i + 1}번_${asset.label || "영상"}.${asset.videoFile!.split(".").pop() || "mp4"}`).catch((error) =>
+                          toast.error(errorMessage(error)),
+                        )
+                      }
+                      className="rounded-md border border-line px-2 py-1 font-semibold hover:border-accent"
+                    >
+                      ⬇ 영상
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingId(null);
+                      void removeAsset(asset.id);
+                    }}
+                    className="ml-auto text-muted underline-offset-2 hover:text-danger hover:underline"
+                  >
+                    삭제
+                  </button>
+                </div>
+                {asset.originalFile ? (
+                  <button type="button" onClick={() => void blurFaces(asset.id)} disabled={facing !== null} className="self-start text-xs text-muted hover:text-fg hover:underline">
+                    {facing === asset.id ? "되돌리는 중…" : "모자이크 취소"}
+                  </button>
+                ) : null}
+                {asset.credit ? (
+                  <a href={asset.credit.url} target="_blank" rel="noreferrer" className="truncate text-[11px] text-muted hover:underline">
+                    무료 풍경 · {asset.credit.license} · {asset.credit.author}
+                  </a>
+                ) : null}
+              </div>
+
+              {/* 오른쪽: 위에서 아래로 ① 설정 ② 고칠 점 ③ 이미지 ④ 영상 */}
+              <div className="flex flex-col gap-4">
+                <section>
+                  <label className="flex flex-col gap-1 text-xs font-semibold text-muted">
+                    사람 (이미지·영상 같이 적용)
+                    <select
+                      className="rounded-md border border-line bg-surface px-2 py-1.5 text-sm text-fg"
+                      value={effectivePeople(asset.people ?? defaultPeople(asset.label), asset.label)}
+                      onChange={(e) => editor.change("assets", (list) => list.map((a) => (a.id === asset.id ? { ...a, people: e.target.value as PeopleMode } : a)))}
+                    >
+                      <option value="none">없음 (장소만)</option>
+                      <option value="pov">폰 촬영</option>
+                      {isSharedBath(asset.label) ? (
+                        <option value="family" disabled>
+                          등장인물 (남녀 따로 쓰는 탕이라 안 돼요)
+                        </option>
+                      ) : (
+                        <option value="family">등장인물{settings?.familyPhotoFile ? " (설정 사진)" : " (설정에 사진 없음)"}</option>
+                      )}
+                    </select>
+                  </label>
+                </section>
+
+                <section className={cx("rounded-xl border p-3", asset.review === "image" || asset.review === "video" ? "border-warning/60 bg-warning/5" : "border-line")}>
+                  <div className="flex items-center justify-between">
+                    <p className="text-sm font-bold">고칠 점</p>
+                    {asset.revision ? <span className="rounded bg-accent px-1.5 py-0.5 text-[10px] font-bold text-white">다시 만듦 v{asset.revision}</span> : null}
+                  </div>
+                  <p className="mt-0.5 text-xs text-faint">무엇을 다시 만들지 고르고 고칠 점을 적으면, 아래 「다시 만들기」에 그대로 반영돼요.</p>
+                  <div className="mt-2 grid grid-cols-3 gap-1" role="radiogroup" aria-label="다시 만들 것">
+                    {([
+                      ["ok", "그대로 좋음"],
+                      ["image", "이미지 다시"],
+                      ["video", "영상만 다시"],
+                    ] as const).map(([value, text]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        role="radio"
+                        aria-checked={(asset.review === "drop" ? "ok" : (asset.review ?? "ok")) === value}
+                        onClick={() => setReview(asset.id, { review: value })}
+                        className={cx(
+                          "rounded-md border px-1 py-1.5 text-xs font-semibold",
+                          (asset.review === "drop" ? "ok" : (asset.review ?? "ok")) === value ? "border-accent bg-accent text-white" : "border-line bg-surface hover:border-faint",
+                        )}
+                      >
+                        {text}
+                      </button>
+                    ))}
+                  </div>
+                  {asset.review === "image" || asset.review === "video" ? (
+                    <>
+                      <div className="mt-2 flex flex-wrap gap-1">
+                        {REVIEW_FIXES.filter((f) => f.for === "both" || f.for === asset.review).map((f) => {
+                          const on = asset.reviewFixes?.includes(f.id) ?? false;
+                          return (
+                            <button
+                              key={f.id}
+                              type="button"
+                              aria-pressed={on}
+                              onClick={() =>
+                                setReview(asset.id, { reviewFixes: on ? (asset.reviewFixes ?? []).filter((x) => x !== f.id) : [...(asset.reviewFixes ?? []), f.id] })
+                              }
+                              className={cx("rounded-full border px-2 py-0.5 text-xs", on ? "border-accent bg-accent/10 font-semibold text-accent" : "border-line text-muted")}
+                            >
+                              {f.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <textarea
+                        className={cx(inputClass, "mt-2 min-h-[56px] py-1.5 text-sm")}
+                        maxLength={300}
+                        placeholder="고칠 점을 한국어로 (예: 오른쪽 파라솔이 사라졌어, 원래대로 / 카메라가 너무 빨라)"
+                        value={asset.reviewNote ?? ""}
+                        onChange={(e) => setReview(asset.id, { reviewNote: e.target.value })}
+                      />
+                    </>
+                  ) : null}
+                </section>
+
+                {!asset.animateJobId ? (
+                  <section className="rounded-xl border border-line p-3">
+                    <p className="text-sm font-bold">이미지</p>
+                    {asset.videoFile ? <p className="mt-0.5 text-xs text-faint">새 이미지를 먼저 만들어 보여 줘요. 지금 영상은 새 영상이 다 만들어질 때까지 그대로 있어요.</p> : null}
+                    <div className="mt-2 flex items-center gap-2">
+                      {canSeason ? (
+                        <Button
+                          size="sm"
+                          variant={asset.review === "image" ? "primary" : "secondary"}
+                          onClick={() => void seasonImages([asset], asset.id, true)}
+                          loading={seasoning === asset.id || Boolean(asset.seasonJobId)}
+                          disabled={busy || Boolean(asset.seasonJobId)}
+                        >
+                          {asset.videoFile ? "이미지 다시 만들기" : asset.season ? `${SEASON_LABELS[season]} 이미지 다시 만들기` : `${SEASON_LABELS[season]} 이미지로 바꾸기`} · 약 {Math.round(SEASON_IMAGE_COST_USD * KRW_PER_USD)}원
+                        </Button>
+                      ) : null}
+                      <label className={cx("cursor-pointer rounded-md border border-line px-2.5 py-1 text-xs font-semibold hover:border-accent", busy && "pointer-events-none opacity-50")}>
+                        내 사진 파일로 바꾸기
+                        <input type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void replaceImage(asset, f); }} />
+                      </label>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => setPickingOther((v) => !v)}
+                        className={cx("rounded-md border px-2.5 py-1 text-xs font-semibold hover:border-accent", pickingOther ? "border-accent bg-accent/10 text-accent" : "border-line")}
+                      >
+                        다른 사진 고르기
+                      </button>
+                      {asset.preSeasonFile && !asset.videoFile ? (
+                        <button type="button" onClick={() => void undoSeason(asset.id)} disabled={busy} className="text-xs text-muted hover:text-fg hover:underline disabled:opacity-50">
+                          원래 사진으로
+                        </button>
+                      ) : null}
+                    </div>
+                    {pickingOther ? (
+                      <div className="mt-2 grid max-h-48 grid-cols-6 gap-1.5 overflow-y-auto rounded-lg border border-line p-1.5">
+                        {assets
+                          .filter((o) => o.id !== asset.id)
+                          .map((o) => (
+                            <button
+                              key={o.id}
+                              type="button"
+                              title={o.label}
+                              onClick={() => {
+                                setPickingOther(false);
+                                void fetch(projectFileUrl(project.id, o.preSeasonFile ?? o.file))
+                                  .then((r) => r.blob())
+                                  .then((b) => replaceImage(asset, new File([b], o.file.split("/").pop() || "photo.jpg", { type: b.type || "image/jpeg" })))
+                                  .catch((error) => toast.error(errorMessage(error)));
+                              }}
+                              className="overflow-hidden rounded-md border border-line hover:border-accent"
+                            >
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img src={projectFileUrl(project.id, o.preSeasonFile ?? o.file)} alt={o.label} className="aspect-[3/4] w-full object-cover" />
+                            </button>
+                          ))}
+                      </div>
+                    ) : null}
+                    {asset.draftFile ? (
+                      <div className="mt-3 flex gap-3 rounded-lg bg-accent/[0.06] p-2">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={projectFileUrl(project.id, asset.draftFile)}
+                          alt="새 이미지"
+                          className="h-36 w-auto cursor-zoom-in rounded-md"
+                          onClick={() => setZoom({ label: "새 이미지", image: projectFileUrl(project.id, asset.draftFile!) })}
+                        />
+                        <div className="flex flex-col justify-center gap-2">
+                          <p className="text-xs font-semibold">새 이미지가 나왔어요</p>
+                          <Button size="sm" variant="primary" loading={draftAnimating === asset.id} disabled={busy || Boolean(draftAnimating)} onClick={() => void animateDraft(asset)}>
+                            이 이미지로 영상 다시 만들기 · 약 {Math.round(clipCost * KRW_PER_USD)}원
+                          </Button>
+                          <button type="button" disabled={Boolean(draftAnimating)} onClick={() => void discardDraft(asset.id)} className="self-start text-xs text-muted hover:text-danger hover:underline">
+                            버리기 (지금 영상 그대로)
+                          </button>
+                        </div>
+                      </div>
+                    ) : null}
+                    <OwnPromptBox
+                      value={asset.imagePromptKo ?? ""}
+                      placeholder="비워 두면 자동으로 만들어요. 예: 수영장 위로 김이 모락모락 피어오르고, 창밖 소나무에 눈이 소복이 쌓여 있어요"
+                      onChange={(imagePromptKo) => editor.change("assets", (list) => list.map((a) => (a.id === asset.id ? { ...a, imagePromptKo } : a)))}
+                    />
+                  </section>
+                ) : null}
+
+                <section className="rounded-xl border border-line p-3">
+                  <p className="text-sm font-bold">영상</p>
+                  <div className="mt-2">
+                    <AssetVideoClip
+                      projectId={project.id}
+                      asset={asset}
+                      editor={editor}
+                      canReplicate={canReplicate}
+                      locked={busy}
+                      hasFamilyPhoto={Boolean(settings?.familyPhotoFile)}
+                      alwaysOpen
+                    />
+                  </div>
+                </section>
+              </div>
+            </div>
+          </AssetEditWindow>
+        );
+      })()}
       <MediaZoom item={zoom} onClose={() => setZoom(null)} />
     </div>
   );
@@ -1441,3 +1548,31 @@ function GridClip({ src, poster, label }: { src: string; poster: string; label: 
     </>
   );
 }
+
+/** Centered window for one photo (메이 12/14): one click to open, two columns so it never grows into a long column. */
+function AssetEditWindow({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = overflow;
+    };
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div role="dialog" aria-modal="true" aria-label={title} className="flex max-h-[92vh] w-[min(1080px,100%)] flex-col overflow-hidden rounded-2xl bg-surface shadow-2xl">
+        <div className="flex items-center justify-between border-b border-line px-5 py-3">
+          <p className="text-base font-bold">{title}</p>
+          <button type="button" onClick={onClose} className="rounded-md px-2 py-1 text-sm text-muted hover:bg-surface-2 hover:text-fg">
+            ✕ 닫기
+          </button>
+        </div>
+        <div className="overflow-y-auto p-5">{children}</div>
+      </div>
+    </div>
+  );
+}
+

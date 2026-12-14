@@ -41,3 +41,18 @@ describe("Seedance 1 Pro Fast (메이 12/14)", () => {
     expect(finalVideoPrompt("Locked-off tripod shot, camera does not move; steam rises.")).toMatch(/^The camera glides slowly sideways; steam rises\./);
   });
 });
+
+describe("청송 시험 고침 (메이 12/14)", () => {
+  it("winter hot water steams, swimming pools do not", async () => {
+    const { buildSeasonPrompt } = await import("@/lib/script/season-prompts");
+    expect(buildSeasonPrompt("winter", "", { label: "설경노천탕" })).toMatch(/steam rises/);
+    expect(buildSeasonPrompt("winter", "", { label: "야외수영장" })).not.toMatch(/steam rises/);
+    expect(buildSeasonPrompt("summer", "", { label: "노천탕" })).not.toMatch(/steam rises/);
+  });
+  it("labels add steam / night hints, orbit becomes a glide", async () => {
+    const { labelHints, cleanMotionLine } = await import("@/lib/script/video-prompts");
+    expect(labelHints("야경노천탕")).toMatch(/steam[\s\S]*night/);
+    expect(labelHints("침실")).toBe("");
+    expect(cleanMotionLine("Aerial view, the camera performs a slow orbit over the grounds")).toBe("Aerial view, the camera slow glide sideways over the grounds");
+  });
+});

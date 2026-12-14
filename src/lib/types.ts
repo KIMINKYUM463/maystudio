@@ -152,6 +152,26 @@ export type Platform = (typeof PLATFORMS)[number];
 export type TtsProvider = (typeof TTS_PROVIDERS)[number];
 export type LlmProvider = (typeof LLM_PROVIDERS)[number];
 
+/** One cut of a reference reel (scene table). Same shape as lib/data/stay-ref-shots.json. */
+export const refShotSchema = z.object({
+  t: z.string().max(20).default(""),
+  scene: z.string().max(200).default(""),
+  camera: z.string().max(60).default(""),
+  light: z.string().max(60).default(""),
+  caption: z.string().max(120).default(""),
+  action: z.string().max(120).default(""),
+});
+/** A reference reel broken into cuts — the student's own upload (메이 12/14 「수강생이 직접 넣고 싶어해」). */
+export const refReelSchema = z.object({
+  name: z.string().max(80).default(""),
+  timeOfDay: z.enum(["day", "dusk", "night", "mixed"]).default("mixed"),
+  tone: z.string().max(200).default(""),
+  hookShot: z.string().max(200).default(""),
+  hookAction: z.string().max(200).default(""),
+  heroFeature: z.string().max(120).default(""),
+  shots: z.array(refShotSchema).max(60).default([]),
+});
+
 export const productSchema = z.object({
   name: z.string().max(80).default(""),
   category: z.enum(CATEGORIES).default("stay"),
@@ -171,6 +191,8 @@ export const productSchema = z.object({
   notes: z.string().max(2000).default(""),
   /** The best-performing reel's transcript for this stay (from 메이의 숙소여행지도). Structure/selling points only — never copied. */
   refScript: z.string().max(1500).default(""),
+  /** Scene table of a reference reel the creator uploaded; wins over the map's precomputed one. */
+  refReel: refReelSchema.optional(),
   /** One real-review line shown as a "⭐ 실제 후기" card; empty = taken from the best review in notes. */
   reviewQuote: z.string().max(80).default(""),
   /** Only a stay the creator really visited may be written as a first-person review ("좋더라구요"). */
@@ -196,6 +218,9 @@ export const assetSchema = z.object({
   final: z.boolean().optional(),
   /** AI-written motion line for this photo (from what it shows + the line it plays under); falls back to the fixed templates. */
   videoPrompt: z.string().max(600).optional(),
+  /** The creator's own Korean prompt for this photo (메이 12/14 「영어로 써야 해?」); translated to English when sent. */
+  imagePromptKo: z.string().max(400).optional(),
+  videoPromptKo: z.string().max(400).optional(),
   /** Who is in the AI image of this photo: none (place only), pov (mother's phone, first person), family (our family in it). */
   people: z.enum(["none", "pov", "family"]).optional(),
   /** Indoors or outdoors (AI photo sort, changeable on the card): indoor season images only change the view outside. */
@@ -223,6 +248,10 @@ export const assetSchema = z.object({
   originalFile: z.string().optional(),
   /** In-flight season-image job (Replicate); server-managed. */
   seasonJobId: z.string().optional(),
+  /** A new image tried on a photo that already has a clip (메이 12/14): the clip stays until a new clip is made from it. */
+  draftFile: z.string().optional(),
+  /** The running clip job starts from draftFile; when it finishes the draft becomes the photo. */
+  animateFromDraft: z.boolean().optional(),
   /** Season painted onto this photo by AI (the photo is now a 9:16 seasonal image); server-managed. */
   season: z.enum(["spring", "summer", "autumn", "winter"]).optional(),
   /** The photo as it was before the season image replaced it, so it can be undone; server-managed. */
@@ -385,7 +414,7 @@ export const projectPatchSchema = z.object({
   hookAngle: hookAngleSchema.optional(),
   product: patchOf(productSchema).optional(),
   assets: z
-    .array(z.object({ id: z.string(), label: z.string().max(30).optional(), videoPrompt: z.string().max(600).optional(), final: z.boolean().optional(), people: z.enum(["none", "pov", "family"]).optional(), place: z.enum(["indoor", "outdoor"]).optional(), review: z.enum(["ok", "image", "video", "drop"]).optional(), reviewFixes: z.array(z.string().max(30)).max(12).optional(), reviewNote: z.string().max(300).optional(), revision: z.number().int().min(0).optional(), clipEndSec: z.number().min(0).max(30).optional(), clipStartSec: z.number().min(0).max(30).optional() }))
+    .array(z.object({ id: z.string(), label: z.string().max(30).optional(), videoPrompt: z.string().max(600).optional(), imagePromptKo: z.string().max(400).optional(), videoPromptKo: z.string().max(400).optional(), final: z.boolean().optional(), people: z.enum(["none", "pov", "family"]).optional(), place: z.enum(["indoor", "outdoor"]).optional(), review: z.enum(["ok", "image", "video", "drop"]).optional(), reviewFixes: z.array(z.string().max(30)).max(12).optional(), reviewNote: z.string().max(300).optional(), revision: z.number().int().min(0).optional(), clipEndSec: z.number().min(0).max(30).optional(), clipStartSec: z.number().min(0).max(30).optional() }))
     .max(MAX_ASSETS)
     .optional(),
   scenes: z.array(sceneSchema).max(16).optional(),

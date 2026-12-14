@@ -1,5 +1,5 @@
 import { route } from "@/lib/server/http";
-import { pollSeasonImage, startSeasonImage, undoSeasonImage } from "@/lib/server/season-asset";
+import { discardDraftImage, pollSeasonImage, startSeasonImage, undoSeasonImage } from "@/lib/server/season-asset";
 
 type Ctx = { params: Promise<{ id: string; assetId: string }> };
 
@@ -16,7 +16,9 @@ export const GET = route(async (_request: Request, { params }: Ctx) => {
 });
 
 /** Puts the original photo back. */
-export const DELETE = route(async (_request: Request, { params }: Ctx) => {
+export const DELETE = route(async (request: Request, { params }: Ctx) => {
   const { id, assetId } = await params;
+  // ?draft=1: throw away the new image tried on a photo that has a clip.
+  if (new URL(request.url).searchParams.get("draft")) return Response.json({ project: await discardDraftImage(id, assetId) });
   return Response.json({ project: await undoSeasonImage(id, assetId) });
 });

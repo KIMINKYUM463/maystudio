@@ -1,6 +1,7 @@
 import { promises as fs } from "node:fs";
 import sharp from "sharp";
 import { z } from "zod";
+import { refLook, refReelFor, refShotLines } from "../stay-ref";
 import type { Asset, Project, Scene, Settings } from "../types";
 import { extractJson } from "./llm";
 import { askVision, visionReady, type Photo } from "./photo-classify";
@@ -15,7 +16,8 @@ import { projectFilePath } from "./store";
  * third, never the same move twice in a row), locked-off only when something moves by itself (steam, water,
  * fire, waves), indoor curtains still, no falling leaves/petals, and a guard line so nothing new appears.
  */
-const MOVES = ["slow push-in", "slow glide sideways", "slow orbit", "slow rise up (pedestal / crane up)", "slow pull-back", "slow tilt down", "slow pan"] as const;
+// No orbit (메이 12/14: a wide resort shot bent while circling).
+const MOVES = ["slow push-in", "slow glide sideways", "slow rise up (pedestal / crane up)", "slow pull-back", "slow tilt down", "slow pan"] as const;
 
 const PROMPT = (lines: string) => `You write image-to-video prompts for a 9:16 Korean travel reel. Each photo is labelled "index N".
 For every photo listed below, write ONE short English motion sentence for a short (2–4 second) clip made from that photo.
@@ -29,6 +31,7 @@ Rules:
 - Room/indoor photos: add "curtains completely still, no wind".
 - Show what the script line sells (e.g. a line about the loft beds → move so both beds stay in view).
 - Never: falling leaves or petals, floating particles, timelapse, drones, cars, people appearing, text.
+- If a person or hand is already in the photo, write that they are Korean (East Asian) (메이 12/14 「인물 나올 때 꼭 한국인」).
 - Never write the words "truck", "car", "vehicle", "drone", "sunset" or "sunrise" (메이 12/14: Seedance drew a real truck for "truck sideways"); say "glides sideways" for that move, and describe the light only as it is in the photo.
 - Keep each sentence under 35 words. Describe only what is visible in the photo.
 Output JSON only: {"prompts":[{"index":0,"move":"slow glide sideways","prompt":"..."}]}`;
@@ -69,7 +72,12 @@ export async function writePhotoPrompts(project: Project, scenes: Scene[], setti
     }
   }
   const lines = used.map((u, i) => `- index ${i} (${u.asset.label || "photo"}): ${u.line}`).join("\n");
-  const answer = answerSchema.parse(extractJson(await askVision(settings, photos, PROMPT(lines))));
+  // 메이 12/14: 레퍼런스 릴스의 무빙(1인칭 전진·내려다보기 등)과 빛을 따른다
+  const reel = refReelFor(project.product);
+  const ref = reel
+    ? `\n\nThe best-performing reel about this stay moved its camera like this (match the move of the reference shot showing the same kind of place; orbit is still not allowed):\n${refShotLines(reel)}${refLook(reel) ? `\nIts light: ${reel.tone}. Mention that light (blue dusk sky, warm lamps) in each prompt when the photo already shows it.` : ""}`
+    : "";
+  const answer = answerSchema.parse(extractJson(await askVision(settings, photos, PROMPT(lines) + ref)));
   const byAsset = new Map<string, string>();
   for (const p of answer.prompts) {
     const u = used[p.index];

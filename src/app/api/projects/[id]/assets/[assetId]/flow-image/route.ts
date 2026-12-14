@@ -8,7 +8,8 @@ import { resolveSeason } from "@/lib/script/season-prompts";
 type Ctx = { params: Promise<{ id: string; assetId: string }> };
 
 /**
- * multipart/form-data `file`: the 9:16 season/script image the 메이 Flow 도우미 brought back from Google Flow.
+ * multipart/form-data `file`: the 9:16 season/script image the 메이 Flow 도우미 brought back from Google Flow, or an image the
+ * creator uploads in 「이 컷 고치기」.
  * It replaces the photo like the Replicate season image does; the untouched photo stays as preSeasonFile (undo).
  */
 export const POST = route(async (request: Request, { params }: Ctx) => {
@@ -30,6 +31,11 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
       ...p,
       assets: p.assets.map((a) => {
         if (a.id !== assetId) return a;
+        // A photo with a clip keeps its clip: the new image waits beside it until a clip is made from it (메이 12/14).
+        if (a.videoFile) {
+          replaced = a.draftFile;
+          return { ...a, draftFile: file };
+        }
         if (a.preSeasonFile) replaced = a.file; // an earlier AI image of this photo is dropped
         // 검수에서 「다시」로 표시한 사진이면 회차를 올리고 표시를 「좋음」으로 돌린다 (카드에 「다시 만듦 v2」)
         const remade = a.review === "image" ? { review: "ok" as const, reviewFixes: [], reviewNote: "", revision: (a.revision ?? 1) + 1 } : {};

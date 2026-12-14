@@ -53,6 +53,17 @@ export function staleHelperConnection(error: string): boolean {
   return /context invalidated|Receiving end does not exist|message port closed/i.test(error);
 }
 
+/** "0.6.5" < "0.6.6". Unknown version → treated as old. */
+export function helperOlderThan(version: string | null, min: string): boolean {
+  if (!version) return true;
+  const a = version.split(".").map(Number);
+  const b = min.split(".").map(Number);
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) < (b[i] ?? 0);
+  }
+  return false;
+}
+
 /** The reason in plain words, with what to do. */
 export function helperFetchFailMessage(error: string): string {
   if (error === "no-helper")

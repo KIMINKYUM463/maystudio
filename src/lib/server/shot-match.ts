@@ -3,6 +3,7 @@ import sharp from "sharp";
 import { z } from "zod";
 import type { Project, Scene, Settings } from "../types";
 import { extractJson } from "./llm";
+import { refReelFor, refShotLines } from "../stay-ref";
 import { askVision, visionReady, type Photo } from "./photo-classify";
 import { projectFilePath } from "./store";
 
@@ -11,18 +12,18 @@ import { projectFilePath } from "./store";
  * brand words ("CAVERN", "SHADE", "FLOAT") that say nothing about the shot, so word matching dealt them
  * out in list order.
  */
-const PROMPT = (lines: string, names: string, cover: number) => `You edit a short Korean travel reel. The photos are labelled "index N" (N = photo number).
+const PROMPT = (lines: string, names: string, cover: number, ref = "") => `You edit a short Korean travel reel. The photos are labelled "index N" (N = photo number).
 Their listing names, which may be vague brand words, are: ${names}
 Below are the script lines in order, each with how many photo cuts it needs ("cuts").
 For every line pick exactly that many photo numbers whose CONTENT matches what the line says
 (e.g. a line about an outdoor bath gets bath photos, a line about the room gets room photos, a line about
 the exterior or location gets exterior/view photos). Trust what you see over the names.
-${cover >= 0 ? `The first line's first photo is fixed: photo ${cover} (it is also the cover). Start that line's list with ${cover}.` : `The first line's first photo is the reel's cover: pick the photo that best SHOWS what the first line sells (e.g. "don't book two rooms" → the room/beds photo).`}
+${cover >= 0 ? `The first line's first photo is fixed: photo ${cover} (it is also the cover). Start that line's list with ${cover}.` : `The first line's first photo is the reel's cover: pick the photo that best SHOWS what the first line sells (e.g. "don't book two rooms" → the room/beds photo, "a resort like a Japanese ryokan onsen" → the best bath photo). The selling point must be the clear, large subject in the middle of the frame — not a photo whose front half is floor, mats, a walkway, a railing or the edge of a tub (메이 12/14: a walkway with mats opened the reel).`}
 Never pick a photo where the stay's name, logo or sign text is readable, unless there is no other photo.
 Use each photo at most once overall when there are enough photos; never the same photo twice in a row.
 Different photos of the SAME spot (the same bath, pool, room or building from another angle or another time of day)
 count as the same picture: never put two of them in one line or in lines next to each other — the viewer sees a repeat.
-Prefer a different place for each cut (e.g. outdoor bath → indoor spa → room → breakfast).
+Prefer a different place for each cut (e.g. outdoor bath → indoor spa → room → breakfast).${ref}
 Lines:
 ${lines}
 Output JSON only: {"scenes":{"<id>":[photo numbers in order]}}`;
@@ -82,8 +83,21 @@ export async function matchShotsByVision(project: Project, scenes: Scene[], sett
   const names = own.map((a, i) => `${i}=${a.label || "?"}`).join(", ");
   // With a reference script the hook says what the stay sells, so the AI picks the cover photo for it (메이 2026-12-10:
   // the fixed first photo was the hotel sign under "don't book two rooms").
-  const freeCover = Boolean(project.product.refScript);
+  // 메이 12/14 「이 1컷도 선정을 잘못한 거지 왜 이걸 첫 컷으로 써?」: the list-first photo opened the reel even when it was
+  // mostly floor → the AI always picks the cover by what it shows.
+  const freeCover = true;
   const cover = freeCover ? -1 : Math.max(0, ids.indexOf(scenes[0]?.assetId ?? ""));
-  const text = await askVision(settings, photos, PROMPT(lines, names, cover));
+  // 메이 12/14: 레퍼런스 릴스 장면표가 있으면 그 순서·첫 장면·주인공 공간을 따른다
+  const reel = refReelFor(project.product);
+  const ref = reel
+    ? `
+The best-performing reel about this stay (copy its picture choices, not its words):
+- It OPENS on: ${reel.hookShot}${reel.hookAction ? ` (${reel.hookAction})` : ""}. The first line's first photo must be the listing photo closest to that opening shot.
+- Its hero feature, shown again and again from different angles: ${reel.heroFeature}. Use several different photos of it across the lines (never the same photo twice in a row).
+- Its shots in order:
+${refShotLines(reel)}
+For each line pick the photos closest to the reference shot that says the same thing. Skip photos that show nothing the line sells (a roof tile close-up, an empty utility room).`
+    : "";
+  const text = await askVision(settings, photos, PROMPT(lines, names, cover, ref));
   return applyPicks(scenes, answerSchema.parse(extractJson(text)).scenes, ids, freeCover);
 }

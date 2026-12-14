@@ -1,14 +1,15 @@
 import { crop916 } from "./season-asset";
 import { ensureFocusX } from "./photo-focus";
 import { promises as fs } from "node:fs";
-import { buildVideoPrompt, detectPromptType, finalVideoPrompt, labelHasPeople, type PromptTypeId, type VideoPeople } from "../script/video-prompts";
+import { buildVideoPrompt, detectPromptType, finalVideoPrompt, labelHasPeople, labelHints, type PromptTypeId, type VideoPeople } from "../script/video-prompts";
 import type { Project } from "../types";
 import { NARRATION_TAIL_SEC, sceneDurationSec } from "../video/props";
-import { deleteProjectFile, saveVideoClip } from "./assets";
+import { deleteProjectFile, inspectImage, saveVideoClip } from "./assets";
+import { resolveSeason } from "../script/season-prompts";
 import { smoothClip } from "./video-smooth";
 import { fixText } from "../script/review-fixes";
 import { callProvider } from "./llm";
-import { REVIEW_NOTE_TO_ENGLISH } from "./review-translate";
+import { PROMPT_KO_TO_ENGLISH, REVIEW_NOTE_TO_ENGLISH } from "./review-translate";
 import { BadRequestError } from "./http";
 import {
   createI2vPrediction,
@@ -70,7 +71,12 @@ async function setJob(id: string, assetId: string, animateJobId: string | undefi
 async function attachClip(id: string, assetId: string, jobId: string, buffer: Buffer, full = false): Promise<Project> {
   const videoFile = await saveVideoClip(id, assetId, await smoothClip(buffer), { full });
   let previous: string | undefined;
+  let oldPhoto: string | undefined;
   let attached = false;
+  const before = (await getProject(id)).assets.find((a) => a.id === assetId);
+  const draftDims = before?.animateFromDraft && before.draftFile
+    ? await fs.readFile(projectFilePath(id, before.draftFile)).then((b) => inspectImage(b)).catch(() => null)
+    : null;
   try {
     const project = await updateProject(id, (p) => {
       const asset = p.assets.find((a) => a.id === assetId);
@@ -78,11 +84,26 @@ async function attachClip(id: string, assetId: string, jobId: string, buffer: Bu
       if (asset.animateJobId !== jobId) return p;
       attached = true;
       previous = asset.videoFile;
+      // Clip made from the draft image: the draft becomes the photo now, never before (the old clip stayed till here).
+      const swap =
+        asset.animateFromDraft && asset.draftFile && draftDims
+          ? (() => {
+              if (asset.preSeasonFile) oldPhoto = asset.file;
+              return {
+                file: asset.draftFile,
+                width: draftDims.width,
+                height: draftDims.height,
+                preSeasonFile: asset.preSeasonFile ?? asset.file,
+                season: resolveSeason(p.style.season),
+                draftFile: undefined,
+              };
+            })()
+          : {};
       return {
         ...p,
         assets: p.assets.map((a) =>
           a.id === assetId
-            ? { ...a, videoFile, animateJobId: undefined, clipEndSec: undefined, clipStartSec: undefined, ...(a.review === "video" || a.review === "image" ? { review: "ok" as const, reviewFixes: [], reviewNote: "", revision: (a.revision ?? 1) + 1 } : {}) }
+            ? { ...a, ...swap, animateFromDraft: undefined, videoFile, animateJobId: undefined, clipEndSec: undefined, clipStartSec: undefined, ...(a.review === "video" || a.review === "image" ? { review: "ok" as const, reviewFixes: [], reviewNote: "", revision: (a.revision ?? 1) + 1 } : {}) }
             : a,
         ),
       };
@@ -94,13 +115,14 @@ async function attachClip(id: string, assetId: string, jobId: string, buffer: Bu
     throw error;
   } finally {
     if (previous && previous !== videoFile) await deleteProjectFile(id, previous);
+    if (oldPhoto) await deleteProjectFile(id, oldPhoto);
   }
 }
 
 export async function startAssetAnimate(
   id: string,
   assetId: string,
-  options: { promptType?: string; withPeople?: boolean; peopleMode?: VideoPeople; fix?: string } = {},
+  options: { promptType?: string; withPeople?: boolean; peopleMode?: VideoPeople; fix?: string; fromDraft?: boolean } = {},
 ): Promise<AnimateResult> {
   const [project, settings] = await Promise.all([getProject(id), getSettings()]);
   const asset = project.assets.find((a) => a.id === assetId);
@@ -111,7 +133,16 @@ export async function startAssetAnimate(
   const people: VideoPeople =
     options.peopleMode ?? ((options.withPeople ?? (asset.people === "family" || labelHasPeople(asset.label))) ? "same" : "none");
   // The AI's per-photo line wins unless the user picked a template type by hand.
-  const base = asset.videoPrompt && !options.promptType ? finalVideoPrompt(asset.videoPrompt, people) : buildVideoPrompt(type, people);
+  // 수강생이 한국어로 직접 쓴 영상 프롬프트가 있으면 그걸 영어로 바꿔 쓴다 (안전 문장은 finalVideoPrompt가 붙인다).
+  const ownKo = asset.videoPromptKo?.trim();
+  const own = ownKo
+    ? (await callProvider(settings, PROMPT_KO_TO_ENGLISH, ownKo, false).catch(() => ownKo)).replace(/\s+/g, " ").trim().slice(0, 500)
+    : "";
+  const base = own
+    ? finalVideoPrompt(own, people)
+    : asset.videoPrompt && !options.promptType
+      ? finalVideoPrompt(asset.videoPrompt, people)
+      : buildVideoPrompt(type, people);
   // 카드의 「AI 영상 다시 만들기」도 검수 고칠 점(버튼·메모)을 넣는다 (메이 12/11: 바로 다시 만들기 눌렀는데 적용되냐)
   let fix = options.fix?.trim() ?? "";
   if (!fix && (asset.review === "video" || asset.review === "image")) {
@@ -121,11 +152,13 @@ export async function startAssetAnimate(
       : "";
     fix = [chips, note].filter(Boolean).join(" ");
   }
-  const prompt = fix ? `${base} Fix from review: ${fix}` : base;
-  const bytes = await fs.readFile(projectFilePath(id, asset.file));
+  const hinted = [base, labelHints(asset.label)].filter(Boolean).join(" ");
+  const prompt = fix ? `${hinted} Fix from review: ${fix}` : hinted;
+  const fromDraft = Boolean(options.fromDraft && asset.draftFile);
+  const bytes = await fs.readFile(projectFilePath(id, fromDraft ? asset.draftFile! : asset.file));
   // Seedance follows the photo's own shape and ignores aspect_ratio: a 4:3 listing photo came back as a 1664×1248 landscape
   // clip (메이 2026-12-11). Every model gets a 9:16 still, so every clip is vertical.
-  const vertical = await crop916(bytes, await ensureFocusX(id, assetId, bytes).catch(() => 0.5)).catch(() => bytes);
+  const vertical = await crop916(bytes, fromDraft ? 0.5 : await ensureFocusX(id, assetId, bytes).catch(() => 0.5)).catch(() => bytes);
   const still = imageDataUri(vertical, vertical === bytes ? asset.file : "still.jpg");
   // 사람 없는 장소 컷: 마지막 장면도 원본 사진 → 차·사람이 들어와 머무는 영상이 안 나온다 (메이 12/13 자갈 마당 트럭)
   const prediction = await createI2vPrediction(settings, still, prompt, people === "none" ? still : undefined, {
@@ -133,7 +166,11 @@ export async function startAssetAnimate(
     // 메이 12/14: no locked camera — every clip gets a camera move
     cameraFixed: false,
   });
-  return { project: await setJob(id, assetId, prediction.id), status: "starting" };
+  const started = await setJob(id, assetId, prediction.id);
+  return {
+    project: await updateProject(id, (p) => ({ ...p, assets: p.assets.map((a) => (a.id === assetId ? { ...a, animateFromDraft: fromDraft } : a)) })).catch(() => started),
+    status: "starting",
+  };
 }
 
 /**

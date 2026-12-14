@@ -24,12 +24,12 @@ export type VideoPeople = "none" | "same" | "family" | "couple";
 export const VIDEO_PEOPLE_OPTIONS: Array<{ id: VideoPeople; label: string }> = [
   { id: "none", label: "사람 없음 (장소만)" },
   { id: "same", label: "사진 속 사람 그대로" },
-  { id: "family", label: "가족이 나오게" },
+  { id: "family", label: "등장인물이 나오게" },
   { id: "couple", label: "커플이 나오게" },
 ];
 const NEW_PEOPLE: Record<"family" | "couple", string> = {
   family:
-    "A young Korean (East Asian) family — a mother, a father and one small child — calmly walks into the scene and enjoys the place, natural and unposed, not looking at the camera, small in the frame; they stay the same people the whole clip. No other people and no vehicles appear.",
+    "A few young Korean (East Asian) travelers calmly walk into the scene and enjoys the place, natural and unposed, not looking at the camera, small in the frame; they stay the same people the whole clip. No other people and no vehicles appear.",
   couple:
     "A young Korean (East Asian) couple calmly walks into the scene and enjoys the place together, natural and unposed, not looking at the camera, small in the frame; they stay the same two people the whole clip. No other people and no vehicles appear.",
 };
@@ -46,19 +46,19 @@ export const PROMPT_TYPES = [
     id: "hotspring",
     label: "온천·노천탕",
     pattern: /온천|노천|탕|스파|자쿠지|히노끼|욕조/,
-    motion: "The camera glides slowly sideways past the hot water; soft steam rises slowly and the water surface ripples gently.",
+    motion: "The camera moves forward toward the hot water for the whole clip, a clearly visible distance, getting close over the water surface. The steam already over the water keeps rising and drifting the whole clip and never fades away; the water ripples. Curtains and blinds stay completely still, no wind.",
   },
   {
     id: "pool",
     label: "수영장",
     pattern: /수영장|풀|pool|워터파크/i,
-    motion: "The camera pushes in slowly over the pool; the water ripples gently and sunlight sparkles softly on the surface.",
+    motion: "The camera pushes in slowly over the pool; only the water surface ripples gently. The light stays exactly as in the photo. Curtains and blinds stay completely still, no wind.",
   },
   {
     id: "night",
     label: "야경",
     pattern: /야경|밤|night|조명|루프탑/i,
-    motion: "The camera rises slowly; the lights twinkle softly in the night.",
+    motion: "The camera glides sideways steadily for the whole clip, a clearly visible distance along the building. Not a flat zoom: near and far things shift against each other (parallax). Every light stays steady at the same brightness, no flicker or blinking.",
   },
   {
     id: "fire",
@@ -76,7 +76,7 @@ export const PROMPT_TYPES = [
     id: "food",
     label: "음식·조식",
     pattern: /조식|음식|식사|레스토랑|요리|디저트|food|breakfast/i,
-    motion: "The camera tilts down slowly over the table; light steam rises from the hot food and the sauce glistens.",
+    motion: "The camera moves gently forward toward the table for the whole clip, a short but visible distance, getting closer to what is on it, never pulling back. Not a flat zoom: near and far things shift against each other (parallax). Everything on the table stays exactly as in the photo: no new dishes, bowls, cups or food, no steam or smoke. Curtains and blinds stay completely still, no wind.",
   },
   {
     id: "interior",
@@ -88,19 +88,19 @@ export const PROMPT_TYPES = [
     id: "view",
     label: "전경·외관",
     pattern: /전경|외관|건물|입구|마당|정원|한옥|exterior/i,
-    motion: "The camera pans slowly across the view; leaves on the trees sway gently.",
+    motion: "The camera glides sideways steadily for the whole clip, a clearly visible distance along the front of the place. Not a flat zoom: near and far things shift against each other (parallax). Trees and plants stay still, no leaves or petals fall or float. Snow or rain already falling may keep falling.",
   },
   {
     id: "nature",
     label: "자연 풍경",
     pattern: /풍경|바다|오션|뷰|산|숲|설경|계곡|노을|해변|view/i,
-    motion: "The camera rises slowly over the scenery; the trees sway gently in the breeze.",
+    motion: "The camera rises slowly over the scenery; trees stay still, no leaves or petals fall or float. Water and waves move naturally; snow or rain already falling may keep falling.",
   },
   {
     id: "still",
-    label: "거의 정지 (기타)",
+    label: "앞으로 다가가기 (기타)",
     pattern: /$^/,
-    motion: "The camera pushes in slowly and smoothly.",
+    motion: "The camera moves forward gently and continuously for the whole clip, a short but visible distance at an unhurried walking pace, never rushing. Not a flat zoom: near and far things shift against each other (parallax).",
   },
 ] as const;
 
@@ -130,7 +130,7 @@ export function buildVideoPrompt(type: PromptTypeId, withPeople: boolean | Video
 
 const PHOTO_GUARD =
   // 메이 12/10 「왜 이렇게 흔들려」: smooth gimbal-like camera, never a walking bob or handheld wobble.
-  "One continuous shot from the very first frame, no cuts. Smooth, steady camera like a gimbal or dolly: no shaking, no bobbing, no wobble. Indoors no snow or rain falls inside; weather only outside the windows. Light, sky and time of day stay exactly as in the photo. Keep the photo exactly as it is: same layout, shapes and colours; straight lines stay straight; no added people, buildings, objects or text.";
+  "One continuous shot from the very first frame, no cuts. Smooth, steady camera like a gimbal or dolly: no shaking, no bobbing, no wobble. Indoors no snow or rain falls inside; weather only outside the windows. Light, sky and time of day stay exactly as in the photo (a night photo stays night with a dark sky). The view through the windows is a real 3D place that shifts naturally with the camera (parallax, depth), not a flat picture; nothing new appears there. Keep the photo exactly as it is: same layout, shapes and colours; straight lines stay straight; no added people, buildings, objects or text.";
 
 /** The prompt sent to Flow / Replicate for a photo with an AI-written motion line (asset.videoPrompt) + 메이's guard line. */
 /**
@@ -141,10 +141,25 @@ export function cleanMotionLine(motion: string): string {
   return motion
     .replace(/\b(slow\s+)?truck(?:s|ing)?(\s+(?:sideways|left|right))?\b/gi, (_m, slow) => `${slow ? "slow " : ""}glide sideways`)
     .replace(/for the whole \d+ seconds/gi, "for the whole clip")
+    // 메이 12/14 「12번 영상은 일그러지듯」: an orbit around a wide scene bends buildings → a sideways glide instead
+    .replace(/\b(?:performs\s+)?(?:a\s+)?(slow\s+)?orbit(?:s|ing)?\b/gi, (_m, slow) => `${slow ? "slow " : ""}glide sideways`)
     // 메이 12/14 「카메라는 고정하지 말고 다 무빙을 줘」: old saved lines that lock the camera get a slow glide instead
     .replace(/\b(?:locked-off(?: tripod)?(?: shot)?|static(?: close)? shot|camera does not move|camera stays still)\s*[,;.]?\s*(?:camera does not move\s*[,;.]?\s*)?/gi, "The camera glides slowly sideways; ")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+/**
+ * Per-photo hints from its label (메이 12/14): hot water steams, a night photo keeps its dark sky (a night 노천탕 clip
+ * brightened into day).
+ */
+export function labelHints(label = ""): string {
+  return [
+    /온천|노천|탕|스파|자쿠지|히노끼|욕조|사우나/i.test(label) ? "Soft white steam rises gently from the hot water." : "",
+    /야경|밤|night|나이트/i.test(label) ? "It is night: the sky stays dark exactly as in the photo, the lamps stay on." : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 export function finalVideoPrompt(motion: string, withPeople: boolean | VideoPeople = false): string {

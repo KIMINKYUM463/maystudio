@@ -2,13 +2,14 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { ensureFocusX } from "./photo-focus";
 import sharp from "sharp";
-import { buildSeasonPrompt, defaultPeople, effectivePeople, resolveSeason } from "../script/season-prompts";
+import { isHotWaterLabel, buildSeasonPrompt, defaultPeople, effectivePeople, resolveSeason } from "../script/season-prompts";
 import type { Asset, Project } from "../types";
 import { deleteProjectFile, inspectImage } from "./assets";
 import { BadRequestError } from "./http";
+import { refLook, refReelFor } from "../stay-ref";
 import { fixText } from "../script/review-fixes";
 import { callProvider } from "./llm";
-import { REVIEW_NOTE_TO_ENGLISH } from "./review-translate";
+import { PROMPT_KO_TO_ENGLISH, REVIEW_NOTE_TO_ENGLISH } from "./review-translate";
 import { imageMime, layoutMatch, MIN_LAYOUT_MATCH } from "./season-guard";
 
 /** Never swap the photo for a picture of some other place (see season-guard). */
@@ -60,7 +61,9 @@ export async function crop916(bytes: Buffer, focusX = 0.5): Promise<Buffer> {
   const meta = await sharp(base).metadata();
   const w = meta.width ?? 0;
   const h = meta.height ?? 0;
-  if (!w || !h) return bytes;
+  // 메이 12/14 「이미 돈은 지불이 된 상태」: a photo we can't read used to go out as is (maybe not even a JPEG) and the model
+  // drew some other place from the words alone. Stop here instead — nothing is paid.
+  if (!w || !h) throw new BadRequestError("사진을 읽지 못해서 계절 이미지를 만들지 않았어요(요금 없음). 사진을 다시 올려 주세요.");
   const width = Math.min(w, Math.round((h * 9) / 16));
   const height = Math.min(h, Math.round((w * 16) / 9));
   // Cut around the photo's subject (focusX, from ensureFocusX), not sharp's "attention" pick, which kept a pillar and
@@ -73,9 +76,21 @@ export async function crop916(bytes: Buffer, focusX = 0.5): Promise<Buffer> {
 /** Season image model on the Gemini API: Nano Banana 3 (메이 12/14 — 같은 값 48원, 가족 사진 4명을 2.1보다 잘 맞춤; Pro는 12/22 지원 중단). */
 export const GEMINI_SEASON_MODEL = process.env.MAYSTUDIO_SEASON_MODEL ?? "gemini-nano-banana-3";
 
-async function geminiSeasonImage(key: string, jpeg: Buffer, prompt: string, family: Buffer | null = null): Promise<Buffer> {
+/**
+ * 메이 12/14: Nano Banana 3 barely draws steam; Pro draws it clearly (≈195원 vs 48원). Only the reel's cover photo
+ * (first photo of the first scene) gets Pro, and only when it is winter hot water — made with Pro from the start,
+ * never paid twice.
+ */
+export const GEMINI_STEAM_MODEL = process.env.MAYSTUDIO_STEAM_MODEL ?? "gemini-3-pro-image";
+
+export function seasonModelFor(project: Project, assetId: string, season: string, label = ""): string {
+  const cover = project.scenes[0]?.assetId === assetId;
+  return cover && season === "winter" && isHotWaterLabel(label) ? GEMINI_STEAM_MODEL : GEMINI_SEASON_MODEL;
+}
+
+async function geminiSeasonImage(key: string, jpeg: Buffer, prompt: string, family: Buffer | null = null, model = GEMINI_SEASON_MODEL): Promise<Buffer> {
   const familyPart = family ? [{ inlineData: { mimeType: "image/jpeg", data: (await sharp(family).rotate().jpeg({ quality: 90 }).toBuffer()).toString("base64") } }] : [];
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_SEASON_MODEL}:generateContent`, {
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: "POST",
     headers: { "x-goog-api-key": key, "content-type": "application/json" },
     body: JSON.stringify({
@@ -110,9 +125,8 @@ export async function startSeasonImage(id: string, assetId: string): Promise<Sea
   const asset = findAsset(project, assetId);
   if (asset.seasonJobId) return { project, status: "processing" };
   // A clip plays instead of the photo, so a season image under it would never be seen.
-  if (asset.videoFile || asset.animateJobId) {
-    throw new BadRequestError("이미 AI 영상이 붙은 사진이에요. 영상을 지운 뒤 계절 이미지를 만들어 주세요.");
-  }
+  // A photo with a clip gets a draft image beside it; the clip stays until a new clip is made (메이 12/14 「영상이 사라지는 거야?」).
+  if (asset.animateJobId) throw new BadRequestError("영상을 만드는 중이에요. 다 만든 뒤에 이미지를 다시 만들어 주세요.");
   const season = resolveSeason(project.style.season);
   // Always repaint from the photo before any earlier season image, so seasons can be switched cleanly.
   const source = asset.preSeasonFile ?? asset.file;
@@ -128,16 +142,22 @@ export async function startSeasonImage(id: string, assetId: string): Promise<Sea
     familyMembers: settings.familyMembers,
     momSleeves: settings.momSleeves,
     hasFamilyPhoto: Boolean(familyPhoto),
+    look: refLook(refReelFor(project.product)),
   });
   // 메이 12/14 수강생 「검수에 『눈 더 많이』 쓰고 겨울 이미지 다시 눌렀는데」: 이 길만 검수 칸을 안 읽었다 → 영상처럼 붙인다.
   const fix = await reviewFixFor(asset, settings);
-  const prompt = fix ? `${base} Fix from review: ${fix}` : base;
+  // 수강생이 한국어로 직접 쓴 프롬프트: 영어로 바꿔 자동 프롬프트(계절·사람·한국인 규칙) 뒤에 「이걸 먼저 따르라」로 붙인다.
+  const own = asset.imagePromptKo?.trim()
+    ? (await callProvider(settings, PROMPT_KO_TO_ENGLISH, asset.imagePromptKo.trim(), false).catch(() => asset.imagePromptKo!.trim())).replace(/\s+/g, " ").trim().slice(0, 500)
+    : "";
+  const withOwn = own ? `${base} The creator's own description of this picture (follow it first): ${own}` : base;
+  const prompt = fix ? `${withOwn} Fix from review: ${fix}` : withOwn;
   // Gemini key first: Nano Banana 3 straight from Google (about 48원, newer than Replicate's nano-banana at 55원).
   if (settings.geminiKey.trim()) {
     const jobId = `gemini-${newId()}`;
     await setJob(id, assetId, jobId);
     try {
-      const image = await geminiSeasonImage(settings.geminiKey.trim(), bytes, prompt, familyPhoto);
+      const image = await geminiSeasonImage(settings.geminiKey.trim(), bytes, prompt, familyPhoto, seasonModelFor(project, assetId, season, asset.label));
       await rejectUnrelated(bytes, image);
       return { project: await attachSeasonImage(id, assetId, jobId, image), status: "succeeded" };
     } catch (error) {
@@ -171,6 +191,10 @@ async function attachSeasonImage(id: string, assetId: string, jobId: string, buf
       const asset = findAsset(p, assetId);
       if (asset.seasonJobId !== jobId) return p;
       attached = true;
+      if (asset.videoFile) {
+        if (asset.draftFile) replaced = asset.draftFile;
+        return { ...p, assets: p.assets.map((a) => (a.id === assetId ? { ...a, draftFile: file, seasonJobId: undefined } : a)) };
+      }
       const preSeasonFile = asset.preSeasonFile ?? asset.file;
       // An earlier season image of this photo is dropped; the untouched photo stays as preSeasonFile.
       if (asset.preSeasonFile) replaced = asset.file;
@@ -208,7 +232,7 @@ export async function pollSeasonImage(id: string, assetId: string): Promise<Seas
   const [project, settings] = await Promise.all([getProject(id), getSettings()]);
   const asset = findAsset(project, assetId);
   if (!asset.seasonJobId) {
-    if (asset.season) return { project, status: "succeeded" };
+    if (asset.season || asset.draftFile) return { project, status: "succeeded" };
     return { project, status: "failed", error: "진행 중인 계절 이미지 작업이 없어요." };
   }
   const prediction = await getPrediction(settings, asset.seasonJobId);
@@ -256,4 +280,16 @@ export async function undoSeasonImage(id: string, assetId: string): Promise<Proj
   }));
   if (seasonFile !== original) await deleteProjectFile(id, seasonFile);
   return updated;
+}
+
+/** Throws away the draft image; the photo and its clip stay as they are. */
+export async function discardDraftImage(id: string, assetId: string): Promise<Project> {
+  let draft: string | undefined;
+  const project = await updateProject(id, (p) => {
+    const asset = findAsset(p, assetId);
+    draft = asset.draftFile;
+    return { ...p, assets: p.assets.map((a) => (a.id === assetId ? { ...a, draftFile: undefined } : a)) };
+  });
+  if (draft) await deleteProjectFile(id, draft);
+  return project;
 }
