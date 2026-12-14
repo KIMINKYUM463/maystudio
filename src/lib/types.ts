@@ -96,6 +96,8 @@ export const TYPECAST_VOICES = [
 /** Fish Audio voices (same list as the live site, 2026-12-10); the first is the default. Any Fish Audio voice ID also works. */
 export const FISHAUDIO_VOICES = [
   { id: "4e118bfbb83e401c84699c09b5f08257", name: "나긋나긋 쇼츠", tone: "20대 여성 · 밝고 친근", gender: "female" },
+  // 메이 12/15 추가: Fish Audio 「활기찬 여행 큐레이터」 (공개 목소리, 한국어). 메이 「두번째로」.
+  { id: "6e0d7f217bc24806a5024951843556b4", name: "활기찬 여행 큐레이터", tone: "여성 · 밝고 에너지 넘침", gender: "female" },
   { id: "4a81bbbb5cd44f22922bf934cb93b369", name: "밝은 광고", tone: "여성 · 밝고 경쾌", gender: "female" },
   { id: "773c8796d726413bb9273821fdc1a5f9", name: "차분한 내레이션", tone: "여성 · 부드럽고 차분", gender: "female" },
   { id: "8cf5ee4cb0224c109852a206f185a05f", name: "신나는 남성", tone: "남성 · 밝고 힘 있음", gender: "male" },
@@ -324,6 +326,8 @@ export const styleSchema = z.object({
   subtitleStyle: z.enum(SUBTITLE_STYLES).default("serif"),
   /** 말자막 세로 위치 (화면 높이 비율, 0.1 = 위 · 0.9 = 아래). 비우면 스타일 기본값 (메이 12/15 「자막 위치 조절 바」). */
   subtitleY: z.number().min(0.1).max(0.9).nullable().optional(),
+  /** 메이 12/15: 자막 크기 배율(0.7~1.3). 비어 있으면 스타일 기본 크기(1). 위치 바(subtitleY)는 이걸로 바뀌어 더 쓰지 않는다. */
+  subtitleScale: z.number().min(0.7).max(1.3).nullable().optional(),
   accentColor: z
     .string()
     .regex(/^#[0-9a-fA-F]{6}$/)

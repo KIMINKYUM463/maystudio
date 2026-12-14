@@ -32,7 +32,7 @@ import {
   type Style,
   type Voice,
 } from "@/lib/types";
-import { MAY_SUBTITLE, THEMES } from "@/remotion/theme";
+import { THEMES } from "@/remotion/theme";
 import { FONT_CHOICES } from "@/remotion/font-choices";
 import type { StepProps } from "./useProjectEditor";
 import { buildVideoProps } from "@/lib/video/props";
@@ -146,13 +146,6 @@ const defaultVoiceId = (provider: Voice["provider"]) =>
           : ELEVENLABS_DEFAULT_VOICE;
 type Busy = "bgm" | "logo" | "voice";
 
-/** 자막 스타일마다의 기본 세로 위치 (SceneView 와 같은 값). */
-function defaultSubtitleY(style: Style): number {
-  if (!THEMES[style.template].subtitles) return { top: 0.25, center: 0.5, bottom: 0.68 }[style.captionPosition];
-  if (style.subtitleStyle === "may") return MAY_SUBTITLE.centerY;
-  if (style.subtitleStyle === "bold") return 0.5;
-  return THEMES[style.template].subtitles?.centerY ?? 0.42;
-}
 
 function Segmented<T extends string>({
   options,
@@ -427,23 +420,26 @@ export function StyleStep({
                 labels={SUBTITLE_STYLE_LABELS}
                 onChange={(subtitleStyle) => setStyle({ subtitleStyle })}
               />
-              {/* 메이 12/15 「자막 위치로 조절할 수 있는 바」: 위(10%) ~ 아래(90%). 스타일을 바꿔도 고른 위치를 지킨다. */}
+              {/* 메이 12/15 「자막 위치 바가 아닌 자막 크기 바로」: 70% ~ 130%, 기본 100%. */}
               <label className="mt-3 flex items-center gap-3 text-xs font-semibold text-muted">
-                <span className="w-24 shrink-0">자막 위치 {Math.round((style.subtitleY ?? defaultSubtitleY(style)) * 100)}%</span>
-                <span className="text-faint">위</span>
+                <span className="w-24 shrink-0">자막 크기 {Math.round((style.subtitleScale ?? 1) * 100)}%</span>
+                <span className="text-faint">작게</span>
                 <input
                   type="range"
-                  min={10}
-                  max={90}
-                  step={1}
+                  min={70}
+                  max={130}
+                  step={5}
                   className="flex-1"
-                  aria-label="자막 위치"
-                  value={Math.round((style.subtitleY ?? defaultSubtitleY(style)) * 100)}
-                  onChange={(e) => setStyle({ subtitleY: Number(e.target.value) / 100 })}
+                  aria-label="자막 크기"
+                  value={Math.round((style.subtitleScale ?? 1) * 100)}
+                  onChange={(e) => {
+                    const v = Number(e.target.value) / 100;
+                    setStyle({ subtitleScale: v === 1 ? null : v });
+                  }}
                 />
-                <span className="text-faint">아래</span>
-                {style.subtitleY != null ? (
-                  <button type="button" className="rounded-md px-2 py-1 hover:text-fg" onClick={() => setStyle({ subtitleY: null })}>
+                <span className="text-faint">크게</span>
+                {style.subtitleScale != null ? (
+                  <button type="button" className="rounded-md px-2 py-1 hover:text-fg" onClick={() => setStyle({ subtitleScale: null })}>
                     기본값
                   </button>
                 ) : null}
@@ -455,25 +451,28 @@ export function StyleStep({
                 options={CAPTION_POSITIONS}
                 value={style.captionPosition}
                 labels={POSITION_LABELS}
-                onChange={(captionPosition) => setStyle({ captionPosition, subtitleY: null })}
+                onChange={(captionPosition) => setStyle({ captionPosition })}
               />
-              {/* 메이 12/15 「자막 위치로 조절할 수 있는 바」: 위(10%) ~ 아래(90%). 스타일을 바꿔도 고른 위치를 지킨다. */}
+              {/* 메이 12/15 「자막 위치 바가 아닌 자막 크기 바로」: 70% ~ 130%, 기본 100%. */}
               <label className="mt-3 flex items-center gap-3 text-xs font-semibold text-muted">
-                <span className="w-24 shrink-0">자막 위치 {Math.round((style.subtitleY ?? defaultSubtitleY(style)) * 100)}%</span>
-                <span className="text-faint">위</span>
+                <span className="w-24 shrink-0">자막 크기 {Math.round((style.subtitleScale ?? 1) * 100)}%</span>
+                <span className="text-faint">작게</span>
                 <input
                   type="range"
-                  min={10}
-                  max={90}
-                  step={1}
+                  min={70}
+                  max={130}
+                  step={5}
                   className="flex-1"
-                  aria-label="자막 위치"
-                  value={Math.round((style.subtitleY ?? defaultSubtitleY(style)) * 100)}
-                  onChange={(e) => setStyle({ subtitleY: Number(e.target.value) / 100 })}
+                  aria-label="자막 크기"
+                  value={Math.round((style.subtitleScale ?? 1) * 100)}
+                  onChange={(e) => {
+                    const v = Number(e.target.value) / 100;
+                    setStyle({ subtitleScale: v === 1 ? null : v });
+                  }}
                 />
-                <span className="text-faint">아래</span>
-                {style.subtitleY != null ? (
-                  <button type="button" className="rounded-md px-2 py-1 hover:text-fg" onClick={() => setStyle({ subtitleY: null })}>
+                <span className="text-faint">크게</span>
+                {style.subtitleScale != null ? (
+                  <button type="button" className="rounded-md px-2 py-1 hover:text-fg" onClick={() => setStyle({ subtitleScale: null })}>
                     기본값
                   </button>
                 ) : null}

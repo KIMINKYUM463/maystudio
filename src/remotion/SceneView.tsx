@@ -23,28 +23,16 @@ const justifyFor: Record<Style["captionPosition"], React.CSSProperties["justifyC
 const TextScene: React.FC<SceneProps> = ({ scene, style, product, theme }) => {
   const isHook = scene.kind === "hook";
   const sub = useEntrance(8);
-  // 메이 12/15 「감성스테이에도 자막 위치 바」: 바로 고른 높이(subtitleY)가 있으면 글자 덩어리 가운데를 그 높이에 둔다.
-  const y = style.subtitleY;
+  // 메이 12/15 「자막 크기 바」: 큰 글자·작은 글자 모두 같은 배율로.
+  const k = style.subtitleScale ?? 1;
   return (
     <AbsoluteFill
-      style={
-        y == null
-          ? {
-              padding: `${SAFE_TOP + 40}px 70px ${SAFE_BOTTOM}px`,
-              justifyContent: justifyFor[style.captionPosition],
-              alignItems: "center",
-              gap: 36,
-            }
-          : {
-              top: `${y * 100}%`,
-              bottom: "auto",
-              height: "auto",
-              transform: "translateY(-50%)",
-              padding: "0 70px",
-              alignItems: "center",
-              gap: 36,
-            }
-      }
+      style={{
+        padding: `${SAFE_TOP + 40}px 70px ${SAFE_BOTTOM}px`,
+        justifyContent: justifyFor[style.captionPosition],
+        alignItems: "center",
+        gap: 36,
+      }}
     >
       {isHook && style.captionPosition === "bottom" && style.showPriceBadge ? (
         <PriceBadge product={product} accent={style.accentColor} />
@@ -52,12 +40,12 @@ const TextScene: React.FC<SceneProps> = ({ scene, style, product, theme }) => {
       <Caption
         text={scene.caption}
         theme={theme}
-        size={isHook ? theme.captionSize.hook : theme.captionSize.feature}
+        size={Math.round((isHook ? theme.captionSize.hook : theme.captionSize.feature) * k)}
         accent={style.accentColor}
       />
       {scene.subCaption ? (
         <div style={{ opacity: sub.opacity, transform: `translateY(${sub.translateY}px)` }}>
-          <Pill background="rgba(0,0,0,0.42)" size={isHook ? 38 : 32}>
+          <Pill background="rgba(0,0,0,0.42)" size={Math.round((isHook ? 38 : 32) * k)}>
             {scene.subCaption}
           </Pill>
         </div>
@@ -200,6 +188,7 @@ const CtaScene: React.FC<SceneProps> = ({ scene, style, theme }) => {
 export const BOLD_SUBTITLES = { font: FONT.display, size: 90, centerY: 0.5, stroke: 14, maxChars: 8 };
 
 const SubtitleScene: React.FC<SceneProps> = ({ scene, theme, style }) => {
+  const k = style.subtitleScale ?? 1; // 메이 12/15 자막 크기 바
   const bold = style.subtitleStyle === "bold";
   const may = style.subtitleStyle === "may";
   const maxChars = bold ? BOLD_SUBTITLES.maxChars : may ? MAY_SUBTITLE.maxChars : undefined;
@@ -218,9 +207,9 @@ const SubtitleScene: React.FC<SceneProps> = ({ scene, theme, style }) => {
       <Subtitles
         chunks={chunks}
         font={font.family}
-        size={font.size}
-        centerY={style.subtitleY ?? MAY_SUBTITLE.centerY}
-        stroke={MAY_SUBTITLE.stroke}
+        size={Math.round(font.size * k)}
+        centerY={MAY_SUBTITLE.centerY}
+        stroke={Math.round(MAY_SUBTITLE.stroke * k)}
         may={{ weight: font.weight, letterSpacing: font.letterSpacing ?? MAY_SUBTITLE.letterSpacing, shadow: MAY_SUBTITLE.shadow, strokeColor: MAY_SUBTITLE.strokeColor }}
       />
     );
@@ -231,9 +220,9 @@ const SubtitleScene: React.FC<SceneProps> = ({ scene, theme, style }) => {
     <Subtitles
       chunks={chunks}
       font={look.font}
-      size={look.size}
-      centerY={style.subtitleY ?? look.centerY}
-      stroke={look.stroke}
+      size={Math.round(look.size * k)}
+      centerY={look.centerY}
+      stroke={Math.round(look.stroke * k)}
       accent={style.motion ? style.accentColor : undefined}
     />
   );
