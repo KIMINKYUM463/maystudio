@@ -2,6 +2,7 @@ import { deleteProjectFile, MAX_VIDEO_BYTES, saveVideoClip } from "@/lib/server/
 import { BadRequestError, route } from "@/lib/server/http";
 import { getProject, updateProject } from "@/lib/server/store";
 import type { Project } from "@/lib/types";
+import { promoteDraftImage } from "@/lib/server/season-asset";
 
 type Ctx = { params: Promise<{ id: string; assetId: string }> };
 
@@ -29,12 +30,16 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
   const { id, assetId } = await params;
   const project = await getProject(id);
   if (!project.assets.some((a) => a.id === assetId)) throw new BadRequestError("사진을 찾을 수 없습니다.");
-  const file = (await request.formData()).get("file");
+  const form = await request.formData();
+  const file = form.get("file");
   if (!(file instanceof File) || file.size === 0) throw new BadRequestError("업로드할 영상이 없습니다.");
   if (file.size > MAX_VIDEO_BYTES) throw new BadRequestError("영상 클립은 100MB 이하만 가능합니다.");
   const videoFile = await saveVideoClip(id, assetId, Buffer.from(await file.arrayBuffer()));
   try {
-    return Response.json({ project: await setClip(id, assetId, videoFile) }, { status: 201 });
+    let updated = await setClip(id, assetId, videoFile);
+    // 메이 Flow 도우미가 새 이미지로 만든 영상: 그 이미지가 이제 사진이 된다 (사진과 영상이 같은 장면).
+    if (form.get("promoteDraft") === "1") updated = await promoteDraftImage(id, assetId);
+    return Response.json({ project: updated }, { status: 201 });
   } catch (error) {
     await deleteProjectFile(id, videoFile);
     throw error;
