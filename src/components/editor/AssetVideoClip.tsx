@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { OwnPromptBox } from "./OwnPromptBox";
 import { CopyButton } from "@/components/CopyButton";
 import { toast } from "@/components/toast";
 import { Badge, Button, inputClass, cx } from "@/components/ui";
@@ -74,6 +75,7 @@ export function AssetVideoClip({
   canReplicate,
   locked = false,
   hasFamilyPhoto = false,
+  alwaysOpen = false,
 }: {
   projectId: string;
   asset: Asset;
@@ -82,8 +84,11 @@ export function AssetVideoClip({
   locked?: boolean;
   /** 설정에 「우리 가족」 사진이 있으면 「가족이 나오게」는 그 가족으로 고정한다 (메이 12/14). */
   hasFamilyPhoto?: boolean;
+  /** Inside the 「이 컷 고치기」 window: everything shown, no open/close toggle (메이 12/14 「두 번 눌러야 열려」). */
+  alwaysOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(Boolean(asset.animateJobId));
+  const [openState, setOpen] = useState(Boolean(asset.animateJobId));
+  const open = alwaysOpen || openState;
   const [type, setType] = useState<PromptTypeId | null>(null);
   const [peopleMode, setPeopleMode] = useState<VideoPeople | null>(null);
   const [busy, setBusy] = useState(false);
@@ -91,8 +96,11 @@ export function AssetVideoClip({
   const polling = useRef(false);
 
   const promptType = type ?? detectPromptType(asset.label, asset.group);
-  const people: VideoPeople =
-    peopleMode ?? (asset.people === "family" && hasFamilyPhoto ? "family" : labelHasPeople(asset.label) ? "same" : "none");
+  // In the edit window the one 「사람」 choice above drives the video too (메이 12/14 「영상 속 사람도 따로 있고」):
+  // 등장인물 → the people photo; a photo that already shows people → keep them; 폰 촬영 / 없음 → nobody (폰 촬영 images have no hands or people).
+  const fromPhoto: VideoPeople =
+    asset.people === "family" ? (hasFamilyPhoto ? "family" : "same") : labelHasPeople(asset.label) ? "same" : "none";
+  const people: VideoPeople = alwaysOpen ? fromPhoto : (peopleMode ?? (asset.people === "family" && hasFamilyPhoto ? "family" : labelHasPeople(asset.label) ? "same" : "none"));
   const clipUrl = `/api/projects/${projectId}/assets/${encodeURIComponent(asset.id)}/clip`;
   const working = busy || Boolean(asset.animateJobId) || locked;
 
@@ -151,14 +159,14 @@ export function AssetVideoClip({
    */
   async function drawFamilyFirst(): Promise<void> {
     if (familyImageReady) return;
-    toast.info("설정의 가족 사진으로 이 장면에 가족을 먼저 그려요. 다 그리면 바로 영상을 만들어요.");
+    toast.info("설정의 등장인물 사진으로 이 장면에 사람을 먼저 그려요. 다 그리면 바로 영상을 만들어요.");
     // A clip plays over the photo, so the old clip goes before the photo is repainted.
     if (asset.videoFile) await editor.run(() => api<{ project: Project }>(clipUrl, { method: "DELETE" }));
     editor.change("assets", (list) => list.map((a) => (a.id === asset.id ? { ...a, people: "family" } : a)));
     const path = `/api/projects/${projectId}/assets/${encodeURIComponent(asset.id)}/season`;
     type SeasonResult = { project: Project; status: string; error?: string };
     const first = await editor.run(() => api<SeasonResult>(path, { method: "POST" }));
-    if (first.status !== "succeeded") await keepPolling(() => editor.run(() => api<SeasonResult>(path)), "가족 이미지 만들기가 실패했어요.");
+    if (first.status !== "succeeded") await keepPolling(() => editor.run(() => api<SeasonResult>(path)), "등장인물 이미지 만들기가 실패했어요.");
   }
 
   async function startReplicate() {
@@ -192,14 +200,16 @@ export function AssetVideoClip({
             멈추기
           </button>
         ) : null}
-        <button
-          type="button"
-          onClick={() => setOpen((v) => !v)}
-          className="ml-auto text-xs text-accent underline-offset-2 hover:underline"
-          aria-expanded={open}
-        >
-          {open ? "닫기" : asset.videoFile ? "AI 영상 관리" : "AI 영상으로 만들기"}
-        </button>
+        {alwaysOpen ? null : (
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            className="ml-auto text-xs text-accent underline-offset-2 hover:underline"
+            aria-expanded={open}
+          >
+            {open ? "닫기" : asset.videoFile ? "AI 영상 관리" : "AI 영상으로 만들기"}
+          </button>
+        )}
       </div>
       {open ? (
         <div className="flex flex-col gap-2 rounded-lg border border-line bg-surface-3 p-2">
@@ -216,21 +226,31 @@ export function AssetVideoClip({
               </option>
             ))}
           </select>
-          <label className="flex flex-col gap-1 text-xs text-muted">
-            영상 프롬프트 (이 사진 움직임 · 영어, 고치면 바로 저장돼요)
-            <textarea
-              aria-label="영상 프롬프트"
-              className={cx(inputClass, "min-h-[72px] py-1 text-xs")}
-              value={asset.videoPrompt ?? ""}
-              placeholder="대본을 만들면 AI가 이 사진에 맞게 써 줘요. 비워 두면 위 사진 종류의 기본 문장을 써요."
+          {alwaysOpen ? (
+            <OwnPromptBox
+              value={asset.videoPromptKo ?? ""}
               disabled={working}
-              maxLength={600}
-              onChange={(e) => {
-                const videoPrompt = e.target.value;
-                editor.change("assets", (list) => list.map((a) => (a.id === asset.id ? { ...a, videoPrompt } : a)));
-              }}
+              placeholder="비워 두면 자동으로 써요. 예: 카메라가 천천히 수영장 쪽으로 다가가고, 폭포 물줄기만 움직여요"
+              onChange={(videoPromptKo) => editor.change("assets", (list) => list.map((a) => (a.id === asset.id ? { ...a, videoPromptKo } : a)))}
             />
-          </label>
+          ) : (
+          <label className="flex flex-col gap-1 text-xs text-muted">
+              영상 프롬프트 (이 사진 움직임 · 영어, 고치면 바로 저장돼요)
+              <textarea
+                aria-label="영상 프롬프트"
+                className={cx(inputClass, "min-h-[72px] py-1 text-xs")}
+                value={asset.videoPrompt ?? ""}
+                placeholder="대본을 만들면 AI가 이 사진에 맞게 써 줘요. 비워 두면 위 사진 종류의 기본 문장을 써요."
+                disabled={working}
+                maxLength={600}
+                onChange={(e) => {
+                  const videoPrompt = e.target.value;
+                  editor.change("assets", (list) => list.map((a) => (a.id === asset.id ? { ...a, videoPrompt } : a)));
+                }}
+              />
+            </label>
+            )}
+          {alwaysOpen ? null : (
           <label className="flex flex-col gap-1 text-xs text-muted">
             영상 속 사람
             <select
@@ -250,15 +270,16 @@ export function AssetVideoClip({
             {useFamilyPhoto ? (
               <span className="text-[11px] text-faint">
                 {familyImageReady
-                  ? "설정의 우리 가족이 그려진 사진을 그대로 움직여요."
-                  : "설정의 가족 사진으로 이 장면에 가족을 먼저 그린 뒤(AI 이미지 1장) 영상을 만들어요. 매번 같은 가족이 나와요."}
+                  ? "설정의 등장인물이 그려진 사진을 그대로 움직여요."
+                  : "설정의 등장인물 사진으로 이 장면에 사람을 먼저 그린 뒤(AI 이미지 1장) 영상을 만들어요. 매번 같은 사람이 나와요."}
               </span>
             ) : people === "family" ? (
-              <span className="text-[11px] text-faint">설정에 가족 사진이 없어서 모르는 가족이 걸어 들어와요. 설정 「우리 가족」에 사진을 올리면 그 가족으로 고정돼요.</span>
+              <span className="text-[11px] text-faint">설정에 등장인물 사진이 없어서 모르는 사람이 걸어 들어와요. 설정 「등장인물」에 사진을 올리면 그 사람들로 고정돼요.</span>
             ) : people === "couple" ? (
               <span className="text-[11px] text-faint">사진에 없는 사람이 걸어 들어와요. 얼굴·옷이 바뀔 수 있으니 확인해 주세요.</span>
             ) : null}
           </label>
+          )}
           {canReplicate ? (
             <>
               <Button size="sm" variant="primary" onClick={() => void startReplicate()} loading={busy || Boolean(asset.animateJobId)} disabled={locked}>
@@ -284,7 +305,7 @@ export function AssetVideoClip({
           />
           <div className="flex gap-1">
             <Button size="sm" onClick={() => fileInput.current?.click()} loading={busy} disabled={locked || Boolean(asset.animateJobId)}>
-              {asset.videoFile ? "클립 교체" : "클립 올리기"}
+              {asset.videoFile ? "내 영상 파일로 바꾸기" : "내 영상 파일 올리기"}
             </Button>
             {asset.videoFile ? (
               <Button
@@ -292,9 +313,9 @@ export function AssetVideoClip({
                 variant="ghost"
                 className="text-danger"
                 disabled={working}
-                onClick={() => void send({ method: "DELETE" }, "클립을 뺐어요. 다시 사진으로 나와요.")}
+                onClick={() => void send({ method: "DELETE" }, "영상을 지웠어요. 이 컷은 다시 사진으로 나와요.")}
               >
-                빼기
+                영상 지우기 (사진만 남김)
               </Button>
             ) : null}
           </div>

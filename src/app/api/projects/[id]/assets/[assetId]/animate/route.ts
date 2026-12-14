@@ -11,6 +11,8 @@ const bodySchema = z.object({
   peopleMode: z.enum(["none", "same", "family", "couple"]).optional(),
   /** 검수 고칠 점 (English) added to this one remake. */
   fix: z.string().max(800).optional(),
+  /** Make the clip from the draft image; the draft becomes the photo when the clip is done. */
+  fromDraft: z.boolean().optional(),
 });
 
 /** Starts a Replicate image-to-video job for this photo (Flow replacement). */

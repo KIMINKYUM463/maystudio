@@ -36,7 +36,7 @@ const INDOOR_LOOKS: Record<ConcreteSeason, string> = {
   summer: "summer only in the view through the windows (lush green, bright sky); the room itself stays exactly as it is",
   autumn: "autumn only in the view through the windows (red and yellow leaves); the room itself stays exactly as it is",
   winter:
-    "winter only in the view through the windows (snowy trees or roofs outside); inside the room there is no snow at all, nothing falls in the air, the floor, furniture, bed and water stay dry and clean, warm cozy indoor light",
+    "winter only in the view through the windows (snowy trees or roofs outside); inside the room there is no snow at all, nothing falls from above, the floor, furniture and bed stay dry and clean, warm cozy indoor light",
 };
 
 /** Photo labels that are clearly inside a building (rooms, baths, lobby, indoor pool). Outdoor words win. */
@@ -50,7 +50,7 @@ export function isIndoorLabel(label = ""): boolean {
  * The scene line only sets the mood; it must never add buildings, signs or objects the stay does not have.
  */
 export type PeopleMode = "none" | "pov" | "family";
-export type PeopleOptions = { label?: string; place?: "indoor" | "outdoor"; people?: PeopleMode; familyMembers?: string; momSleeves?: string; hasFamilyPhoto?: boolean; season?: ConcreteSeason };
+export type PeopleOptions = { label?: string; place?: "indoor" | "outdoor"; people?: PeopleMode; familyMembers?: string; momSleeves?: string; hasFamilyPhoto?: boolean; season?: ConcreteSeason; look?: "dusk" | "night" };
 
 /** Mother's sleeves when the setting is blank: follows the reel's season (메이 12/10 「계절에 맞아야 하니깐」). */
 export const SEASON_SLEEVES: Record<ConcreteSeason, string> = {
@@ -65,7 +65,7 @@ export function peopleLines(opts: PeopleOptions = {}): string[] {
   const indoor = "If this is indoors, everyone is barefoot or in socks or slippers, never shoes.";
   if (opts.people === "pov")
     return [
-      "Make it look like an ordinary smartphone photo the mother took herself: first-person POV at eye level, slightly imperfect casual framing. The phone itself is never in the picture: no phone, no camera, no screen, no hand holding a device.",
+      "Make it look like an ordinary smartphone photo the traveler took themselves: first-person POV at eye level, slightly imperfect casual framing. The phone itself is never in the picture: no phone, no camera, no screen, no hand holding a device.",
       // 메이 12/12 「손은 구지 넣지 않아도」: a hand resting on nothing looked staged, so the image never adds one.
       "NO people, NO hands, NO arms, NO sleeves anywhere in the picture. Do not add a hand even if the scene invites one.",
       indoor,
@@ -73,9 +73,11 @@ export function peopleLines(opts: PeopleOptions = {}): string[] {
   if (opts.people === "family")
     return [
       opts.hasFamilyPhoto
-        ? `Add our family from the second attached photo${opts.familyMembers?.trim() ? ` (${opts.familyMembers.trim()})` : ""} naturally into this place, enjoying it. Keep each person's face, hair, glasses, hair ties and body exactly like in the second photo; do not change who they are.`
-        : `Add a Korean family${opts.familyMembers?.trim() ? ` (${opts.familyMembers.trim()})` : ""} naturally into this place, enjoying it.`,
-      "Like a photo the mother took of them on her phone: candid, mid-action. They may look at the camera and smile. Real body proportions, the place stays exactly the same around them.",
+        ? `Add the Korean (East Asian) people from the second attached photo${opts.familyMembers?.trim() ? ` (${opts.familyMembers.trim()})` : ""} naturally into this place, enjoying it. Keep each person's face, hair, glasses, hair ties and body exactly like in the second photo; do not change who they are.`
+        : `Add Korean (East Asian) travelers${opts.familyMembers?.trim() ? ` (${opts.familyMembers.trim()})` : ""} naturally into this place, enjoying it.`,
+      // 메이 12/14 「인물 나올 때 꼭 한국인」
+      "Every person in the picture is Korean (East Asian) — never Western or other-looking people.",
+      "Like a phone photo their travel companion took of them: candid, mid-action. They may look at the camera and smile. Real body proportions, the place stays exactly the same around them.",
       indoor,
     ];
   return ["NO people, NO hands. Do not add any person, even far away."];
@@ -84,11 +86,19 @@ export function peopleLines(opts: PeopleOptions = {}): string[] {
 export function buildSeasonPrompt(season: ConcreteSeason, sceneLine = "", opts: PeopleOptions = {}): string {
   // The Korean reel line is no longer sent: the model drew it into the picture as a caption (메이 12/12).
   void sceneLine;
+  // 메이 12/14 「클로드에서 할 때는 김이 잘 생성되는데 왜 여긴 안 돼」: a separate steam sentence lost to the long
+  // 「nothing invented」 lines → steam is part of the season line itself and the one allowed addition.
+  const steamy = season === "winter" && isHotWaterLabel(opts.label);
   return [
     "Redraw this exact photo of a travel accommodation as the same place in another season. It is already cropped to vertical 9:16: keep this exact framing and camera angle, taken from the same spot.",
-    ...seasonLines(season, opts.label, opts.place),
-    "Keep the place exactly the same: same building, roof, ceiling, pillars, room layout, furniture, windows, pools, materials and lamps. Nothing moved, invented or removed. Do not add roofs, walls, sky or structures that are not in the photo.",
-    "Keep the same time of day and the same lighting as the photo (a night photo stays night with the same lamps on); only the seasonal details change.",
+    ...seasonLines(season, opts.label, opts.place).map((line) => (steamy ? `${line} ${STEAM_LINE}` : line)),
+    `Keep the place exactly the same: same building, roof, ceiling, pillars, room layout, furniture, windows, pools, materials and lamps. Nothing moved, invented or removed${steamy ? " (the rising steam above the hot water is the one thing to add)" : ""}. Do not add roofs, walls, sky or structures that are not in the photo.`,
+    // 메이 12/14: 레퍼런스가 해 질 녘·밤 톤이면 그 빛으로 (한낮 겨울은 광고 사진처럼 평평했다)
+    opts.look === "dusk"
+      ? "Time of day like the reference reel: blue hour just after sunset — deep blue sky outside, every lamp, window light and pool light inside glowing warm (about 3000K), cozy and premium. Keep the structures exactly the same; only the light changes."
+      : opts.look === "night"
+        ? "Time of day like the reference reel: night — dark navy sky, all lamps, windows and pool lights glowing warm, cozy and premium. Keep the structures exactly the same; only the light changes."
+        : "Keep the same time of day and the same lighting as the photo (a night photo stays night with the same lamps on); only the seasonal details change.",
     // A first test turned a ski slope into rice paddies; the stay's surroundings must never be invented.
     "Keep the surrounding landscape the same too: same mountains, slopes, sea, lawns and terrain. Do not add fields, crops, water or plants that are not in the photo; only recolor what is there.",
     ...peopleLines({ season, ...opts }),
@@ -110,6 +120,13 @@ function seasonLines(season: ConcreteSeason, label = "", place?: "indoor" | "out
     `If it is indoors: ${INDOOR_LOOKS[season]}. Never put snow, rain or flakes inside.`,
     `If it is outdoors: ${SEASON_LOOKS[season]}.`,
   ];
+}
+
+const STEAM_LINE = "Deep winter cold air: light white steam rises from the warm hot spring water, clearly visible above the water surface.";
+
+/** Hot water a guest sits in (온천·노천탕·스파·자쿠지·욕조): steams in winter. Swimming pools are left out. */
+export function isHotWaterLabel(label = ""): boolean {
+  return /온천|노천|탕|스파|자쿠지|히노끼|욕조|사우나|spa|onsen|jacuzzi/i.test(label);
 }
 
 /** Starting choice per photo: scenery shots stay empty, everything else is the mother's first-person phone shot. */

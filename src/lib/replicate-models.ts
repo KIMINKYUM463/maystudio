@@ -47,3 +47,5 @@ export const CLIP_COST_USD: Record<string, number> = {
 export const KRW_PER_USD = 1400;
 /** Season image, per image: Gemini Nano Banana 3 ≈ $0.034 (our Google Cloud runs). Replicate nano-banana fallback ≈ $0.039. */
 export const SEASON_IMAGE_COST_USD = 0.034;
+/** Winter hot-water cover photo only: Nano Banana Pro ≈ $0.134 (draws the steam; 메이 12/14). */
+export const STEAM_COVER_COST_USD = 0.134;

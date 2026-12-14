@@ -16,7 +16,7 @@ describe("video people and vehicles", () => {
 
   it("family / couple let new people in, without the 'no added people' guard", () => {
     const p = finalVideoPrompt("Camera glides forward.", "family");
-    expect(p).toMatch(/Korean \(East Asian\) family/);
+    expect(p).toMatch(/Korean \(East Asian\) travelers/);
     expect(p).not.toMatch(/no added people/);
     expect(p).not.toMatch(/No people appear/);
     expect(finalVideoPrompt("x", "couple")).toMatch(/couple/);

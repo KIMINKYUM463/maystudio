@@ -101,10 +101,10 @@ export function SettingsForm() {
         res = await fetch("/api/settings/family", { method: "DELETE" });
       }
       const data = (await res.json()) as { settings?: MaskedSettings; error?: string };
-      if (!res.ok || !data.settings) throw new Error(data.error || "가족 사진을 저장하지 못했어요.");
+      if (!res.ok || !data.settings) throw new Error(data.error || "사진을 저장하지 못했어요.");
       setSaved(data.settings);
       setForm((f) => (f ? { ...f, familyPhotoFile: data.settings!.familyPhotoFile } : f));
-      const done = file ? "가족 사진을 저장했어요. 숙소마다 계속 이 사진을 써요." : "가족 사진을 지웠어요.";
+      const done = file ? "사진을 저장했어요. 숙소마다 계속 이 사진을 써요." : "사진을 지웠어요.";
       setFamilyNote({ ok: true, text: done });
       toast.success(done);
     } catch (error) {
@@ -370,8 +370,8 @@ export function SettingsForm() {
 
       <Card>
         <SectionTitle
-          title="우리 가족"
-          description="한 번 올려 두면 모든 숙소에서 계속 써요. 사진 카드의 「사람」을 「우리 가족」으로 두면 이 가족이 그 장면에 들어가요(카메라 보고 웃어도 돼요)."
+          title="등장인물"
+          description="한 번 올려 두면 모든 숙소에서 계속 써요. 사진 카드의 「사람」을 「등장인물」로 두면 이 사람들이 그 장면에 들어가요(카메라 보고 웃어도 돼요)."
         />
         <div className="grid gap-4 sm:grid-cols-[160px_1fr]">
           <div className="flex flex-col gap-2">
@@ -379,16 +379,16 @@ export function SettingsForm() {
               // eslint-disable-next-line @next/next/no-img-element -- our own settings API
               <img
                 src={`/api/settings/family?v=${encodeURIComponent(form.familyPhotoFile)}`}
-                alt="가족 기준 사진"
+                alt="등장인물 기준 사진"
                 className="aspect-square w-full rounded-xl border border-line object-cover"
               />
             ) : (
               <div className="flex aspect-square w-full items-center justify-center rounded-xl border border-dashed border-line text-xs text-muted">
-                가족 사진 없음
+                등장인물 사진 없음
               </div>
             )}
             <label className="cursor-pointer rounded-lg border border-line bg-surface px-3 py-1.5 text-center text-xs font-semibold hover:border-faint">
-              {familyBusy ? "저장 중…" : form.familyPhotoFile ? "사진 바꾸기" : "가족 사진 올리기"}
+              {familyBusy ? "저장 중…" : form.familyPhotoFile ? "사진 바꾸기" : "사진 올리기"}
               <input
                 type="file"
                 accept="image/*,.heic,.heif"
@@ -413,13 +413,13 @@ export function SettingsForm() {
             ) : null}
           </div>
           <div className="flex flex-col gap-4">
-            <Field label="가족 구성" hint="사진 속 가족을 짧게. 예: 엄마, 아빠, 7살 딸(빨간 곱창밴드), 5살 아들(동그란 안경)" htmlFor="familyMembers">
-              <input id="familyMembers" className={inputClass} maxLength={120} placeholder="엄마, 아빠, 7살 딸, 5살 아들" {...text("familyMembers")} />
+            <Field label="누가 나오나요" hint="사진 속 사람을 짧게. 예: 부부와 7살 딸(빨간 곱창밴드) / 20대 커플 / 친구 세 명" htmlFor="familyMembers">
+              <input id="familyMembers" className={inputClass} maxLength={120} placeholder="부부와 7살 딸 / 20대 커플 / 친구 세 명" {...text("familyMembers")} />
             </Field>
-            <Field label="엄마 소매" hint="비워 두면 계절에 맞춰 자동(겨울 두꺼운 니트·여름 린넨 반팔 등). 적으면 계절과 상관없이 이 옷으로 나와요" htmlFor="momSleeves">
+            <Field label="소매 (손이 나올 때)" hint="비워 두면 계절에 맞춰 자동(겨울 두꺼운 니트·여름 린넨 반팔 등). 적으면 계절과 상관없이 이 옷으로 나와요" htmlFor="momSleeves">
               <input id="momSleeves" className={inputClass} maxLength={80} placeholder="비우면 계절에 맞게 자동" {...text("momSleeves")} />
             </Field>
-            <p className="text-xs text-muted">가족 사진은 이미지를 만들 때만 AI에 같이 보내요. 가족·소매 글은 아래 「저장하기」를 눌러야 저장돼요.</p>
+            <p className="text-xs text-muted">사진은 이미지를 만들 때만 AI에 같이 보내요. 위 글은 아래 「저장하기」를 눌러야 저장돼요.</p>
           </div>
         </div>
       </Card>

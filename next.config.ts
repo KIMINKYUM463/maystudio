@@ -9,6 +9,8 @@ const MISC = browser("./src/web/node/misc.ts");
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
+  // 레퍼런스 릴스 mp4(20MB 안팎)를 올리는 길이 proxy를 거친다 — 기본 10MB면 잘린다 (12/14).
+  experimental: { proxyClientMaxBodySize: "200mb" },
   partialPrefetching: true,
   // 웹사이트판 개발 서버가 기존 개발 서버(3001)와 빌드 폴더를 같이 쓰지 않게.
   distDir: process.env.MAYSTUDIO_DIST_DIR ?? ".next",
