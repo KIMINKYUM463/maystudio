@@ -58,13 +58,15 @@ export function helperFetchFailMessage(error: string): string {
   if (error === "no-helper")
     return "메이 Flow 도우미가 대답하지 않아요. 크롬 확장 프로그램 관리에서 도우미가 켜져 있는지 보고, ↻(새로고침)을 누른 뒤 이 화면도 새로고침(F5)해 주세요.";
   if (error === "timeout")
-    return "도우미가 쿠팡 페이지를 2분 반 넘게 읽다가 멈췄어요. 빈 방을 찾느라 오래 걸리는 숙소일 수 있어요. 한 번 더 가져오기를 눌러 주세요.";
+    return "도우미가 쿠팡 페이지를 4분 넘게 읽다가 멈췄어요. 쿠팡을 직접 한 번 열어 페이지가 정상으로 보이는지(보안 확인 화면이 아닌지) 확인한 뒤 다시 가져오기를 눌러 주세요.";
   if (/context invalidated|Receiving end does not exist|message port closed/i.test(error))
     return "도우미를 새로 켰거나 업데이트한 뒤 이 화면을 새로고침하지 않았어요. 화면을 새로고침(F5)하고 다시 가져와 주세요.";
   return `도우미가 쿠팡 페이지를 읽지 못했어요 (${error.slice(0, 120)}). 크롬 확장 프로그램 관리에서 도우미 ↻(새로고침) → 이 화면 새로고침(F5) 뒤 다시 가져와 주세요.`;
 }
 
-export async function fetchPageWithHelper(url: string, timeoutMs = 150_000): Promise<{ html: string; url: string } | null> {
+// 메이 12/14 수강생 「다른 숙소도 2분 반에 멈춰요」: 객실 칸이 안 잡히는 날엔 도우미가 날짜 4개를 30초씩 기다리고
+// (약 3분) 그래도 메인 사진이 든 페이지를 돌려준다. 앱이 2분 반에 먼저 포기해서 아무것도 못 가져왔다 → 4분 기다린다.
+export async function fetchPageWithHelper(url: string, timeoutMs = 240_000): Promise<{ html: string; url: string } | null> {
   lastHelperFetchError = "";
   // The helper answers in well under a second, but a busy computer was missing the 0.8 s window.
   if (!(await helperPresent(2000))) {
