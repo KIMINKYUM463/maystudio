@@ -1,5 +1,5 @@
 import { route } from "@/lib/server/http";
-import { discardDraftImage, pollSeasonImage, startSeasonImage, undoSeasonImage } from "@/lib/server/season-asset";
+import { discardDraftImage, pollSeasonImage, promoteDraftImage, startSeasonImage, undoSeasonImage } from "@/lib/server/season-asset";
 
 type Ctx = { params: Promise<{ id: string; assetId: string }> };
 
@@ -21,4 +21,10 @@ export const DELETE = route(async (request: Request, { params }: Ctx) => {
   // ?draft=1: throw away the new image tried on a photo that has a clip.
   if (new URL(request.url).searchParams.get("draft")) return Response.json({ project: await discardDraftImage(id, assetId) });
   return Response.json({ project: await undoSeasonImage(id, assetId) });
+});
+
+/** The new (draft) image becomes the photo; the clip stays. */
+export const PATCH = route(async (_request: Request, { params }: Ctx) => {
+  const { id, assetId } = await params;
+  return Response.json({ project: await promoteDraftImage(id, assetId) });
 });

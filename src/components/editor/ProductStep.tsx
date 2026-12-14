@@ -270,6 +270,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
 
   // ---- Google Flow (메이 Flow 도우미): 고품질 이미지 → 영상, 크레딧은 Flow 구독에서 ----
   const [flowSending, setFlowSending] = useState<"image" | "video" | null>(null);
+  const flowImageArrived = useRef(new Set<string>());
   useEffect(
     () =>
       onFlowResults((result) => {
@@ -277,6 +278,9 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
         if (!assetId) return;
         const form = new FormData();
         form.append("file", new Blob([result.bytes], { type: result.mime }), result.kind === "image" ? "flow.png" : "flow.mp4");
+        // 이 탭에서 Flow 이미지가 먼저 왔던 컷의 영상이면, 그 이미지로 만든 영상이니 사진도 그 이미지로 바꾼다.
+        if (result.kind === "image") flowImageArrived.current.add(assetId);
+        else if (flowImageArrived.current.delete(assetId)) form.append("promoteDraft", "1");
         const path = `/api/projects/${project.id}/assets/${encodeURIComponent(assetId)}/${result.kind === "image" ? "flow-image" : "clip"}`;
         void editor
           .run(() => api<{ project: Project }>(path, { method: "POST", body: form }))
@@ -604,6 +608,15 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
       toast.error(errorMessage(error));
     }
   }
+  async function promoteDraft(assetId: string) {
+    try {
+      await editor.run(() => api<{ project: Project }>(seasonPath(project.id, assetId), { method: "PATCH" }));
+      toast.success("사진을 새 이미지로 바꿨어요. 영상은 그대로예요.");
+    } catch (error) {
+      toast.error(errorMessage(error));
+    }
+  }
+
   async function discardDraft(assetId: string) {
     try {
       await editor.run(() => api<{ project: Project }>(`${seasonPath(project.id, assetId)}?draft=1`, { method: "DELETE" }));
@@ -1409,6 +1422,9 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                           <p className="text-xs font-semibold">새 이미지가 나왔어요</p>
                           <Button size="sm" variant="primary" loading={draftAnimating === asset.id} disabled={busy || Boolean(draftAnimating)} onClick={() => void animateDraft(asset)}>
                             이 이미지로 영상 다시 만들기 · 약 {Math.round(clipCost * KRW_PER_USD)}원
+                          </Button>
+                          <Button size="sm" disabled={busy || Boolean(draftAnimating)} onClick={() => void promoteDraft(asset.id)}>
+                            사진만 이 이미지로 (영상 그대로)
                           </Button>
                           <button type="button" disabled={Boolean(draftAnimating)} onClick={() => void discardDraft(asset.id)} className="self-start text-xs text-muted hover:text-danger hover:underline">
                             버리기 (지금 영상 그대로)

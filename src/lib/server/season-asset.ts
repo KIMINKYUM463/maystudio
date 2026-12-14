@@ -282,6 +282,28 @@ export async function undoSeasonImage(id: string, assetId: string): Promise<Proj
   return updated;
 }
 
+/**
+ * The draft image becomes the photo (the clip stays). Used when the 메이 Flow 도우미 brings back a clip it made FROM that
+ * draft, and by 「사진을 이 이미지로」 — 메이 12/15 수강생 「영상과 사진이 다르게 나와요」: Flow 이미지가 새 이미지 칸에만
+ * 남고 사진은 옛 것이라 확대의 「사진」이 영상과 달랐다.
+ */
+export async function promoteDraftImage(id: string, assetId: string): Promise<Project> {
+  const before = findAsset(await getProject(id), assetId);
+  if (!before.draftFile) return getProject(id);
+  const dims = inspectImage(await fs.readFile(projectFilePath(id, before.draftFile)));
+  let oldPhoto: string | undefined;
+  const project = await updateProject(id, (p) => ({
+    ...p,
+    assets: p.assets.map((a) => {
+      if (a.id !== assetId || !a.draftFile) return a;
+      if (a.preSeasonFile) oldPhoto = a.file; // an earlier AI image is dropped; the untouched photo stays for 「원래 사진으로」
+      return { ...a, file: a.draftFile, width: dims.width, height: dims.height, preSeasonFile: a.preSeasonFile ?? a.file, season: resolveSeason(p.style.season), draftFile: undefined };
+    }),
+  }));
+  if (oldPhoto) await deleteProjectFile(id, oldPhoto);
+  return project;
+}
+
 /** Throws away the draft image; the photo and its clip stay as they are. */
 export async function discardDraftImage(id: string, assetId: string): Promise<Project> {
   let draft: string | undefined;
