@@ -32,7 +32,7 @@ import {
   type Style,
   type Voice,
 } from "@/lib/types";
-import { THEMES } from "@/remotion/theme";
+import { MAY_SUBTITLE, THEMES } from "@/remotion/theme";
 import { FONT_CHOICES } from "@/remotion/font-choices";
 import type { StepProps } from "./useProjectEditor";
 import { buildVideoProps } from "@/lib/video/props";
@@ -145,6 +145,13 @@ const defaultVoiceId = (provider: Voice["provider"]) =>
           ? FISHAUDIO_VOICES[0].id
           : ELEVENLABS_DEFAULT_VOICE;
 type Busy = "bgm" | "logo" | "voice";
+
+/** 자막 스타일마다의 기본 세로 위치 (SceneView 와 같은 값). */
+function defaultSubtitleY(style: Style): number {
+  if (style.subtitleStyle === "may") return MAY_SUBTITLE.centerY;
+  if (style.subtitleStyle === "bold") return 0.5;
+  return THEMES[style.template].subtitles?.centerY ?? 0.42;
+}
 
 function Segmented<T extends string>({
   options,
@@ -419,6 +426,27 @@ export function StyleStep({
                 labels={SUBTITLE_STYLE_LABELS}
                 onChange={(subtitleStyle) => setStyle({ subtitleStyle })}
               />
+              {/* 메이 12/15 「자막 위치로 조절할 수 있는 바」: 위(10%) ~ 아래(90%). 스타일을 바꿔도 고른 위치를 지킨다. */}
+              <label className="mt-3 flex items-center gap-3 text-xs font-semibold text-muted">
+                <span className="w-24 shrink-0">자막 위치 {Math.round((style.subtitleY ?? defaultSubtitleY(style)) * 100)}%</span>
+                <span className="text-faint">위</span>
+                <input
+                  type="range"
+                  min={10}
+                  max={90}
+                  step={1}
+                  className="flex-1"
+                  aria-label="자막 위치"
+                  value={Math.round((style.subtitleY ?? defaultSubtitleY(style)) * 100)}
+                  onChange={(e) => setStyle({ subtitleY: Number(e.target.value) / 100 })}
+                />
+                <span className="text-faint">아래</span>
+                {style.subtitleY !== undefined && Math.round(style.subtitleY * 100) !== Math.round(defaultSubtitleY(style) * 100) ? (
+                  <button type="button" className="rounded-md px-2 py-1 hover:text-fg" onClick={() => setStyle({ subtitleY: defaultSubtitleY(style) })}>
+                    기본값
+                  </button>
+                ) : null}
+              </label>
             </Field>
           ) : (
             <Field label="자막 위치">

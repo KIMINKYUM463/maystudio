@@ -473,7 +473,8 @@ export const Overlay: React.FC<{ style: Style; theme: Theme; logoSrc: string | n
     <AbsoluteFill style={{ pointerEvents: "none" }}>
       {/* 메이 12/15 「원래 자리도 다시」: 허지니 영상처럼 왼쪽 위, 화면 폭 약 20% (1080 기준 x 80 · y 100), 크기는 오른쪽 아래와 같은 높이 180 (메이 12/15 「높이를 180으로」). */}
       <ChannelLogo style={style} src={logoSrc} corner={<Logo src={logoSrc} height={180} top={100} left={80} />} />
-      {style.showAdLabel ? style.subtitleStyle === "may" ? <MayAdLabel /> : <CornerAdLabel /> : null}
+      {/* 메이 12/15 「광고는 모두 메이스타일 광고 위치·크기·글자체로 통일」: 자막 스타일과 상관없이 [광고]. */}
+      {style.showAdLabel ? <MayAdLabel /> : null}
       {style.watermark ? (
         <div
           style={{
@@ -499,13 +500,7 @@ export const Overlay: React.FC<{ style: Style; theme: Theme; logoSrc: string | n
 const PillOverlay: React.FC<{ style: Style; logoSrc: string | null }> = ({ style, logoSrc }) => (
   <AbsoluteFill style={{ pointerEvents: "none" }}>
     <ChannelLogo style={style} src={logoSrc} corner={<Logo src={logoSrc} height={110} top={110} right={56} />} />
-    {style.showAdLabel ? (
-      <div style={{ position: "absolute", top: 120, left: 56 }}>
-        <Pill background="rgba(0,0,0,0.45)" size={30}>
-          광고 · 제휴링크 포함
-        </Pill>
-      </div>
-    ) : null}
+    {style.showAdLabel ? <MayAdLabel /> : null}
     {style.watermark ? (
       <div
         style={{

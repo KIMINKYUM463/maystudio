@@ -322,6 +322,8 @@ export const styleSchema = z.object({
   reviewCard: z.boolean().default(false),
   captionPosition: z.enum(CAPTION_POSITIONS).default("bottom"),
   subtitleStyle: z.enum(SUBTITLE_STYLES).default("serif"),
+  /** 말자막 세로 위치 (화면 높이 비율, 0.1 = 위 · 0.9 = 아래). 비우면 스타일 기본값 (메이 12/15 「자막 위치 조절 바」). */
+  subtitleY: z.number().min(0.1).max(0.9).optional(),
   accentColor: z
     .string()
     .regex(/^#[0-9a-fA-F]{6}$/)
