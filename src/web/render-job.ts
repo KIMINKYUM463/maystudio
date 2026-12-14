@@ -49,7 +49,11 @@ async function run(id: string) {
     const props = buildVideoProps(project, (f) => projectFileUrl(id, f));
     await setRender(id, { status: "rendering", progress: 0.02 });
     let last = 0;
-    const result = await renderMediaOnWeb({
+    // 메이 12/14 수강생 「Encoding error. (Unexpected frame format.)」: 일부 윈도우 PC의 그래픽카드 영상 인코더가 화면
+    // 프레임 형식을 못 받는다. 그때는 그래픽카드 대신 CPU(소프트웨어) 인코더로 한 번 더 만든다 — 조금 느리지만 된다.
+    const render = (hardwareAcceleration: "no-preference" | "prefer-software") =>
+      renderMediaOnWeb({
+      hardwareAcceleration,
       composition: {
         id: "TravelShort",
         component: TravelShort,
@@ -67,6 +71,17 @@ async function run(id: string) {
         }
       },
     });
+    let result;
+    try {
+      result = await render("no-preference");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!/encod|frame format|VideoEncoder|codec/i.test(message)) throw error;
+      console.warn("[render] hardware encoder failed, retrying with software", error);
+      last = 0;
+      await setRender(id, { progress: 0.02 });
+      result = await render("prefer-software");
+    }
     await save(id, "out/video.mp4", await result.getBlob());
 
     const still = async (component: React.FC<never>, width: number, height: number, inputProps: object, file: string) => {
