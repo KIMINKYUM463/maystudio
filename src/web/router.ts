@@ -31,6 +31,7 @@ const ROUTES: [RegExp, string[], () => Promise<RouteModule>][] = [
   [/^\/api\/projects\/([^/]+)\/caption$/, ["id"], () => import("@/app/api/projects/[id]/caption/route")],
   [/^\/api\/projects\/([^/]+)\/cover$/, ["id"], () => import("@/app/api/projects/[id]/cover/route")],
   [/^\/api\/projects\/([^/]+)\/review$/, ["id"], () => import("@/app/api/projects/[id]/review/route")],
+  [/^\/api\/projects\/([^/]+)\/ref-video$/, ["id"], () => import("@/app/api/projects/[id]/ref-video/route")],
   [/^\/api\/projects\/([^/]+)\/spare$/, ["id"], () => import("@/app/api/projects/[id]/spare/route")],
 ];
 
