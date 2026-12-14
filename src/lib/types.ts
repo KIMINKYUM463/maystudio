@@ -338,6 +338,9 @@ export const styleSchema = z.object({
   /** 📍 지역 표시 (cover pill, location tag, cards). Off by default: 메이 2026-12-10 "장소 나오는거 없애줘". */
   showPlace: z.boolean().default(false),
   bgmFile: z.string().optional(),
+  /** 채널 로고 자리 (메이 12/15 「지금 위치 말고 하나 더 · 제미나이 워터마크 자리에 딱 맞게」): 왼쪽 위(기본) 또는
+   *  오른쪽 아래 = Flow(제미나이) 영상의 ✦ 워터마크 자리를 덮는 곳. 영상에만 적용. */
+  logoPosition: z.enum(["top-left", "gemini"]).default("top-left"),
   /** Channel logo drawn top-left on the reel, cover and carousel; server-managed like bgmFile. */
   logoFile: z.string().optional(),
   bgmVolume: z.number().min(0).max(1).default(0.25),
