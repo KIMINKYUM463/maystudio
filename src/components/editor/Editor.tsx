@@ -422,9 +422,15 @@ export function Editor({ id }: { id: string }) {
               // 메이 12/13 아이폰 「이 페이지를 열 수 없음」: 편집기의 큰 미리보기와 이 미리보기가 동시에 돌면 아이폰 탭이 메모리가 모자라
               // 꺼졌다. 편집기가 열려 있으면 이쪽은 쉬고, 휴대폰에서는 눌렀을 때만 미리보기를 켠다.
               editorOpen ? (
-                <div className="flex aspect-[9/16] w-full items-center justify-center bg-black p-8 text-center text-xs text-white/70">
+                // 눌러서 여기 미리보기로 돌아올 수 있게 (검은 칸에 갇히지 않게)
+                <button
+                  type="button"
+                  onClick={() => setEditorOpen(false)}
+                  className="flex aspect-[9/16] w-full flex-col items-center justify-center gap-2 bg-black p-8 text-center text-xs text-white/70"
+                >
                   편집기에서 미리보기 중이에요
-                </div>
+                  <span className="rounded-md bg-white/15 px-2 py-1 text-white">여기서 보기</span>
+                </button>
               ) : (
                 <TapToPreview poster={previewProps.scenes[0]?.shots[0]?.imageSrc}>
                   <PreviewPlayer props={previewProps} />

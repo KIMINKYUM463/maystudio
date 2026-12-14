@@ -85,9 +85,17 @@ export function VideoEditorDialog({
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
+    // 메이 12/14 수강생 「미리편집기가 안 없어져서 계속 시꺼멓게 떠 있어요」: showModal이 실패하면(이미 열린 창, 뒤로/앞으로 가기 직후 등)
+    // 편집기는 안 보이는데 「편집기가 열려 있음」으로 남아 오른쪽 미리보기가 검은 칸이 됐다 → 실패하면 닫힌 것으로 돌린다.
+    if (open && !dialog.open) {
+      try {
+        dialog.showModal();
+      } catch {
+        onClose();
+      }
+    }
     if (!open && dialog.open) dialog.close();
-  }, [open]);
+  }, [open, onClose]);
 
   // Scene start frames on the real timeline (hard cuts or overlapping transitions).
   const starts = useMemo(() => {
