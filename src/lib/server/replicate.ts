@@ -90,16 +90,47 @@ async function fetchWithRetry(url: string, init: RequestInit, timeoutMs: number,
   }
 }
 
+/**
+ * 메이 12/15 학생 화면 「Replicate 오류 (429): … reduced to 6 requests per minute with a burst of 1 requests while you have
+ * less than $5.0 in credit」: 크레딧이 $5 미만인 계정은 1분에 6번·한 번에 1개만 받아 줘서, 여러 컷을 한꺼번에 누르면 2번째부터 막혔다.
+ * 429는 아무것도 만들지 않으므로(요금 없음) 만들기 요청을 한 줄로 세워 보내고, 막히면 알려 준 시간(없으면 10초)만큼 기다렸다 다시 보낸다.
+ */
+let postQueue: Promise<unknown> = Promise.resolve();
+const THROTTLE_TRIES = 12;
+
+function throttleWaitMs(res: Response, body: string): number {
+  const header = Number(res.headers.get("retry-after"));
+  if (Number.isFinite(header) && header > 0) return Math.min(header, 60) * 1000 + 500;
+  const m = /resets in ~?(\d+)\s*s/i.exec(body);
+  return m ? Math.min(Number(m[1]), 60) * 1000 + 1000 : 10_000;
+}
+
+function postWithThrottleWait(url: string, init: RequestInit): Promise<Response> {
+  const run = async (): Promise<Response> => {
+    for (let attempt = 1; ; attempt++) {
+      const res = await fetch(url, { ...init, signal: AbortSignal.timeout(30_000) });
+      if (res.status !== 429 || attempt >= THROTTLE_TRIES) return res;
+      const body = await res.text();
+      // 「6 requests per minute」 계정은 넉넉히 10초 간격이 안전하다.
+      await new Promise((resolve) => setTimeout(resolve, Math.max(throttleWaitMs(res, body), /per minute/i.test(body) ? 10_000 : 0)));
+    }
+  };
+  const next = postQueue.then(run, run);
+  postQueue = next.catch(() => undefined);
+  return next;
+}
+
 async function replicateJson(key: string, url: string, init?: RequestInit): Promise<unknown> {
   const reqInit: RequestInit = {
     ...init,
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...(init?.headers ?? {}) },
   };
-  // A POST creates a paid prediction, so it is sent once; status checks are retried.
+  // A POST creates a paid prediction, so it is sent once; status checks are retried. A 429 creates nothing, so a POST
+  // that was throttled waits and tries again (see postWithThrottleWait).
   const res =
     (init?.method ?? "GET").toUpperCase() === "GET"
       ? await fetchWithRetry(url, reqInit, 30_000)
-      : await fetch(url, { ...reqInit, signal: AbortSignal.timeout(30_000) });
+      : await postWithThrottleWait(url, reqInit);
   const text = await res.text();
   let data: unknown = text;
   try {
@@ -109,6 +140,9 @@ async function replicateJson(key: string, url: string, init?: RequestInit): Prom
   }
   if (!res.ok) {
     const detail = typeof data === "object" && data && "detail" in data ? String((data as { detail: unknown }).detail) : text;
+    if (res.status === 429 && /less than \$5/i.test(detail)) {
+      throw new BadRequestError("리플리케이트 크레딧이 5달러보다 적어서 1분에 6개까지만 만들 수 있어요. 잠시 뒤 다시 누르거나, 크레딧을 5달러 이상 충전하면 한꺼번에 돼요.");
+    }
     throw new BadRequestError(`Replicate 오류 (${res.status}): ${detail.slice(0, 240)}`);
   }
   return data;
