@@ -84,6 +84,7 @@ type MediaProps = { camera: CameraMove; intensity: number; accent: string; durat
  */
 /** AI clips open on a still frame for ~0.5s, which reads as a stutter at every cut: start past it. */
 export const CLIP_LEAD_TRIM_SEC = 0.5;
+export const SEEDANCE_LEAD_TRIM_SEC = 0.2;
 
 /**
  * Preview player: mount the next cut ~1s early so its clip/photo is loaded before it shows (else it stalls at every cut).
@@ -108,8 +109,15 @@ const Shot: React.FC<MediaProps & { shot: VideoShot }> = ({ shot, ...media }) =>
   // then it holds its last good frame (reads as the camera stopping) instead of playing into the broken part.
   const clipSec = shot.videoSec ?? DEFAULT_CLIP_SEC;
   const endSec = shot.endSec ? Math.min(shot.endSec, clipSec) : clipSec;
-  // Seedance clips start exactly on the photo (메이 12/14 「0.5초를 자르지 않으면」) → use them from frame 0.
-  const lead = shot.startSec ? Math.min(shot.startSec, endSec - 0.2) : shot.full || (shot.endSec && endSec < CLIP_LEAD_TRIM_SEC + 1) ? 0 : CLIP_LEAD_TRIM_SEC;
+  // Seedance clips: the first ~5 frames melt from the sharp photo into the video's own look (메이 12/14 「앞부분을 안
+  // 자르니까 이상하게 변환」, measured on 20 clips) → skip 0.2s instead of Flow's 0.5s.
+  const lead = shot.startSec
+    ? Math.min(shot.startSec, endSec - 0.2)
+    : shot.full
+      ? SEEDANCE_LEAD_TRIM_SEC
+      : shot.endSec && endSec < CLIP_LEAD_TRIM_SEC + 1
+        ? 0
+        : CLIP_LEAD_TRIM_SEC;
   const usable = Math.max(0.2, endSec - lead);
   const cutSec = media.durationInFrames / fps;
   // Seedance clips (2~3s, made to the cut's length) play at real speed (메이 12/14 「씨댄스가 너무 빠른 컷이 있네」): a longer

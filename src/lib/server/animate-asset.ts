@@ -39,10 +39,10 @@ export function clipSecondsFor(project: Project, assetId: string): number {
   const sceneSec = sceneDurationSec(scene, true, project.style.sentenceGapSec ?? NARRATION_TAIL_SEC);
   const shots = 1 + scene.extraAssetIds.length;
   const shotSec = shots > 1 ? (sceneSec / shots) * 1.3 : sceneSec;
-  // A Seedance clip may play down to 0.85x, so a 2s clip covers ~2.3s on screen.
-  if (shotSec <= 2.25) return 2;
-  if (shotSec <= 3.4) return 3;
-  return Math.min(6, Math.ceil(shotSec / 0.85));
+  // A Seedance clip loses its first 0.2s and may play down to 0.85x, so a 2s clip covers ~2.05s on screen.
+  if (shotSec <= 2.05) return 2;
+  if (shotSec <= 3.2) return 3;
+  return Math.min(6, Math.ceil(shotSec / 0.85 + 0.2));
 }
 
 /** Water, steam, fire, night lights: the prompt already asks for a locked-off tripod — Seedance gets the real switch too. */
