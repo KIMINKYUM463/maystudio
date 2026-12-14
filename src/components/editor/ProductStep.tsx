@@ -123,6 +123,8 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
   const [zoom, setZoom] = useState<ZoomItem | null>(null);
   /** The photo open in the 「이 컷 고치기」 window. */
   const [editingId, setEditingId] = useState<string | null>(null);
+  /** 「사진·영상 추가」 with 20 photos already: say how to make room (메이 12/15). */
+  const [fullNotice, setFullNotice] = useState(false);
   /** 「다른 사진 고르기」 grid open in the edit window. */
   const [pickingOther, setPickingOther] = useState(false);
   const [classifying, setClassifying] = useState(false);
@@ -470,15 +472,6 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
     }
   }
 
-  /** 「선택한 사진 삭제」 (메이 12/15) — asks once, then deletes one by one. */
-  async function removePicked() {
-    const ids = pickedAssets.map((a) => a.id);
-    if (!ids.length || !window.confirm(`선택한 사진 ${ids.length}장을 삭제할까요? AI 영상도 같이 지워지고 되돌릴 수 없어요.`)) return;
-    for (const id of ids) await removeAsset(id);
-    setPicked(new Set());
-    toast.success(`사진 ${ids.length}장을 삭제했어요.`);
-  }
-
   function moveAsset(index: number, delta: -1 | 1) {
     editor.change("assets", (list) => {
       const target = index + delta;
@@ -801,18 +794,6 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                 />
                 대본에 맞는 무료 풍경 컷 넣기
               </label>
-              {reviewMarked.length > 0 ? (
-                <>
-                  <Button size="sm" variant="primary" loading={redoing === "flow"} disabled={busy || Boolean(redoing)} onClick={() => void redoReviewed("flow")}>
-                    검수 표시 {reviewMarked.length}장 다시 만들기 (Flow)
-                  </Button>
-                  {canReplicate && reviewMarked.some((a) => a.review === "video") ? (
-                    <Button size="sm" loading={redoing === "replicate"} disabled={busy || Boolean(redoing)} onClick={() => void redoReviewed("replicate")}>
-                      영상만 Replicate로 다시
-                    </Button>
-                  ) : null}
-                </>
-              ) : null}
               {scriptPhotoIds.length > 0 ? (
                 <button
                   type="button"
@@ -832,16 +813,6 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                   className="rounded-full border border-line bg-surface px-3 py-1 text-xs font-semibold text-fg transition hover:border-faint disabled:opacity-50"
                 >
                   {picked.size === assets.length ? "선택 해제" : `전체 선택 (${assets.length}장)`}
-                </button>
-              ) : null}
-              {pickedAssets.length > 0 ? (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void removePicked()}
-                  className="rounded-full border border-danger/40 bg-surface px-3 py-1 text-xs font-semibold text-danger transition hover:bg-danger/10 disabled:opacity-50"
-                >
-                  선택한 사진 삭제 ({pickedAssets.length}장)
                 </button>
               ) : null}
               {canSeason ? (
@@ -865,61 +836,12 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                   </select>
                 </label>
               ) : null}
-              {canSeason && pickedAssets.length > 0 ? (
-                <Button
-                  size="sm"
-                  onClick={() => void seasonImages(pickedAssets, "batch")}
-                  loading={seasoning === "batch"}
-                  disabled={uploading || busy}
-                  title={`사진을 ${SEASON_LABELS[season]} 느낌의 9:16 이미지로 먼저 바꿔요. 한 장에 약 ${Math.round(SEASON_IMAGE_COST_USD * KRW_PER_USD)}원 · 제미나이 나노바나나 3${steamCover ? ` · 첫 컷 온천은 김을 살리려고 나노바나나 Pro(약 ${Math.round(STEAM_COVER_COST_USD * KRW_PER_USD)}원)` : ""}`}
-                >
-                  선택한 {pickedAssets.length}장 {SEASON_LABELS[season]} 이미지로 · 약{" "}
-                  {Math.round(
-                    (pickedAssets.length * SEASON_IMAGE_COST_USD + (steamCover ? STEAM_COVER_COST_USD - SEASON_IMAGE_COST_USD : 0)) * KRW_PER_USD,
-                  ).toLocaleString("ko-KR")}원
-                </Button>
-              ) : null}
-              {pickedAssets.length > 0 ? (
-                <Button
-                  size="sm"
-                  variant="primary"
-                  onClick={() => void sendToFlow(pickedAssets, "video")}
-                  loading={flowSending === "video"}
-                  disabled={uploading || busy || flowSending !== null}
-                  title="사진마다 쓴 영상 프롬프트로 Google Flow에서 영상을 만들어 붙여요. Flow 크레딧 사용 · 메이 Flow 도우미 필요"
-                >
-                  선택한 사진 {pickedAssets.length}장 Google Flow로 영상 만들기
-                </Button>
-              ) : null}
-              {pickedAssets.length > 0 ? (
-                <Button
-                  size="sm"
-                  onClick={() => void sendToFlow(pickedAssets, "image")}
-                  loading={flowSending === "image"}
-                  disabled={uploading || busy || flowSending !== null}
-                  title="계절감·대본 문장에 맞춘 9:16 이미지를 Google Flow(나노바나나 Pro)로 만들어 사진 자리에 넣어요. Flow 크레딧 사용 · 메이 Flow 도우미 필요"
-                >
-                  선택한 사진 {pickedAssets.length}장 Flow로 고품질 이미지 만들기
-                </Button>
-              ) : null}
-              {canReplicate && pickedAssets.length > 0 ? (
-                <Button
-                  size="sm"
-                  variant="primary"
-                  onClick={() => void animateAll(pickedAssets)}
-                  loading={batching}
-                  disabled={uploading}
-                  title={`한 장에 약 $${clipCost} (약 ${Math.round(clipCost * KRW_PER_USD)}원) · Replicate 요금`}
-                >
-                  선택한 사진 {pickedAssets.length}장 싼 AI 영상으로(Replicate) · 약 {Math.round(pickedAssets.length * clipCost * KRW_PER_USD).toLocaleString("ko-KR")}원
-                </Button>
-              ) : null}
               <Button
                 size="sm"
                 variant="primary"
-                onClick={() => fileInput.current?.click()}
+                onClick={() => (assets.length >= MAX_ASSETS ? setFullNotice(true) : fileInput.current?.click())}
                 loading={uploading}
-                disabled={assets.length >= MAX_ASSETS || batching}
+                disabled={batching}
               >
                 사진·영상 추가
               </Button>
@@ -934,6 +856,114 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
           hidden
           onChange={(e) => e.target.files && void upload(e.target.files)}
         />
+        {fullNotice && assets.length >= MAX_ASSETS ? (
+          <div id="full-notice" className="mb-3 flex scroll-mt-24 flex-wrap items-center gap-2 rounded-xl border border-accent/40 bg-accent/[0.06] px-3 py-2 text-sm">
+            <p className="font-semibold">사진이 {MAX_ASSETS}장 꽉 찼어요. 쓰지 않을 사진을 지우면 더 넣을 수 있어요.</p>
+            {(() => {
+              const unused = assets.filter((a) => !lineOf(a.id));
+              // 대본이 아직 없으면 전부 「안 쓴 사진」이라 한꺼번에 지우기는 내놓지 않는다.
+              return unused.length > 0 && unused.length < assets.length ? (
+                <Button
+                  size="sm"
+                  disabled={busy}
+                  onClick={async () => {
+                    if (!window.confirm(`장면에 안 쓴 사진 ${unused.length}장을 삭제할까요? AI 영상도 같이 지워지고 되돌릴 수 없어요.`)) return;
+                    for (const a of unused) await removeAsset(a.id);
+                    setFullNotice(false);
+                    toast.success(`사진 ${unused.length}장을 지웠어요. 이제 「사진·영상 추가」를 눌러 주세요.`);
+                  }}
+                >
+                  장면에 안 쓴 사진 {unused.length}장 삭제
+                </Button>
+              ) : null;
+            })()}
+            <span className="text-xs text-muted">또는 카드마다 있는 「삭제」로 한 장씩 지워요.</span>
+            <button type="button" onClick={() => setFullNotice(false)} className="ml-auto text-xs text-muted hover:text-fg">
+              닫기
+            </button>
+          </div>
+        ) : null}
+        {/* 메이 12/15 「이미지는 이미지대로, Flow는 Flow대로 구분이 있어야 하는데 다 섞여 있어」: 행 = 이미지/영상, 열 = 바로 만들기/Flow */}
+        <div className="mb-3 overflow-x-auto rounded-xl border border-line bg-surface p-3">
+          <div className="grid min-w-[560px] grid-cols-[64px_1fr_1fr] items-center gap-2 text-sm">
+            <p className="text-xs font-bold text-muted">
+              {pickedAssets.length > 0 ? <span className="text-accent">{pickedAssets.length}장 선택</span> : "선택 0장"}
+            </p>
+            <p className="text-xs font-bold text-muted">바로 만들기 <span className="font-normal">(API 요금)</span></p>
+            <p className="text-xs font-bold text-muted">Flow 도우미 <span className="font-normal">(Flow 크레딧)</span></p>
+
+            <p className="font-bold">이미지</p>
+            {canSeason ? (
+              <Button
+                size="sm"
+                onClick={() => void seasonImages(pickedAssets, "batch")}
+                loading={seasoning === "batch"}
+                disabled={uploading || busy || pickedAssets.length === 0}
+                title={`사진을 ${SEASON_LABELS[season]} 느낌의 9:16 이미지로 바꿔요. 한 장에 약 ${Math.round(SEASON_IMAGE_COST_USD * KRW_PER_USD)}원 · 제미나이 나노바나나 3${steamCover ? ` · 첫 컷 온천은 김을 살리려고 나노바나나 Pro(약 ${Math.round(STEAM_COVER_COST_USD * KRW_PER_USD)}원)` : ""}`}
+              >
+                {SEASON_LABELS[season]} 이미지 ({settings?.configured.geminiKey ? "제미나이 API" : "리플리케이트 API"})
+                {pickedAssets.length > 0
+                  ? ` · 약 ${Math.round((pickedAssets.length * SEASON_IMAGE_COST_USD + (steamCover ? STEAM_COVER_COST_USD - SEASON_IMAGE_COST_USD : 0)) * KRW_PER_USD).toLocaleString("ko-KR")}원`
+                  : ""}
+              </Button>
+            ) : (
+              <p className="text-xs text-faint">설정에 Gemini 키를 넣으면 쓸 수 있어요</p>
+            )}
+            <Button
+              size="sm"
+              onClick={() => void sendToFlow(pickedAssets, "image")}
+              loading={flowSending === "image"}
+              disabled={uploading || busy || flowSending !== null || pickedAssets.length === 0}
+              title="계절감·대본 문장에 맞춘 9:16 이미지를 Google Flow로 만들어 사진 자리에 넣어요. Flow 크레딧 사용 · 메이 Flow 도우미 필요"
+            >
+              Flow로 고품질 이미지
+            </Button>
+
+            <p className="font-bold">영상</p>
+            {canReplicate ? (
+              <Button
+                size="sm"
+                variant="primary"
+                onClick={() => void animateAll(pickedAssets)}
+                loading={batching}
+                disabled={uploading || pickedAssets.length === 0}
+                title={`한 장에 약 $${clipCost} (약 ${Math.round(clipCost * KRW_PER_USD)}원) · Replicate 요금`}
+              >
+                AI 영상 (리플리케이트 API)
+                {pickedAssets.length > 0 ? ` · 약 ${Math.round(pickedAssets.length * clipCost * KRW_PER_USD).toLocaleString("ko-KR")}원` : ""}
+              </Button>
+            ) : (
+              <p className="text-xs text-faint">설정에 Replicate 키를 넣으면 쓸 수 있어요</p>
+            )}
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={() => void sendToFlow(pickedAssets, "video")}
+              loading={flowSending === "video"}
+              disabled={uploading || busy || flowSending !== null || pickedAssets.length === 0}
+              title="사진마다 쓴 영상 프롬프트로 Google Flow에서 영상을 만들어 붙여요. Flow 크레딧 사용 · 메이 Flow 도우미 필요"
+            >
+              Google Flow로 영상
+            </Button>
+
+            {reviewMarked.length > 0 ? (
+              <>
+                <p className="font-bold text-warning">다시</p>
+                {canReplicate && reviewMarked.some((a) => a.review === "video") ? (
+                  <Button size="sm" loading={redoing === "replicate"} disabled={busy || Boolean(redoing)} onClick={() => void redoReviewed("replicate")}>
+                    「영상만 다시」 표시한 컷 Replicate로
+                  </Button>
+                ) : (
+                  <span />
+                )}
+                <Button size="sm" loading={redoing === "flow"} disabled={busy || Boolean(redoing)} onClick={() => void redoReviewed("flow")}>
+                  「다시」 표시 {reviewMarked.length}장 Flow로
+                </Button>
+              </>
+            ) : null}
+          </div>
+          {pickedAssets.length === 0 ? <p className="mt-2 text-xs text-faint">사진을 눌러 고르면 버튼이 켜져요.</p> : null}
+        </div>
         {canReplicate || canSeason ? (
           <p className="mb-3 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs font-semibold text-warning">
             ⚠️ {REPLICATE_KEEP_NOTICE}
@@ -1101,6 +1131,21 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                   </div>
                 </li>
               ))}
+              {/* 마지막 빈자리에 추가 칸 (덜 찼을 때만, 메이 12/15) */}
+              {assets.length < MAX_ASSETS ? (
+                <li>
+                  <button
+                    type="button"
+                    disabled={batching}
+                    onClick={() => fileInput.current?.click()}
+                    className="flex size-full min-h-40 flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-accent/40 text-sm font-semibold text-accent transition hover:bg-accent/5"
+                  >
+                    <span className="text-2xl">＋</span>
+                    사진·영상 추가
+                    <span className="text-xs font-normal text-muted">{`${assets.length}/${MAX_ASSETS}장 · ${MAX_ASSETS - assets.length}장 더 넣을 수 있어요`}</span>
+                  </button>
+                </li>
+              ) : null}
             </ul>
           )}
         </div>

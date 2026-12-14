@@ -37,7 +37,7 @@ export function clipSecondsFor(project: Project, assetId: string): number {
   if (!scene) return 2;
   // On screen a scene lasts its voice + the sentence gap; with several photos the cuts follow subtitle phrases, so one
   // photo can get ~30% more than an even share (메이 12/14: a 2.27s hook shot froze on a 2s clip).
-  const sceneSec = sceneDurationSec(scene, true, project.style.sentenceGapSec ?? NARRATION_TAIL_SEC);
+  const sceneSec = sceneDurationSec(scene, true, NARRATION_TAIL_SEC);
   const shots = 1 + scene.extraAssetIds.length;
   const shotSec = shots > 1 ? (sceneSec / shots) * 1.3 : sceneSec;
   // A Seedance clip loses its first 0.2s and may play down to 0.85x, so a 2s clip covers ~2.05s on screen.
