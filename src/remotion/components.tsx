@@ -341,6 +341,28 @@ export const Logo: React.FC<{ src: string | null; height?: number; top?: number;
     />
   ) : null;
 
+/**
+ * 오른쪽 아래 로고 (메이 12/15 「하단도 우 80 아래 100」): 높이 180이면 가운데가 약 (890, 1730)이라
+ * Flow(제미나이) 무료 계정 결과의 ✦ 워터마크(가운데 약 897, 1736 · 72×77)를 덮는다.
+ */
+export const GeminiSpotLogo: React.FC<{ src: string | null; height?: number }> = ({ src, height = 180 }) =>
+  src ? (
+    <Img
+      src={src}
+      style={{
+        position: "absolute",
+        right: 80,
+        bottom: 100,
+        height,
+        width: "auto",
+        filter: "drop-shadow(0 2px 8px rgba(0,0,0,0.35))",
+      }}
+    />
+  ) : null;
+
+const ChannelLogo: React.FC<{ style: Style; src: string | null; corner: React.ReactNode }> = ({ style, src, corner }) =>
+  style.logoPosition === "gemini" ? <GeminiSpotLogo src={src} /> : <>{corner}</>;
+
 /** 메이 스타일 "[광고]": Pretendard Light 53px, 50% white, centred at (980, 87); never on the cover frame. */
 export const MayAdLabel: React.FC = () => (
   <div
@@ -449,7 +471,8 @@ export const Subtitles: React.FC<{
 export const Overlay: React.FC<{ style: Style; theme: Theme; logoSrc: string | null }> = ({ style, theme, logoSrc }) =>
   theme.overlay === "corner" ? (
     <AbsoluteFill style={{ pointerEvents: "none" }}>
-      <Logo src={logoSrc} />
+      {/* 메이 12/15 「원래 자리도 다시」: 허지니 영상처럼 왼쪽 위, 화면 폭 약 20% (1080 기준 x 80 · y 100), 크기는 오른쪽 아래와 같은 높이 180 (메이 12/15 「높이를 180으로」). */}
+      <ChannelLogo style={style} src={logoSrc} corner={<Logo src={logoSrc} height={180} top={100} left={80} />} />
       {style.showAdLabel ? style.subtitleStyle === "may" ? <MayAdLabel /> : <CornerAdLabel /> : null}
       {style.watermark ? (
         <div
@@ -475,7 +498,7 @@ export const Overlay: React.FC<{ style: Style; theme: Theme; logoSrc: string | n
 
 const PillOverlay: React.FC<{ style: Style; logoSrc: string | null }> = ({ style, logoSrc }) => (
   <AbsoluteFill style={{ pointerEvents: "none" }}>
-    <Logo src={logoSrc} height={110} top={110} right={56} />
+    <ChannelLogo style={style} src={logoSrc} corner={<Logo src={logoSrc} height={110} top={110} right={56} />} />
     {style.showAdLabel ? (
       <div style={{ position: "absolute", top: 120, left: 56 }}>
         <Pill background="rgba(0,0,0,0.45)" size={30}>

@@ -562,12 +562,26 @@ export function StyleStep({
           onChange={(e) => uploadFile("logo", e.target, "로고를 넣었어요.")}
         />
         {style.logoFile ? (
-          // eslint-disable-next-line @next/next/no-img-element -- local project file, not worth next/image config
-          <img
-            src={projectFileUrl(project.id, style.logoFile)}
-            alt="채널 로고"
-            className="h-16 w-auto rounded-lg bg-[repeating-conic-gradient(#333_0_25%,#222_0_50%)] bg-[length:16px_16px] p-2"
-          />
+          <div className="flex flex-wrap items-center gap-4">
+            {/* eslint-disable-next-line @next/next/no-img-element -- local project file, not worth next/image config */}
+            <img
+              src={projectFileUrl(project.id, style.logoFile)}
+              alt="채널 로고"
+              className="h-16 w-auto rounded-lg bg-[repeating-conic-gradient(#333_0_25%,#222_0_50%)] bg-[length:16px_16px] p-2"
+            />
+            <div className="space-y-1">
+              <p className="text-xs font-semibold text-muted">위치 선택</p>
+              <Segmented
+                options={["top-left", "gemini"] as const}
+                value={style.logoPosition ?? "top-left"}
+                labels={{ "top-left": "상단", gemini: "하단" }}
+                onChange={(logoPosition) => setStyle({ logoPosition })}
+              />
+              {style.logoPosition === "gemini" ? (
+                <p className="text-xs text-faint">오른쪽 아래에 들어가서 Flow 무료 계정 영상의 ✦ 워터마크를 가려요. 커버는 그대로예요.</p>
+              ) : null}
+            </div>
+          </div>
         ) : (
           <p className="text-sm text-faint">
             로고 없음 (PNG·JPG·WEBP, 15MB까지)
