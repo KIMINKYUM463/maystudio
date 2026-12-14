@@ -45,11 +45,9 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
   const ownKeyword = AUTO_KEYWORDS.has(current.copy.commentKeyword.trim()) ? "" : current.copy.commentKeyword.trim();
   let keyword = ownKeyword;
   const linkNumber = current.copy.linkNumber ?? (current.style.template === "review" ? await nextLinkNumber() : undefined);
-  // "↓ 최종에 넣기": when the user sent photos to the final lane, the script uses only those (in that order).
-  const finals = current.assets.filter((a) => a.final && !a.scenery);
+  // 「↓ 최종에 넣기」는 화면에서 뺐다 (메이 12/15 「지금 단계서 의미가 있어?」): 예전에 넣어 둔 표시가 남아도 모든 사진을 쓴다.
   const project = {
     ...current,
-    assets: finals.length ? finals : current.assets,
     hookAngle: body.hookAngle ?? current.hookAngle,
     copy: { ...current.copy, commentKeyword: keyword, linkNumber },
   };
