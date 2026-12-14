@@ -1,4 +1,4 @@
-import { CLAUDE_STYLE_POLISH_PROMPT, CLAUDE_STYLE_SYSTEM_PROMPT } from "../script/claude-style-prompt";
+import { CLAUDE_STYLE_POLISH_PROMPT, CLAUDE_STYLE_SYSTEM_PROMPT, dropHonorific } from "../script/claude-style-prompt";
 import { z } from "zod";
 import { MAX_HASHTAGS, normalizeTag } from "../script/copy";
 import type { TextOverride } from "../script/generator";
@@ -264,6 +264,7 @@ ${script}`).catch(() => "");
   }
   const name = project.style.showName ? "" : project.product.name.trim();
   if (name && script.includes(name)) throw new Error("AI 대본에 숙소 이름이 들어가서 쓰지 않았어요.");
+  script = dropHonorific(script);
   const { lines, drop } = distributeScript(dropBanned(script) ?? script, scenes.map((s) => s.id));
   const overrides: Record<string, TextOverride> = {};
   for (const [id, line] of Object.entries(lines)) {
