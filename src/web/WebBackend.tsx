@@ -146,6 +146,8 @@ async function changeFolder(): Promise<void> {
   try {
     dir = (await (window as unknown as { showDirectoryPicker(o: object): Promise<DirHandle> }).showDirectoryPicker({
       id: "maystudio-data",
+      // 메이 12/14: 윈도우 바탕화면·문서는 OneDrive와 연결된 경우가 많아 임시 영상 조각을 지울 때 「삭제하시겠습니까?」가 뜬다 → 다운로드에서 시작
+      startIn: "downloads",
       mode: "readwrite",
     })) as DirHandle;
   } catch (e) {
@@ -153,7 +155,7 @@ async function changeFolder(): Promise<void> {
     if (name === "AbortError") return;
     throw new Error(
       name === "SecurityError" || name === "NotAllowedError"
-        ? "이 폴더는 쓸 수 없어요. 문서 폴더 안에 새 폴더(예: 메이스튜디오)를 만들어서 그 폴더를 골라 주세요."
+        ? "이 폴더는 쓸 수 없어요. 다운로드 폴더 안에 새 폴더(예: 메이스튜디오)를 만들어서 그 폴더를 골라 주세요."
         : `폴더를 바꾸지 못했어요: ${e instanceof Error ? e.message : String(e)}`,
     );
   }
@@ -210,6 +212,7 @@ export function WebBackend({ children }: { children: ReactNode }) {
     try {
       const dir = (await (window as unknown as { showDirectoryPicker(o: object): Promise<DirHandle> }).showDirectoryPicker({
         id: "maystudio-data",
+        startIn: "downloads",
         mode: "readwrite",
       })) as DirHandle;
       await kv("dataDir", dir);
@@ -222,7 +225,7 @@ export function WebBackend({ children }: { children: ReactNode }) {
       if (name === "AbortError") return setPhase("pickBlocked");
       setError(
         name === "SecurityError" || name === "NotAllowedError"
-          ? "이 폴더는 쓸 수 없어요. 문서 폴더 안에 새 폴더(예: 메이스튜디오)를 만들어서 그 폴더를 골라 주세요."
+          ? "이 폴더는 쓸 수 없어요. 다운로드 폴더 안에 새 폴더(예: 메이스튜디오)를 만들어서 그 폴더를 골라 주세요."
           : `폴더를 연결하지 못했어요: ${e instanceof Error ? e.message : String(e)}`,
       );
     }
@@ -264,7 +267,7 @@ export function WebBackend({ children }: { children: ReactNode }) {
           <p className="text-sm">
             프로젝트(사진·영상)를 저장할 폴더를 골라 주세요. 내 컴퓨터에만 저장되고, 서버에는 올라가지 않아요.
             <br />
-            예: 문서 폴더 안에 <b>메이스튜디오</b> 폴더를 새로 만들어 고르기
+            예: 다운로드 폴더 안에 <b>메이스튜디오</b> 폴더를 새로 만들어 고르기
           </p>
           <Button variant="primary" onClick={pick}>
             저장 폴더 고르기
