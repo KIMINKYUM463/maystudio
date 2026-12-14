@@ -14,7 +14,7 @@ import { videoPoster } from "@/lib/client/video-poster";
 import { planMediaUpload } from "@/lib/media-pair";
 import { animateTargets, type PhotoGroup } from "@/lib/photo-groups";
 import { quoteFromNotes } from "@/lib/review-quote";
-import { CLIP_COST_USD, DEFAULT_REPLICATE_MODEL, KRW_PER_USD, SEASON_IMAGE_COST_USD } from "@/lib/replicate-models";
+import { CLIP_COST_USD, DEFAULT_REPLICATE_MODEL, KRW_PER_USD, RETIRED_REPLICATE_MODELS, SEASON_IMAGE_COST_USD } from "@/lib/replicate-models";
 import { buildSeasonPrompt, defaultPeople, effectivePeople, isSharedBath, resolveSeason, SEASON_LABELS, type PeopleMode } from "@/lib/script/season-prompts";
 import { replicateReady, visionReady } from "@/lib/settings-view";
 import { CATEGORIES, MAX_ASSETS, SEASONS, type Category, type Product, type Project, type Season } from "@/lib/types";
@@ -566,7 +566,8 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
   const season = resolveSeason(project.style.season);
   const busy = batching || seasoning !== null;
   const pickedAssets = assets.filter((a) => picked.has(a.id));
-  const clipCost = CLIP_COST_USD[settings?.replicateModel ?? ""] ?? CLIP_COST_USD[DEFAULT_REPLICATE_MODEL];
+  const savedModel = settings?.replicateModel ?? "";
+  const clipCost = (RETIRED_REPLICATE_MODELS.includes(savedModel) ? undefined : CLIP_COST_USD[savedModel]) ?? CLIP_COST_USD[DEFAULT_REPLICATE_MODEL];
 
   return (
     <div className="flex flex-col gap-5">

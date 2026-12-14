@@ -102,8 +102,62 @@ export type FlowJob = {
   refImageDataUrl?: string;
 };
 
+/**
+ * 메이 12/14: 12장(겨울 이미지 PNG)을 한 번에 넘기자 「Message exceeded maximum allowed size of 64MiB」 → big pictures are
+ * re-saved as JPEG (long side ≤ 2048px, plenty for Flow) and the jobs go to the helper in several smaller messages.
+ * The helper appends each message to the same waiting list, so order stays the same.
+ */
+const SLIM_OVER_CHARS = 2_500_000;
+const MAX_MESSAGE_CHARS = 24_000_000;
+
+async function slimDataUrl(dataUrl: string): Promise<string> {
+  if (dataUrl.length <= SLIM_OVER_CHARS) return dataUrl;
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("image"));
+      el.src = dataUrl;
+    });
+    const scale = Math.min(1, 2048 / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(img.naturalWidth * scale);
+    canvas.height = Math.round(img.naturalHeight * scale);
+    canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", 0.9);
+  } catch {
+    return dataUrl;
+  }
+}
+
+function jobChars(j: FlowJob): number {
+  return j.imageDataUrl.length + (j.refImageDataUrl?.length ?? 0) + j.prompt.length;
+}
+
 /** Hands photos to the helper, which opens Flow and works through them one by one. Resolves when the helper took them. */
-export function sendFlowBatch(jobs: FlowJob[], timeoutMs = 15_000): Promise<void> {
+export async function sendFlowBatch(jobs: FlowJob[], timeoutMs = 15_000): Promise<void> {
+  const slim: FlowJob[] = [];
+  for (const j of jobs) {
+    slim.push({
+      ...j,
+      imageDataUrl: await slimDataUrl(j.imageDataUrl),
+      ...(j.refImageDataUrl ? { refImageDataUrl: await slimDataUrl(j.refImageDataUrl) } : {}),
+    });
+  }
+  const chunks: FlowJob[][] = [];
+  let size = 0;
+  for (const j of slim) {
+    if (!chunks.length || size + jobChars(j) > MAX_MESSAGE_CHARS) {
+      chunks.push([]);
+      size = 0;
+    }
+    chunks[chunks.length - 1].push(j);
+    size += jobChars(j);
+  }
+  for (const chunk of chunks) await sendFlowChunk(chunk, timeoutMs);
+}
+
+function sendFlowChunk(jobs: FlowJob[], timeoutMs: number): Promise<void> {
   return new Promise((resolve, reject) => {
     const waiting = new Set(jobs.map((j) => j.jobId));
     const onMessage = (e: MessageEvent) => {

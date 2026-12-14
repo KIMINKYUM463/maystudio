@@ -15,23 +15,23 @@ import { projectFilePath } from "./store";
  * third, never the same move twice in a row), locked-off only when something moves by itself (steam, water,
  * fire, waves), indoor curtains still, no falling leaves/petals, and a guard line so nothing new appears.
  */
-const MOVES = ["slow push-in", "slow truck sideways", "slow orbit", "slow rise up (pedestal / crane up)", "slow pull-back", "slow tilt down", "slow pan"] as const;
+const MOVES = ["slow push-in", "slow glide sideways", "slow orbit", "slow rise up (pedestal / crane up)", "slow pull-back", "slow tilt down", "slow pan"] as const;
 
 const PROMPT = (lines: string) => `You write image-to-video prompts for a 9:16 Korean travel reel. Each photo is labelled "index N".
-For every photo listed below, write ONE short English motion sentence for a 4-second clip made from that photo.
+For every photo listed below, write ONE short English motion sentence for a short (2–4 second) clip made from that photo.
 Photo → the script line it plays under:
 ${lines}
 
 Rules:
-- Exactly one camera move per photo, chosen from: ${MOVES.join(", ")}, or "locked-off" (camera still).
-- Use "locked-off" ONLY when something in the photo moves by itself: steam, flowing or rippling water, fire, waves, falling snow or rain. Then describe that motion. Otherwise the camera MUST move visibly for the whole 4 seconds (a still camera on a still photo looks like a timelapse).
+- Exactly one camera move per photo, chosen from: ${MOVES.join(", ")}. Never a still / locked-off camera (메이 12/14 「카메라는 고정하지 말고 다 무빙을 줘」): the camera MUST move slowly and visibly for the whole clip. Steam, water, fire or waves in the photo may move naturally too.
 - Vary the moves across the reel: "push-in" for at most one third of the photos, and never the same move on two photos in a row (in the order listed).
-- Aerial/exterior/building photos: start with "Aerial view," or "Exterior view," and make the move visible for the whole clip ("for the whole 4 seconds, one continuous shot").
+- Aerial/exterior/building photos: start with "Aerial view," or "Exterior view," and make the move visible for the whole clip ("for the whole clip, one continuous shot").
 - Room/indoor photos: add "curtains completely still, no wind".
 - Show what the script line sells (e.g. a line about the loft beds → move so both beds stay in view).
 - Never: falling leaves or petals, floating particles, timelapse, drones, cars, people appearing, text.
+- Never write the words "truck", "car", "vehicle", "drone", "sunset" or "sunrise" (메이 12/14: Seedance drew a real truck for "truck sideways"); say "glides sideways" for that move, and describe the light only as it is in the photo.
 - Keep each sentence under 35 words. Describe only what is visible in the photo.
-Output JSON only: {"prompts":[{"index":0,"move":"slow truck sideways","prompt":"..."}]}`;
+Output JSON only: {"prompts":[{"index":0,"move":"slow glide sideways","prompt":"..."}]}`;
 
 const answerSchema = z.object({
   prompts: z.array(z.object({ index: z.number().int().min(0), move: z.string().optional(), prompt: z.string().min(5).max(600) })),

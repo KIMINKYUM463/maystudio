@@ -88,6 +88,8 @@ export const CLIP_LEAD_TRIM_SEC = 0.5;
 const DEFAULT_CLIP_SEC = 4;
 const MAX_CLIP_SPEED = 2;
 const MIN_CLIP_SPEED = 1;
+/** Seedance clips only (made to the shot's length): never slower than this. 메이: 0.7배속은 너무 느림. */
+const FULL_CLIP_MIN_SPEED = 0.85;
 
 const Shot: React.FC<MediaProps & { shot: VideoShot }> = ({ shot, ...media }) => {
   const { fps } = useVideoConfig();
@@ -97,10 +99,17 @@ const Shot: React.FC<MediaProps & { shot: VideoShot }> = ({ shot, ...media }) =>
   // then it holds its last good frame (reads as the camera stopping) instead of playing into the broken part.
   const clipSec = shot.videoSec ?? DEFAULT_CLIP_SEC;
   const endSec = shot.endSec ? Math.min(shot.endSec, clipSec) : clipSec;
-  const lead = shot.startSec ? Math.min(shot.startSec, endSec - 0.2) : shot.endSec && endSec < CLIP_LEAD_TRIM_SEC + 1 ? 0 : CLIP_LEAD_TRIM_SEC;
+  // Seedance clips start exactly on the photo (메이 12/14 「0.5초를 자르지 않으면」) → use them from frame 0.
+  const lead = shot.startSec ? Math.min(shot.startSec, endSec - 0.2) : shot.full || (shot.endSec && endSec < CLIP_LEAD_TRIM_SEC + 1) ? 0 : CLIP_LEAD_TRIM_SEC;
   const usable = Math.max(0.2, endSec - lead);
   const cutSec = media.durationInFrames / fps;
-  const rate = Math.min(MAX_CLIP_SPEED, Math.max(MIN_CLIP_SPEED, usable / Math.max(0.1, cutSec)));
+  // Seedance clips (2~3s, made to the cut's length) play at real speed (메이 12/14 「씨댄스가 너무 빠른 컷이 있네」): a longer
+  // clip is just cut off at the shot's end instead of sped up to show the whole move.
+  // 메이 12/14 「온천 리조트인데요 하고 왜 멈추지」: a shot a little longer than its clip plays it slightly slower (down to 0.85x,
+  // unnoticeable) instead of stopping on the last frame.
+  const rate = shot.full
+    ? Math.min(1, Math.max(FULL_CLIP_MIN_SPEED, usable / Math.max(0.1, cutSec)))
+    : Math.min(MAX_CLIP_SPEED, Math.max(MIN_CLIP_SPEED, usable / Math.max(0.1, cutSec)));
   const playFrames = Math.max(1, Math.floor((usable / rate) * fps));
   const hold = Boolean(shot.endSec || shot.startSec) && playFrames < media.durationInFrames;
   const video = (

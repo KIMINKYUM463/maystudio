@@ -114,10 +114,11 @@ async function clipSeconds(buffer: Buffer, ext: string): Promise<number | null> 
  * Saves an AI clip. Its length goes into the file name ("-d4.03") so the video template can speed the clip up to
  * show the whole camera move inside a short cut (메이 12/10), without another field on every attach path.
  */
-export async function saveVideoClip(projectId: string, assetId: string, buffer: Buffer): Promise<string> {
+/** `full`: the clip is usable from its very first frame (Seedance starts exactly on the photo) — the name says so ("-full"). */
+export async function saveVideoClip(projectId: string, assetId: string, buffer: Buffer, options: { full?: boolean } = {}): Promise<string> {
   const ext = detectVideoExt(buffer);
   const sec = await clipSeconds(buffer, ext);
-  const file = path.posix.join("assets", `${assetId}-clip-${newId()}${sec ? `-d${sec.toFixed(2)}` : ""}.${ext}`);
+  const file = path.posix.join("assets", `${assetId}-clip-${newId()}${options.full ? "-full" : ""}${sec ? `-d${sec.toFixed(2)}` : ""}.${ext}`);
   const target = projectFilePath(projectId, file);
   await fs.mkdir(path.dirname(target), { recursive: true });
   await fs.writeFile(target, buffer);
