@@ -6,6 +6,9 @@ import { buildSeasonPrompt, defaultPeople, effectivePeople, resolveSeason } from
 import type { Asset, Project } from "../types";
 import { deleteProjectFile, inspectImage } from "./assets";
 import { BadRequestError } from "./http";
+import { fixText } from "../script/review-fixes";
+import { callProvider } from "./llm";
+import { REVIEW_NOTE_TO_ENGLISH } from "./review-translate";
 import { imageMime, layoutMatch, MIN_LAYOUT_MATCH } from "./season-guard";
 
 /** Never swap the photo for a picture of some other place (see season-guard). */
@@ -90,6 +93,18 @@ async function geminiSeasonImage(key: string, jpeg: Buffer, prompt: string, fami
   return Buffer.from(b64, "base64");
 }
 
+/** 검수 칸의 빠른 선택(이미지용)과 한국어 메모를 영어 한 줄로. 아무것도 없으면 빈 문자열. */
+async function reviewFixFor(asset: Asset, settings: Awaited<ReturnType<typeof getSettings>>): Promise<string> {
+  const chips = fixText(asset.reviewFixes, "image");
+  const note = asset.reviewNote?.trim()
+    ? (await callProvider(settings, REVIEW_NOTE_TO_ENGLISH, asset.reviewNote.trim(), false).catch(() => asset.reviewNote?.trim() ?? ""))
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 400)
+    : "";
+  return [chips, note].filter(Boolean).join(" ");
+}
+
 export async function startSeasonImage(id: string, assetId: string): Promise<SeasonResult> {
   const [project, settings] = await Promise.all([getProject(id), getSettings()]);
   const asset = findAsset(project, assetId);
@@ -106,7 +121,7 @@ export async function startSeasonImage(id: string, assetId: string): Promise<Sea
   const people = effectivePeople(asset.people ?? defaultPeople(asset.label), asset.label);
   const familyPhoto =
     people === "family" && settings.familyPhotoFile ? await fs.readFile(resolveDataPath(settings.familyPhotoFile)).catch(() => null) : null;
-  const prompt = buildSeasonPrompt(season, sceneLineFor(project, assetId), {
+  const base = buildSeasonPrompt(season, sceneLineFor(project, assetId), {
     label: asset.label,
     place: asset.place,
     people,
@@ -114,6 +129,9 @@ export async function startSeasonImage(id: string, assetId: string): Promise<Sea
     momSleeves: settings.momSleeves,
     hasFamilyPhoto: Boolean(familyPhoto),
   });
+  // 메이 12/14 수강생 「검수에 『눈 더 많이』 쓰고 겨울 이미지 다시 눌렀는데」: 이 길만 검수 칸을 안 읽었다 → 영상처럼 붙인다.
+  const fix = await reviewFixFor(asset, settings);
+  const prompt = fix ? `${base} Fix from review: ${fix}` : base;
   // Gemini key first: Nano Banana 3 straight from Google (about 48원, newer than Replicate's nano-banana at 55원).
   if (settings.geminiKey.trim()) {
     const jobId = `gemini-${newId()}`;
@@ -160,7 +178,19 @@ async function attachSeasonImage(id: string, assetId: string, jobId: string, buf
       return {
         ...p,
         assets: p.assets.map((a) =>
-          a.id === assetId ? { ...a, file, width, height, season, preSeasonFile, seasonJobId: undefined } : a,
+          a.id === assetId
+            ? {
+                ...a,
+                file,
+                width,
+                height,
+                season,
+                preSeasonFile,
+                seasonJobId: undefined,
+                // 검수로 다시 그린 사진: 고칠 점을 비우고 「다시 그림 v2」 표시 (영상 다시 만들기와 같게)
+                ...(a.review === "image" ? { review: "ok" as const, reviewFixes: [], reviewNote: "", revision: (a.revision ?? 1) + 1 } : {}),
+              }
+            : a,
         ),
       };
     });
