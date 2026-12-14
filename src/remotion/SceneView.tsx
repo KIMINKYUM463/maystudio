@@ -23,14 +23,28 @@ const justifyFor: Record<Style["captionPosition"], React.CSSProperties["justifyC
 const TextScene: React.FC<SceneProps> = ({ scene, style, product, theme }) => {
   const isHook = scene.kind === "hook";
   const sub = useEntrance(8);
+  // 메이 12/15 「감성스테이에도 자막 위치 바」: 바로 고른 높이(subtitleY)가 있으면 글자 덩어리 가운데를 그 높이에 둔다.
+  const y = style.subtitleY;
   return (
     <AbsoluteFill
-      style={{
-        padding: `${SAFE_TOP + 40}px 70px ${SAFE_BOTTOM}px`,
-        justifyContent: justifyFor[style.captionPosition],
-        alignItems: "center",
-        gap: 36,
-      }}
+      style={
+        y == null
+          ? {
+              padding: `${SAFE_TOP + 40}px 70px ${SAFE_BOTTOM}px`,
+              justifyContent: justifyFor[style.captionPosition],
+              alignItems: "center",
+              gap: 36,
+            }
+          : {
+              top: `${y * 100}%`,
+              bottom: "auto",
+              height: "auto",
+              transform: "translateY(-50%)",
+              padding: "0 70px",
+              alignItems: "center",
+              gap: 36,
+            }
+      }
     >
       {isHook && style.captionPosition === "bottom" && style.showPriceBadge ? (
         <PriceBadge product={product} accent={style.accentColor} />

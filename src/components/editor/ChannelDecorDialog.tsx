@@ -180,7 +180,7 @@ export function ChannelDecorDialog({
                 </div>
               </Group>
               <Group title="화면 표시">
-                <Switch checked={style.showAdLabel} onChange={(showAdLabel) => setStyle({ showAdLabel })} label="'(광고)' 표시" hint="영상 안에도 광고임을 알리는 게 안전해요." />
+                <Switch checked={style.showAdLabel} onChange={(showAdLabel) => setStyle({ showAdLabel })} label="'[광고]' 표시" hint="영상 안에도 광고임을 알리는 게 안전해요." />
                 <Switch checked={style.showPriceBadge} onChange={(showPriceBadge) => setStyle({ showPriceBadge })} label="가격 배지" />
                 <Switch checked={style.showName} onChange={(showName) => setStyle({ showName })} label="숙소 이름 공개" hint="꺼두면 '여기 어디예요?' 댓글이 늘어요." />
               </Group>
