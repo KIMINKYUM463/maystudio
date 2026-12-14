@@ -26,6 +26,10 @@ export async function relayRequest(input: RequestInfo | URL, init?: RequestInit)
   const req = new Request(input, init);
   const url = new URL(req.url);
   if (!RELAY_HOSTS.has(url.host)) return null;
+  // 메이 12/15 수강생 「레퍼런스 영상 올리기 → 제미나이에 영상을 올리지 못했어요 (200)」: 중계는 X-Goog-Upload-* 머리글을
+  // 넘기지 않아 제미나이 파일 올리기(resumable)가 깨졌다. 이 주소는 제미나이가 이 사이트에서 바로 부르는 걸 허용하므로(CORS)
+  // 중계 없이 브라우저에서 바로 보낸다. 키는 학생 브라우저 → 구글로만 간다.
+  if (url.host === "generativelanguage.googleapis.com" && url.pathname.startsWith("/upload/")) return null;
   const headers = new Headers();
   for (const [k, v] of req.headers) headers.set(KEY_HEADERS.includes(k) ? `x-target-${k}` : k, v);
   headers.set("authorization", `Bearer ${ANON}`);
