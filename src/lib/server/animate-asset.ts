@@ -16,6 +16,8 @@ import {
   createI2vPrediction,
   downloadPredictionFile,
   getPrediction,
+  isTransientFailure,
+  rerunPrediction,
   imageDataUri,
   missingOutputMessage,
   outputFileUrl,
@@ -56,6 +58,9 @@ const PROMPT_TYPE_IDS = new Set<string>(["hotspring", "pool", "night", "fire", "
 
 export type AnimateStatus = "starting" | "processing" | "succeeded" | "failed";
 export type AnimateResult = { project: Project; status: AnimateStatus; error?: string };
+
+/** 이미 한 번 다시 만든 작업 (두 번째 실패는 그대로 알린다). */
+const RETRIED_JOBS = new Set<string>();
 
 async function setJob(id: string, assetId: string, animateJobId: string | undefined): Promise<Project> {
   return updateProject(id, (p) => ({
@@ -220,6 +225,14 @@ export async function pollAssetAnimate(id: string, assetId: string): Promise<Ani
     const url = outputFileUrl(prediction.output);
     if (!url) return { project: await setJob(id, assetId, undefined), status: "failed", error: missingOutputMessage(prediction) };
     return { project: await attachClip(id, assetId, asset.animateJobId, await downloadPredictionFile(url, { settings, id: asset.animateJobId }), startsOnPhoto(prediction)), status: "succeeded" };
+  }
+  // 메이 12/16: Replicate 쪽 일시 오류(internal error 등)는 같은 입력으로 한 번 알아서 다시 만든다 (실패한 작업은 요금이 안 나간다)
+  if (prediction.status === "failed" && !RETRIED_JOBS.has(asset.animateJobId) && isTransientFailure(prediction.error)) {
+    const again = await rerunPrediction(settings, prediction).catch(() => null);
+    if (again) {
+      RETRIED_JOBS.add(again.id);
+      return { project: await setJob(id, assetId, again.id), status: "processing" };
+    }
   }
   if (prediction.status === "failed" || prediction.status === "canceled") {
     return {

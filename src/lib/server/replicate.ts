@@ -17,6 +17,8 @@ export type Prediction = {
   data_removed?: boolean;
   /** "owner/name" of the model that ran it. */
   model?: string;
+  /** What it was asked (Replicate returns it), to run the same job again. */
+  input?: Record<string, unknown>;
 };
 
 const MIME: Record<string, string> = { ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp" };
@@ -181,6 +183,26 @@ export async function createSeasonImagePrediction(settings: Settings, image: str
   )) as Prediction;
   if (!data?.id) throw new BadRequestError("Replicate가 작업 ID를 주지 않았어요.");
   return data;
+}
+
+/**
+ * Replicate·모델 쪽 일시 오류인지 (메이 12/16 Seedance 「The service encountered an unexpected internal error」).
+ * 내용 검사에 걸린 것(민감·정책)은 다시 해도 같으니 아니다.
+ */
+export function isTransientFailure(error: string | null | undefined): boolean {
+  const e = error ?? "";
+  if (/sensitive|flagged|nsfw|moderat|policy|safety|content/i.test(e)) return false;
+  return /internal error|unexpected|timed? ?out|temporar|unavailable|overloaded|try again|E\d{4}|5\d\d/i.test(e);
+}
+
+/** 실패한 작업을 같은 모델·같은 입력으로 다시 시작한다. */
+export async function rerunPrediction(settings: Settings, failed: Prediction): Promise<Prediction | null> {
+  if (!failed.model || !failed.input || !/^[\w.-]+\/[\w.-]+$/.test(failed.model)) return null;
+  const data = (await replicateJson(settings.replicateKey, `https://api.replicate.com/v1/models/${failed.model}/predictions`, {
+    method: "POST",
+    body: JSON.stringify({ input: failed.input }),
+  })) as Prediction;
+  return data?.id ? data : null;
 }
 
 export async function getPrediction(settings: Settings, id: string): Promise<Prediction> {

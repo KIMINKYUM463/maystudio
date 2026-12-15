@@ -62,3 +62,13 @@ describe("청송 시험 고침 (메이 12/14)", () => {
     expect(cleanMotionLine("Aerial view, the camera performs a slow orbit over the grounds")).toBe("Aerial view, the camera slow glide sideways over the grounds");
   });
 });
+
+describe("Replicate 일시 오류 다시 만들기 (메이 12/16)", () => {
+  it("internal error는 다시, 내용 검사는 그대로", async () => {
+    const { isTransientFailure } = await import("@/lib/server/replicate");
+    expect(isTransientFailure("The service encountered an unexpected internal error.")).toBe(true);
+    expect(isTransientFailure("Prediction timed out")).toBe(true);
+    expect(isTransientFailure("Input flagged as sensitive (E005)")).toBe(false);
+    expect(isTransientFailure("")).toBe(false);
+  });
+});
