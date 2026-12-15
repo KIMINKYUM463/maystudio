@@ -936,6 +936,14 @@
           return "stop"
         }
       }
+      // 메이 12/15 「계속 못 찾거나 멈춘 것 같을 때 새로고침」: 4분 지나도 못 가져왔으면 Flow 탭을 한 번 새로고침한다.
+      // 새로고침 뒤에는 도우미가 저절로 이어서(만든 결과를 프롬프트로 찾아) 가져온다. 컷마다 한 번만.
+      if (!job.reloadedAt && Date.now() - (job.sentAt || Date.now()) > 4 * 60 * 1000 && Date.now() - (job.sentAt || 0) < JOB_TIMEOUT_MS) {
+        log(`${index + 1}번: 결과를 아직 못 가져와서 Flow 화면을 한 번 새로고침할게요.`)
+        await update(job, { reloadedAt: Date.now() })
+        location.reload()
+        return "stop"
+      }
       if (Date.now() - (job.sentAt || Date.now()) > JOB_TIMEOUT_MS) {
         diagnose("timeout")
         const noResult = resultThumbs().length <= (job.thumbBaseline ?? 0) && !(job.kind === "image" && newImage(job.baseline || []))
