@@ -20,7 +20,14 @@
 
   const log = (text) => chrome.runtime.sendMessage({ type: "log", text }).catch(() => {})
   const send = (msg) => chrome.runtime.sendMessage(msg).catch(() => null)
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+  // 탭이 안 보일 땐 이 탭의 타이머가 절전으로 느려진다 → 도우미 본체(서비스 워커)가 대신 잰다 (메이 12/15). 연결이 안 되면 원래대로.
+  const pageSleep = (ms) => new Promise((r) => setTimeout(r, ms))
+  const sleep = async (ms) => {
+    if (!document.hidden) return pageSleep(ms)
+    const started = Date.now()
+    const res = await send({ type: "sleep", ms })
+    if (!res?.ok) return pageSleep(Math.max(0, ms - (Date.now() - started)))
+  }
 
   const CHAT_RE = /무엇을 만들|what do you want|prompt|프롬프트|describe|메시지|message/i
   const UPLOAD_RE = /업로드|upload|add image|이미지 추가/i
@@ -362,15 +369,37 @@
   // 보낼 때 대화창 맨 아래 결과(썸네일·이미지). 새 결과는 대화창에서 그보다 뒤(아래)에만 생긴다 — 위쪽 옛 결과는
   // 스크롤·마우스로 나중에 불려 와도(그래서 기준 목록에 없어도) 가져가지 않는다.
   let lastOldResult = null
-  const markOldThumbs = () => {
+  let firstOldResult = null
+  // 메이 12/15 수강생 「계속 실패」: 에이전트를 끈 Flow(라이브러리 목록)는 새 결과가 맨 위에 쌓인다. 아래에만 생긴다고
+  // 보고 진짜 결과를 옛것으로 버려 8분 뒤 실패 → 다시 올려 또 만들었다. 방금 올린 사진이 목록 어디에 생겼는지로 방향을 정한다.
+  let newestFirst = false
+  const follows = (a, b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) // b 가 a 뒤
+  const markOldThumbs = (uploadName = "") => {
     const all = [...resultThumbs(), ...resultImages()]
     all.forEach((t) => oldThumbs.add(t))
-    lastOldResult = all.reduce((last, el) => (!last || last.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING ? el : last), null)
+    lastOldResult = all.reduce((last, el) => (!last || follows(last, el) ? el : last), null)
+    firstOldResult = all.reduce((first, el) => (!first || follows(el, first) ? el : first), null)
+    newestFirst = false
+    if (uploadName && firstOldResult && lastOldResult && firstOldResult !== lastOldResult) {
+      const upload = [...document.querySelectorAll("button, [role='button'], img, [aria-label]")].find((e) =>
+        `${e.getAttribute("aria-label") || ""} ${e.getAttribute("alt") || ""} ${e.textContent || ""}`.includes(uploadName),
+      )
+      if (upload) {
+        const nearTop = upload.contains(firstOldResult) || firstOldResult.contains(upload) || follows(upload, firstOldResult)
+        const nearBottom = upload.contains(lastOldResult) || lastOldResult.contains(upload) || follows(lastOldResult, upload)
+        newestFirst = nearTop && !nearBottom
+      }
+    }
   }
   const afterOld = (el) => {
+    if (newestFirst) {
+      if (!firstOldResult || !firstOldResult.isConnected) return true
+      if (el === firstOldResult) return false
+      return follows(el, firstOldResult) // 새 결과는 맨 위(기존 결과보다 앞)
+    }
     if (!lastOldResult || !lastOldResult.isConnected) return true
     if (el === lastOldResult) return false
-    return Boolean(lastOldResult.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)
+    return follows(lastOldResult, el)
   }
   function inOldThumb(v) {
     for (let el = v.parentElement, depth = 0; el && depth < 8; el = el.parentElement, depth++) {
@@ -741,7 +770,8 @@
       await ensureFlowSettings(job.kind)
       const baseline = job.kind === "image" ? currentImageKeys() : currentVideoKeys()
       const thumbBefore = resultThumbs().length
-      markOldThumbs()
+      markOldThumbs(job.fileName)
+      if (newestFirst) log("새 결과가 목록 맨 위에 쌓이는 화면이에요. 위쪽에서 결과를 찾을게요.")
       const message =
         job.kind === "image" && job.refName
           ? `Edit the image named ${job.fileName} (the photo I uploaded last) and generate exactly 1 image in vertical 9:16 portrait` +

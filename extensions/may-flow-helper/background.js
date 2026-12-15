@@ -19,8 +19,20 @@ async function cdp(tabId, method, params) {
       if (!/already attached/i.test(String(err?.message || err))) throw err
     }
     attached.add(tabId)
+    await keepFlowAwake(tabId)
   }
   return chrome.debugger.sendCommand({ tabId }, method, params)
+}
+
+/**
+ * 메이 12/15 「플로우 생성 중에 창을 이동하거나 바꾸면 끊기는 것 같다」: 크롬은 안 보이는 탭을 절전시킨다
+ * (포커스가 빠져 입력칸에 커서를 못 두고, 타이머가 1초~1분에 한 번으로 느려진다). 디버거를 붙인 김에
+ * ① 이 탭이 늘 포커스를 가진 것처럼 ② 얼리지 말고 ③ 메모리 아끼려 버리지 말게 한다.
+ */
+async function keepFlowAwake(tabId) {
+  await chrome.debugger.sendCommand({ tabId }, "Emulation.setFocusEmulationEnabled", { enabled: true }).catch(() => {})
+  await chrome.debugger.sendCommand({ tabId }, "Page.setWebLifecycleState", { state: "active" }).catch(() => {})
+  await chrome.tabs.update(tabId, { autoDiscardable: false }).catch(() => {})
 }
 
 async function releaseDebugger(tabId) {
@@ -131,7 +143,10 @@ async function handleBatch(jobs, sender) {
   }
   if (fresh.length === 0) return { ok: true, duplicate: true }
   if (batch && pendingJobs(batch).length > 0) batch.jobs.push(...fresh) // 아직 남은 작업 뒤에 이어 붙인다
-  else batch = { flowTabId: null, generating: false, jobs: fresh }
+  else {
+    batch = { flowTabId: null, generating: false, jobs: fresh }
+    await clearResults() // 새 목록이면 지난 결과 보관분은 지운다
+  }
   batch.appTabId = sender.tab?.id ?? batch.appTabId ?? null
   await setBatch(batch)
   await log(`사진 ${fresh.length}장을 받았어요. Flow에서 새 프로젝트를 만든 뒤 도우미의 '영상 만들기 시작'을 눌러 주세요.`)
@@ -190,6 +205,77 @@ async function updateJob(jobId, patch) {
   }
 }
 
+// ---- 결과 보관(다시 보내기용, 메이 12/15) ----
+// 도우미는 결과를 메이 스튜디오 탭으로 넘기기만 해서, 그 화면이 못 받으면(다른 단계·새로고침·다른 탭) 그대로 사라졌다.
+// 넘긴 결과를 확장 안 저장소(IndexedDB)에 두고, 메이 스튜디오가 「저장했어요」라고 답하면 「들어감」으로 표시한다.
+function resultsDb() {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open("may-flow-results", 1)
+    open.onupgradeneeded = () => open.result.createObjectStore("results")
+    open.onsuccess = () => resolve(open.result)
+    open.onerror = () => reject(open.error)
+  })
+}
+async function resultsTx(mode, fn) {
+  const db = await resultsDb()
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("results", mode)
+    const req = fn(tx.objectStore("results"))
+    tx.oncomplete = () => resolve(req?.result)
+    tx.onerror = () => reject(tx.error)
+  })
+}
+const saveResult = (jobId, entry) => resultsTx("readwrite", (s) => s.put(entry, jobId)).catch(() => {})
+const loadResult = (jobId) => resultsTx("readonly", (s) => s.get(jobId)).catch(() => undefined)
+const clearResults = () => resultsTx("readwrite", (s) => s.clear()).catch(() => {})
+const incoming = new Map() // jobId → 조각 모으는 중
+
+const APP_URLS = [
+  "http://localhost:3000/*",
+  "http://localhost:3001/*",
+  "https://mayaistudio.com/*",
+  "https://www.mayaistudio.com/*",
+  "https://maystudio-web.vercel.app/*",
+]
+/** 메이 스튜디오 탭: 보낸 그 탭이 아직 있으면 그 탭, 없으면 열려 있는 메이 스튜디오 탭 중 최근 것 */
+async function appTab(batch) {
+  if (batch?.appTabId != null) {
+    const tab = await chrome.tabs.get(batch.appTabId).catch(() => null)
+    if (tab && APP_URLS.some((u) => tab.url?.startsWith(u.replace("*", "")))) return tab.id
+  }
+  const tabs = await chrome.tabs.query({ url: APP_URLS })
+  tabs.sort((x, y) => Number(y.active) - Number(x.active) || (y.lastAccessed || 0) - (x.lastAccessed || 0))
+  return tabs[0]?.id ?? null
+}
+
+async function resendResult(jobId) {
+  const batch = await getBatch()
+  const job = batch?.jobs.find((j) => j.jobId === jobId)
+  if (!job) return { ok: false, error: "목록에 없는 작업이에요." }
+  const entry = await loadResult(jobId)
+  if (!entry?.parts?.length) return { ok: false, error: "보관된 결과가 없어요. Flow에서 내려받아 「이 컷 고치기」 → 「내 사진 파일로 바꾸기」로 넣어 주세요." }
+  const tabId = await appTab(batch)
+  if (tabId == null) return { ok: false, error: "메이 스튜디오 탭을 찾지 못했어요. 그 프로젝트를 열어 둔 뒤 다시 눌러 주세요." }
+  batch.appTabId = tabId
+  Object.assign(job, { saved: false, saveError: "" })
+  await setBatch(batch)
+  const total = entry.parts.length
+  for (let i = 0; i < total; i++) {
+    await chrome.tabs.sendMessage(tabId, { type: "video-chunk", jobId, index: i, total, mime: entry.mime, b64: entry.parts[i], ...jobInfo(batch, jobId) })
+  }
+  await log(`"${job.label}" 결과를 메이 스튜디오에 다시 보냈어요.`)
+  return { ok: true }
+}
+
+async function markSaved(jobId, ok, error) {
+  const batch = await getBatch()
+  const job = batch?.jobs.find((j) => j.jobId === jobId)
+  if (!job) return
+  Object.assign(job, ok ? { saved: true, saveError: "" } : { saved: false, saveError: String(error || "저장하지 못했어요.").slice(0, 200) })
+  await setBatch(batch)
+  if (!ok) await log(`"${job.label}" 결과를 메이 스튜디오가 저장하지 못했어요: ${job.saveError} → 목록의 '다시 보내기'`)
+}
+
 // 앱 화면이 새로고침돼 작업을 잊었어도 영상이 그 카드에 붙도록 주소를 같이 보낸다
 function jobInfo(batch, jobId) {
   const job = batch.jobs.find((j) => j.jobId === jobId)
@@ -198,13 +284,20 @@ function jobInfo(batch, jobId) {
 
 async function sendBytesToApp(jobId, bytes, mime) {
   const batch = await getBatch()
-  if (batch?.appTabId == null) throw new Error("메이 스튜디오 탭을 찾지 못했어요. 앱에서 다시 보내 주세요.")
   const total = Math.max(1, Math.ceil(bytes.length / CHUNK))
+  const parts = []
   for (let i = 0; i < total; i++) {
     const part = bytes.subarray(i * CHUNK, (i + 1) * CHUNK)
     let bin = ""
     for (let j = 0; j < part.length; j += 0x8000) bin += String.fromCharCode.apply(null, part.subarray(j, j + 0x8000))
-    await chrome.tabs.sendMessage(batch.appTabId, { type: "video-chunk", jobId, index: i, total, mime, b64: btoa(bin), ...jobInfo(batch, jobId) })
+    parts.push(btoa(bin))
+  }
+  await saveResult(jobId, { parts, mime }) // 메이 스튜디오가 못 받아도 '다시 보내기'로
+  const tabId = await appTab(batch)
+  if (tabId == null) throw new Error("메이 스튜디오 탭을 찾지 못했어요. 그 프로젝트를 열고 도우미 목록의 '다시 보내기'를 눌러 주세요.")
+  if (batch && batch.appTabId !== tabId) await setBatch({ ...batch, appTabId: tabId })
+  for (let i = 0; i < total; i++) {
+    await chrome.tabs.sendMessage(tabId, { type: "video-chunk", jobId, index: i, total, mime, b64: parts[i], ...jobInfo(batch, jobId) })
   }
 }
 
@@ -508,6 +601,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           },
         })
         return { ok: true }
+      case "sleep":
+        // Flow 탭이 뒤로 가면 그 탭의 setTimeout 이 1분에 한 번까지 느려진다 → 기다리기는 도우미 본체가 대신 잰다
+        await new Promise((r) => setTimeout(r, Math.max(0, Math.min(Number(msg.ms) || 0, 60_000))))
+        return { ok: true }
       case "trusted-attach": {
         // 디버거를 처음 붙이면 크롬이 위에 「…디버깅을 시작함」 띠를 띄워 화면이 아래로 밀린다 → 먼저 붙이고 알려 준다
         const fresh = !attached.has(sender.tab.id)
@@ -529,9 +626,28 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         return { ok: true }
       case "video-chunk": {
         const batch = await getBatch()
-        if (batch?.appTabId == null) throw new Error("메이 스튜디오 탭을 찾지 못했어요.")
-        return chrome.tabs.sendMessage(batch.appTabId, { ...msg, ...jobInfo(batch, msg.jobId) })
+        // 조각을 모아 두었다가 다 오면 보관한다 ('다시 보내기'용)
+        let got = incoming.get(msg.jobId)
+        if (!got || msg.index === 0) incoming.set(msg.jobId, (got = { parts: [], mime: msg.mime }))
+        got.parts[msg.index] = msg.b64
+        if (msg.index === msg.total - 1) {
+          incoming.delete(msg.jobId)
+          await saveResult(msg.jobId, { parts: got.parts, mime: msg.mime || got.mime })
+        }
+        const tabId = await appTab(batch)
+        if (tabId == null) throw new Error("메이 스튜디오 탭을 찾지 못했어요. 그 프로젝트를 열고 도우미 목록의 '다시 보내기'를 눌러 주세요.")
+        if (batch && batch.appTabId !== tabId) await setBatch({ ...batch, appTabId: tabId })
+        return chrome.tabs.sendMessage(tabId, { ...msg, ...jobInfo(batch, msg.jobId) })
       }
+      case "result-saved":
+      case "result-save-failed":
+        await markSaved(msg.jobId, msg.type === "result-saved", msg.error)
+        return { ok: true }
+      case "resend":
+        return resendResult(msg.jobId)
+      case "clear-results":
+        await clearResults()
+        return { ok: true }
       case "fetch-video":
         return fetchVideo(msg.jobId, msg.url, sender.tab.id)
       case "log":

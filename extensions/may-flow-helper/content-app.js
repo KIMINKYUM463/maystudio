@@ -39,6 +39,13 @@
       }
       return
     }
+    // 메이 스튜디오가 결과를 저장했는지 (메이 12/15) → 도우미 목록에 「들어감」/「다시 보내기」
+    if (data.type === "result-saved" || data.type === "result-save-failed") {
+      try {
+        chrome.runtime.sendMessage({ type: data.type, jobId: data.jobId, error: data.error || "" }).catch(() => {})
+      } catch {}
+      return
+    }
     if (data.type === "flow-batch") {
       const jobs = Array.isArray(data.jobs) ? data.jobs : []
       const reply = (err) => {
