@@ -1,57 +1,102 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { toast } from "@/components/toast";
-import { buttonClass, cx } from "@/components/ui";
-import { api, errorMessage, projectFileUrl } from "@/lib/client/api";
-import type { Asset, Project } from "@/lib/types";
+import { api, errorMessage } from "@/lib/client/api";
+import type { Project } from "@/lib/types";
+import { FPS, type VideoProps, type VideoShot } from "@/lib/video/props";
+
+/** 영상 렌더(components.tsx Shot)와 같은 앞자르기: Flow 0.5초 · Seedance 0.2초 · 「여기부터 쓰기」 */
+const LEAD = (shot: VideoShot, end: number) => (shot.startSec ? Math.min(shot.startSec, end - 0.2) : shot.full ? 0.2 : shot.endSec && end < 1.5 ? 0 : 0.5);
+
+type Segment = { from: number; len: number; shot: VideoShot };
+
+/** 장면 순서대로 컷을 이어 붙인 전체 영상의 시간표 (자막 없이 화면만). */
+function segmentsOf(scenes: VideoProps["scenes"]): Segment[] {
+  const out: Segment[] = [];
+  let at = 0;
+  for (const scene of scenes) {
+    const sec = scene.durationInFrames / FPS;
+    const per = sec / Math.max(1, scene.shots.length);
+    scene.shots.forEach((shot, i) => out.push({ from: at + i * per, len: per, shot }));
+    at += sec;
+  }
+  return out;
+}
+
+/** 그 컷 안에서 몇 초째에 클립의 몇 초가 나오는지 (렌더와 같은 배속 계산, 대략). */
+function clipTime(seg: Segment, local: number): number {
+  const shot = seg.shot;
+  const clipSec = shot.videoSec ?? 4;
+  const end = shot.endSec ? Math.min(shot.endSec, clipSec) : clipSec;
+  const lead = LEAD(shot, end);
+  const usable = Math.max(0.2, end - lead);
+  const rate = shot.full ? Math.min(1, Math.max(0.85, usable / seg.len)) : Math.min(2, Math.max(0.5, usable / seg.len));
+  return Math.min(end - 0.05, lead + local * rate);
+}
 
 /**
- * 메이 12/16 「썸네일 정할 때 사진 말고 영상에 바를 넣어서 '이 장면 쓰기'」: 장면 영상을 바로 훑어 보다가
- * 마음에 드는 한 화면을 커버 배경으로 저장한다. 영상이 없는 장면은 사진 그대로 고른다.
+ * 메이 12/16 「사진 말고 전체 영상에 바를 넣어서 그냥 선택」: 장면을 이어 붙인 전체 영상(자막 없이)을 바 하나로 훑고,
+ * 바를 놓는 순간 그 화면이 바로 커버 배경이 된다.
  */
 export function CoverFramePicker({
   project,
-  choices,
+  scenes,
   run,
-  onPickPhoto,
 }: {
   project: Project;
-  choices: Asset[];
+  scenes: VideoProps["scenes"];
   run: <T extends { project: Project }>(action: () => Promise<T>) => Promise<T>;
-  onPickPhoto: (asset: Asset, index: number) => void;
 }) {
-  const frameOn = Boolean(project.style.coverFrameFile);
-  const [selectedId, setSelectedId] = useState<string | null>(project.style.coverAssetId ?? choices[0]?.id ?? null);
-  const selected = choices.find((a) => a.id === selectedId) ?? choices[0];
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const [duration, setDuration] = useState(0);
+  const segments = useMemo(() => segmentsOf(scenes), [scenes]);
+  const total = segments.length ? segments.at(-1)!.from + segments.at(-1)!.len : 0;
   const [time, setTime] = useState(0);
   const [saving, setSaving] = useState(false);
-  const start = selected?.clipStartSec ?? 0;
-  const end = selected?.clipEndSec && selected.clipEndSec > start ? Math.min(selected.clipEndSec, duration || selected.clipEndSec) : duration;
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const imgRef = useRef<HTMLImageElement>(null);
+  const seg = segments.find((s) => time < s.from + s.len) ?? segments.at(-1);
+  const local = seg ? Math.max(0, time - seg.from) : 0;
+  const frameOn = Boolean(project.style.coverFrameFile);
 
-  function seek(t: number) {
-    setTime(t);
-    if (videoRef.current) videoRef.current.currentTime = t;
+  function seekVideo(el: HTMLVideoElement | null) {
+    if (el && seg?.shot.videoSrc) el.currentTime = clipTime(seg, local);
   }
 
-  async function saveFrame() {
-    const video = videoRef.current;
-    if (!video || !selected || !video.videoWidth) return;
+  async function save() {
+    if (!seg) return;
     setSaving(true);
     try {
+      const video = videoRef.current;
+      const img = imgRef.current;
+      const source = seg.shot.videoSrc ? video : img;
+      const wait = (el: EventTarget, event: string) =>
+        new Promise((ok) => {
+          el.addEventListener(event, ok, { once: true });
+          setTimeout(ok, 6000);
+        });
+      if (seg.shot.videoSrc && video) {
+        // 다른 클립으로 넘어갔으면 다 불러온 뒤, 바를 놓은 위치로 옮기고 그 화면을 잡는다
+        if (video.readyState < 2) await wait(video, "loadeddata");
+        const want = clipTime(seg, local);
+        if (Math.abs(video.currentTime - want) > 0.02) {
+          video.currentTime = want;
+          await wait(video, "seeked");
+        } else if (video.seeking) await wait(video, "seeked");
+      } else if (img && !img.complete) {
+        await wait(img, "load");
+      }
+      const w = source instanceof HTMLVideoElement ? source.videoWidth : (source?.naturalWidth ?? 0);
+      const h = source instanceof HTMLVideoElement ? source.videoHeight : (source?.naturalHeight ?? 0);
+      if (!source || !w || !h) throw new Error("화면을 아직 불러오는 중이에요. 잠시 뒤 다시 놓아 주세요.");
       const canvas = document.createElement("canvas");
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-      canvas.getContext("2d")!.drawImage(video, 0, 0);
+      canvas.width = w;
+      canvas.height = h;
+      canvas.getContext("2d")!.drawImage(source, 0, 0);
       const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/jpeg", 0.92));
-      if (!blob) throw new Error("화면을 저장하지 못했어요. 다시 눌러 주세요.");
+      if (!blob) throw new Error("화면을 저장하지 못했어요. 다시 놓아 주세요.");
       const form = new FormData();
       form.append("file", blob, "cover.jpg");
-      form.append("assetId", selected.id);
       await run(() => api<{ project: Project }>(`/api/projects/${project.id}/cover`, { method: "PUT", body: form }));
-      toast.success("이 화면을 커버로 썼어요.");
     } catch (error) {
       toast.error(errorMessage(error));
     } finally {
@@ -59,7 +104,7 @@ export function CoverFramePicker({
     }
   }
 
-  async function backToPhoto() {
+  async function backToFirst() {
     try {
       await run(() => api<{ project: Project }>(`/api/projects/${project.id}/cover`, { method: "DELETE" }));
     } catch (error) {
@@ -67,85 +112,58 @@ export function CoverFramePicker({
     }
   }
 
+  if (!seg) return <p className="mt-2 text-xs text-muted">장면이 없어요. 대본을 먼저 만들어 주세요.</p>;
   return (
-    <div>
-      <div className="mt-2 flex gap-2 overflow-x-auto pb-1" role="radiogroup" aria-label="커버 장면">
-        {choices.map((asset, i) => {
-          const active = selected?.id === asset.id;
-          return (
-            <button
-              key={asset.id}
-              type="button"
-              role="radio"
-              aria-checked={active}
-              aria-label={`커버 장면 ${i + 1}`}
-              onClick={() => {
-                setSelectedId(asset.id);
-                setDuration(0);
-                setTime(asset.clipStartSec ?? 0);
-                // 영상이 없는 장면은 사진 그대로 커버가 된다
-                if (!asset.videoFile) {
-                  if (frameOn) void backToPhoto();
-                  onPickPhoto(asset, i);
-                }
-              }}
-              className={cx(
-                "relative aspect-[9/16] w-16 shrink-0 overflow-hidden rounded-lg border-2 transition",
-                active ? "border-accent ring-2 ring-accent/30" : "border-transparent opacity-80 hover:opacity-100",
-              )}
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={projectFileUrl(project.id, asset.file)} alt="" loading="lazy" className="size-full object-cover" />
-              <span className="absolute left-1 top-1 rounded bg-black/55 px-1 text-[10px] font-bold text-white">{i + 1}</span>
-              {asset.videoFile ? <span className="absolute bottom-1 right-1 rounded bg-black/55 px-1 text-[10px] font-bold text-white">▶</span> : null}
-            </button>
-          );
-        })}
-      </div>
-
-      {selected?.videoFile ? (
-        <div className="mt-3 flex gap-4 rounded-xl border border-line bg-surface-2 p-3">
+    <div className="mt-2 flex gap-4 rounded-xl border border-line bg-surface-2 p-3">
+      <div className="relative aspect-[9/16] w-28 shrink-0 overflow-hidden rounded-lg bg-black">
+        {seg.shot.videoSrc ? (
           <video
-            key={selected.videoFile}
+            key={seg.shot.videoSrc}
             ref={videoRef}
-            src={projectFileUrl(project.id, selected.videoFile)}
+            src={seg.shot.videoSrc}
             muted
             playsInline
             preload="auto"
-            onLoadedMetadata={(e) => {
-              setDuration(e.currentTarget.duration || 0);
-              setTime(start);
-              e.currentTarget.currentTime = start;
-            }}
-            className="aspect-[9/16] w-28 shrink-0 rounded-lg bg-black object-cover"
+            onLoadedMetadata={(e) => seekVideo(e.currentTarget)}
+            className="size-full object-cover"
           />
-          <div className="flex min-w-0 flex-1 flex-col justify-center gap-3">
-            <p className="text-xs text-muted">바를 움직여 커버로 쓸 화면을 고르고 「이 장면 쓰기」를 눌러요.</p>
-            <input
-              type="range"
-              aria-label="커버 화면 위치"
-              min={start}
-              max={Math.max(start + 0.1, end || start + 0.1)}
-              step={0.03}
-              value={time}
-              onChange={(e) => seek(Number(e.target.value))}
-              className="w-full accent-[var(--color-accent)]"
-            />
-            <div className="flex flex-wrap items-center gap-2">
-              <button type="button" disabled={saving || !duration} onClick={() => void saveFrame()} className={buttonClass({ variant: "primary", size: "sm" })}>
-                {saving ? "저장 중…" : "이 장면 쓰기"}
-              </button>
-              <span className="text-xs text-muted">{time.toFixed(1)}초</span>
-              {frameOn ? (
-                <button type="button" onClick={() => void backToPhoto()} className="text-xs text-muted underline">
-                  영상 화면 말고 사진으로
-                </button>
-              ) : null}
-            </div>
-          </div>
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img ref={imgRef} src={seg.shot.imageSrc} alt="" className="size-full object-cover" />
+        )}
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col justify-center gap-3">
+        <p className="text-xs text-muted">바를 움직여 영상에서 커버로 쓸 화면을 고르세요. 손을 놓으면 바로 커버가 돼요.</p>
+        <input
+          type="range"
+          aria-label="커버 화면 위치"
+          min={0}
+          max={Math.max(0.1, total - 0.05)}
+          step={0.03}
+          value={time}
+          onChange={(e) => {
+            const t = Number(e.target.value);
+            setTime(t);
+            const next = segments.find((s) => t < s.from + s.len) ?? segments.at(-1)!;
+            // 같은 클립 안에서는 바로 그 화면으로 (다른 클립이면 불러온 뒤 onLoadedMetadata 가 맞춘다)
+            if (next === seg && next.shot.videoSrc && videoRef.current) videoRef.current.currentTime = clipTime(next, t - next.from);
+          }}
+          onPointerUp={() => void save()}
+          onKeyUp={() => void save()}
+          className="w-full accent-[var(--color-accent)]"
+        />
+        <div className="flex flex-wrap items-center gap-3 text-xs text-muted">
+          <span>
+            {time.toFixed(1)}초 / {total.toFixed(1)}초
+          </span>
+          {saving ? <span className="font-semibold text-accent">커버에 넣는 중…</span> : frameOn ? <span className="font-semibold text-accent">이 화면이 커버예요</span> : null}
+          {frameOn && !saving ? (
+            <button type="button" onClick={() => void backToFirst()} className="underline">
+              처음(첫 장면 사진)으로
+            </button>
+          ) : null}
         </div>
-      ) : null}
-      {frameOn ? <p className="mt-2 text-xs font-semibold text-accent">지금 커버는 영상에서 고른 화면이에요.</p> : null}
+      </div>
     </div>
   );
 }

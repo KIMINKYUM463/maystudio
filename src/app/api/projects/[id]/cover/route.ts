@@ -35,6 +35,6 @@ export const DELETE = route(async (_request: Request, { params }: Ctx) => {
   const { id } = await params;
   const project = await getProject(id);
   await deleteProjectFile(id, project.style.coverFrameFile ?? undefined);
-  const updated = await updateProject(id, (p) => ({ ...p, style: { ...p.style, coverFrameFile: null } }));
+  const updated = await updateProject(id, (p) => ({ ...p, style: { ...p.style, coverFrameFile: null, coverAssetId: null } }));
   return Response.json({ project: updated });
 });

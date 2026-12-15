@@ -181,18 +181,6 @@ export function VideoEditorDialog({
   const voiceOn = project.voice.provider !== "none";
   const voiced = voiceOn && scenes.length > 0 && scenes.every((s) => !s.narration.trim() || s.audioFile);
   const render = project.render;
-  // 커버 사진 후보: 장면 순서대로 쓴 사진(중복 없이).
-  const coverChoices = (() => {
-    const seen = new Set<string>();
-    return project.scenes
-      .flatMap((sc) => [sc.assetId, ...sc.extraAssetIds])
-      .flatMap((id) => {
-        const asset = id && !seen.has(id) ? project.assets.find((a) => a.id === id) : undefined;
-        if (!asset?.file) return [];
-        seen.add(asset.id);
-        return [asset];
-      });
-  })();
   const assetSrc = (id: string | null) => {
     const asset = id ? project.assets.find((a) => a.id === id) : undefined;
     return asset ? projectFileUrl(project.id, asset.file) : null;
@@ -465,15 +453,7 @@ export function VideoEditorDialog({
                       </div>
                       {/* 메이 12/15 「썸네일은 이미지컷을 고를 수 있게」: 장면에 쓴 사진 중에서 커버 배경을 고른다. */}
                       <p className="mt-5 text-sm font-bold">커버 화면</p>
-                      <p className="mt-0.5 text-xs text-muted">
-                        장면을 고르면 그 영상이 나와요. 바를 움직여 마음에 드는 화면에서 「이 장면 쓰기」를 눌러요. 영상이 없는 장면(▶ 없음)은 사진 그대로 커버가 돼요.
-                      </p>
-                      <CoverFramePicker
-                        project={project}
-                        choices={coverChoices}
-                        run={editor.run}
-                        onPickPhoto={(asset, i) => editor.change("style", (s) => ({ ...s, coverAssetId: i === 0 ? null : asset.id }))}
-                      />
+                      <CoverFramePicker project={project} scenes={videoProps.scenes} run={editor.run} />
                       <label className="mt-4 flex items-center justify-between gap-4 rounded-xl border border-line bg-surface-2 px-4 py-3">
                         <span>
                           <span className="block text-sm font-bold">영상 맨 앞(0.03초)에 커버 넣기</span>
