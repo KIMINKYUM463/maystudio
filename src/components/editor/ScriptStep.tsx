@@ -34,7 +34,7 @@ const KIND_LABELS: Record<SceneKind, string> = {
 /** The benchmark reel is one spoken story: hook → story → 덤 → closing, no CTA scene. */
 const REVIEW_KIND_LABELS: Record<SceneKind, string> = {
   ...KIND_LABELS,
-  hook: "① 첫 문장 (커버 훅)",
+  hook: "① 첫 문장 (썸네일 훅)",
   feature: "② 이야기",
   romance: "③ 덤",
   outro: "④ 마무리",
@@ -280,7 +280,7 @@ export function ScriptStep({ project, editor, settings, part = "text" }: StepPro
               photoMode
                 ? "대본 문장마다 AI가 고른 사진이에요. 사진을 바꾸거나 컷을 더하고, 카메라 움직임과 길이를 정해요."
                 : isReview
-                ? "영상에는 나레이션이 말하는 속도에 맞춰 몇 글자씩 끊겨 나와요. 커버·캐러셀 문구는 사진 위에 올라가는 글이에요."
+                ? "영상에는 나레이션이 말하는 속도에 맞춰 몇 글자씩 끊겨 나와요. 썸네일·캐러셀 문구는 사진 위에 올라가는 글이에요."
                 : "자막은 줄바꿈(Enter)으로 두 줄까지 쓰는 게 좋아요. 나레이션을 고치면 그 장면의 음성은 다시 만들어야 해요."
             }
             action={
@@ -368,7 +368,7 @@ export function ScriptStep({ project, editor, settings, part = "text" }: StepPro
                 </div>
                 ) : (
                   <div className="grid gap-3 sm:grid-cols-2">
-                    <Field label={isReview ? "커버·캐러셀 문구" : "자막"} className="sm:col-span-2">
+                    <Field label={isReview ? "썸네일·캐러셀 문구" : "자막"} className="sm:col-span-2">
                       <textarea
                         rows={2}
                         maxLength={60}

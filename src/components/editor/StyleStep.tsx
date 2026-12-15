@@ -568,7 +568,7 @@ export function StyleStep({
       <Card>
         <SectionTitle
           title="채널 로고"
-          description="영상·커버·캐러셀 왼쪽 위에 들어가요. 한 번 올리면 새로 만드는 숏폼에도 자동으로 들어가요. (배경 없는 PNG 권장)"
+          description="영상·썸네일·캐러셀 왼쪽 위에 들어가요. 한 번 올리면 새로 만드는 숏폼에도 자동으로 들어가요. (배경 없는 PNG 권장)"
           action={
             <div className="flex gap-2">
               {style.logoFile ? (
@@ -625,7 +625,7 @@ export function StyleStep({
                 onChange={(logoPosition) => setStyle({ logoPosition })}
               />
               {style.logoPosition === "gemini" ? (
-                <p className="text-xs text-faint">오른쪽 아래에 들어가서 Flow 무료 계정 영상의 ✦ 워터마크를 가려요. 커버는 그대로예요.</p>
+                <p className="text-xs text-faint">오른쪽 아래에 들어가서 Flow 무료 계정 영상의 ✦ 워터마크를 가려요. 썸네일은 그대로예요.</p>
               ) : null}
             </div>
           </div>

@@ -9,7 +9,7 @@ const STEPS = [
   { title: "AI 사진 분류", detail: "물놀이 3 · 시그니처 2 · 객실 2" },
   { title: "AI 대본 작성", detail: "문만 열면 바로 노천탕이 있는 말도 안 되는 숙소가 있어요." },
   { title: "AI 목소리", detail: "" },
-  { title: "릴스 완성", detail: "21초 · 9:16 · 자막·커버까지" },
+  { title: "릴스 완성", detail: "21초 · 9:16 · 자막·썸네일까지" },
 ] as const;
 const SCRIPT_STEP = 2;
 const VOICE_STEP = 3;

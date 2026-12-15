@@ -133,10 +133,10 @@ export function CoverFramePicker({
         )}
       </div>
       <div className="flex min-w-0 flex-1 flex-col justify-center gap-3">
-        <p className="text-xs text-muted">바를 움직여 영상에서 커버로 쓸 화면을 고르세요. 손을 놓으면 바로 커버가 돼요.</p>
+        <p className="text-xs text-muted">바를 움직여 썸네일로 쓸 화면을 고르세요. 손을 놓으면 바로 그 화면이 썸네일이 돼요.</p>
         <input
           type="range"
-          aria-label="커버 화면 위치"
+          aria-label="썸네일 화면 위치"
           min={0}
           max={Math.max(0.1, total - 0.05)}
           step={0.03}
@@ -156,7 +156,7 @@ export function CoverFramePicker({
           <span>
             {time.toFixed(1)}초 / {total.toFixed(1)}초
           </span>
-          {saving ? <span className="font-semibold text-accent">커버에 넣는 중…</span> : frameOn ? <span className="font-semibold text-accent">이 화면이 커버예요</span> : null}
+          {saving ? <span className="font-semibold text-accent">썸네일로 넣는 중…</span> : frameOn ? <span className="font-semibold text-accent">이 화면이 썸네일이에요</span> : null}
           {frameOn && !saving ? (
             <button type="button" onClick={() => void backToFirst()} className="underline">
               처음(첫 장면 사진)으로

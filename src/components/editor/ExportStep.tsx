@@ -21,7 +21,7 @@ const RENDER_LABELS: Record<Project["render"]["status"], string> = {
 };
 
 const UPLOAD_TIPS = [
-  "커버는 함께 받은 커버 이미지로 지정하세요. 프로필 그리드에서 클릭률이 달라져요.",
+  "썸네일은 함께 받은 썸네일 이미지로 지정하세요. 프로필 화면에서 눌러 보는 비율이 달라져요.",
   "숙소 이름은 캡션·댓글에 쓰지 말고, 키워드 댓글을 단 사람에게 DM으로만 보내세요.",
   "공개 직후 고정 댓글을 달고, 첫 1시간 안에 달린 댓글에 빠르게 답하세요.",
   "조회수가 안 나오면 영상은 그대로 두고 첫 문장(훅)만 바꿔 다시 올리세요. 대시보드의 '훅만 바꿔 다시 만들기'를 쓰면 돼요.",
@@ -33,7 +33,7 @@ export type RenderStarter = { start: () => Promise<void>; starting: boolean; act
 /** Benchmark posting routine: reel + carousel per stay, any-comment DM, numbered profile links. */
 const REVIEW_UPLOAD_TIPS = [
   "링크 페이지 제목에는 숙소 이름 대신 번호와 특징만 쓰세요(예: '001 고래 숙소'). 이름을 알면 클릭 없이 검색해 버려요.",
-  "릴스 커버는 함께 받은 커버 이미지로 지정하세요. 프로필 그리드(3:4)에서 문구가 잘리지 않게 만들어졌어요.",
+  "릴스 썸네일은 함께 받은 썸네일 이미지로 지정하세요. 프로필 화면(3:4)에서 문구가 잘리지 않게 만들어졌어요.",
   "사진을 움직이는 영상으로 바꾸면 더 눈에 띄어요. 자막·로고는 그대로 위에 얹혀 나가니, 장면 사진 단계에서 'AI 영상으로 만들기'를 눌러 보세요.",
   "같은 숙소로 캐러셀(4:5 사진 묶음) 게시물도 하나 더 올리세요. 벤치마크 채널은 릴스와 캐러셀을 번갈아 올려요.",
 ];
@@ -159,7 +159,7 @@ export function ExportStep({ project, renderer }: StepProps & { renderer: Render
               </button>
               {thumbUrl ? (
                 <button type="button" onClick={() => save(thumbUrl, `${fileBase}_cover.jpg`)} className={buttonClass()}>
-                  커버 이미지 다운로드
+                  썸네일 이미지 다운로드
                 </button>
               ) : null}
               {voiceUrls.length ? (

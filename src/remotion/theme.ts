@@ -33,7 +33,7 @@ export type Theme = {
 export const THEMES: Record<TemplateId, Theme> = {
   review: {
     label: "기본 스타일",
-    description: "말하듯 끊기는 명조 자막 · 컷 편집 · 커버+캐러셀",
+    description: "말하듯 끊기는 명조 자막 · 컷 편집 · 썸네일+캐러셀",
     captionFont: FONT.sans,
     captionWeight: 800,
     captionSize: { hook: 100, feature: 60 },
