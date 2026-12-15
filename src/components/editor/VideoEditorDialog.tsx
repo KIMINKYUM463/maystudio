@@ -566,58 +566,61 @@ export function VideoEditorDialog({
                               ))}
                             </div>
                           </div>
-                          <div>
-                            <p className="text-sm font-bold">첫 줄 색</p>
-                            <div className="mt-2 flex items-center gap-1.5" role="radiogroup" aria-label="썸네일 첫 줄 색">
-                              {MAY_LINE_COLORS.map((color) => (
-                                <button
-                                  key={color}
-                                  type="button"
-                                  role="radio"
-                                  aria-checked={project.style.coverLineColor === color}
-                                  aria-label={color}
-                                  onClick={() => editor.change("style", (s) => ({ ...s, coverLineColor: color }))}
-                                  className={cx(
-                                    "size-7 rounded-full border-2 transition",
-                                    project.style.coverLineColor === color ? "border-fg" : "border-white shadow",
-                                  )}
-                                  style={{ background: color }}
+                          {/* 메이 12/15 「둘째 줄 색은 첫 줄 색 아래에」: 두 색을 한 칸에 위아래로 */}
+                          <div className="space-y-4">
+                            <div>
+                              <p className="text-sm font-bold">첫 줄 색</p>
+                              <div className="mt-2 flex items-center gap-1.5" role="radiogroup" aria-label="썸네일 첫 줄 색">
+                                {MAY_LINE_COLORS.map((color) => (
+                                  <button
+                                    key={color}
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={project.style.coverLineColor === color}
+                                    aria-label={color}
+                                    onClick={() => editor.change("style", (s) => ({ ...s, coverLineColor: color }))}
+                                    className={cx(
+                                      "size-7 rounded-full border-2 transition",
+                                      project.style.coverLineColor === color ? "border-fg" : "border-white shadow",
+                                    )}
+                                    style={{ background: color }}
+                                  />
+                                ))}
+                                <input
+                                  type="color"
+                                  aria-label="첫 줄 색 직접 고르기"
+                                  value={project.style.coverLineColor}
+                                  onChange={(e) => editor.change("style", (s) => ({ ...s, coverLineColor: e.target.value.toUpperCase() }))}
+                                  className="size-7 cursor-pointer rounded-full border border-line bg-transparent"
                                 />
-                              ))}
-                              <input
-                                type="color"
-                                aria-label="첫 줄 색 직접 고르기"
-                                value={project.style.coverLineColor}
-                                onChange={(e) => editor.change("style", (s) => ({ ...s, coverLineColor: e.target.value.toUpperCase() }))}
-                                className="size-7 cursor-pointer rounded-full border border-line bg-transparent"
-                              />
+                              </div>
                             </div>
-                          </div>
-                          <div>
-                            <p className="text-sm font-bold">둘째 줄 색</p>
-                            <div className="mt-2 flex items-center gap-1.5" role="radiogroup" aria-label="썸네일 둘째 줄 색">
-                              {MAY_LINE_COLORS.map((color) => (
-                                <button
-                                  key={color}
-                                  type="button"
-                                  role="radio"
-                                  aria-checked={project.style.coverLine2Color === color}
-                                  aria-label={color}
-                                  onClick={() => editor.change("style", (s) => ({ ...s, coverLine2Color: color }))}
-                                  className={cx(
-                                    "size-7 rounded-full border-2 transition",
-                                    project.style.coverLine2Color === color ? "border-fg" : "border-white shadow",
-                                  )}
-                                  style={{ background: color }}
+                            <div>
+                              <p className="text-sm font-bold">둘째 줄 색</p>
+                              <div className="mt-2 flex items-center gap-1.5" role="radiogroup" aria-label="썸네일 둘째 줄 색">
+                                {MAY_LINE_COLORS.map((color) => (
+                                  <button
+                                    key={color}
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={project.style.coverLine2Color === color}
+                                    aria-label={color}
+                                    onClick={() => editor.change("style", (s) => ({ ...s, coverLine2Color: color }))}
+                                    className={cx(
+                                      "size-7 rounded-full border-2 transition",
+                                      project.style.coverLine2Color === color ? "border-fg" : "border-white shadow",
+                                    )}
+                                    style={{ background: color }}
+                                  />
+                                ))}
+                                <input
+                                  type="color"
+                                  aria-label="둘째 줄 색 직접 고르기"
+                                  value={project.style.coverLine2Color}
+                                  onChange={(e) => editor.change("style", (s) => ({ ...s, coverLine2Color: e.target.value.toUpperCase() }))}
+                                  className="size-7 cursor-pointer rounded-full border border-line bg-transparent"
                                 />
-                              ))}
-                              <input
-                                type="color"
-                                aria-label="둘째 줄 색 직접 고르기"
-                                value={project.style.coverLine2Color}
-                                onChange={(e) => editor.change("style", (s) => ({ ...s, coverLine2Color: e.target.value.toUpperCase() }))}
-                                className="size-7 cursor-pointer rounded-full border border-line bg-transparent"
-                              />
+                              </div>
                             </div>
                           </div>
                           <p className="text-[11px] text-muted sm:col-span-2">처음엔 두 줄 다 흰색이에요. 글자가 넘치면 150px에서 4px씩 줄여 최소 110px까지 맞춰요.</p>
