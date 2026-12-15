@@ -5,6 +5,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { cx } from "@/components/ui";
 import type { Style, TemplateId } from "@/lib/types";
 import type { VideoProps } from "@/lib/video/props";
+import { PC_ONLY_TEMPLATES, useLocalPc } from "@/lib/client/local-pc";
 
 const FramePreview = dynamic(() => import("./FramePreview"), {
   ssr: false,
@@ -65,6 +66,7 @@ export function ChannelDecorDialog({
   logoSrc: string | null;
   onPickLogo: () => void;
 }) {
+  const localPc = useLocalPc();
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
@@ -103,7 +105,7 @@ export function ChannelDecorDialog({
           <div className="p-6">
             <p className="text-sm font-bold">영상 스타일</p>
             <div className="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-5">
-              {LOOKS.map((look) => {
+              {LOOKS.filter((look) => localPc || !PC_ONLY_TEMPLATES.has(look.template) || style.template === look.template).map((look) => {
                 const selected = look.key === current.key;
                 return (
                   <button

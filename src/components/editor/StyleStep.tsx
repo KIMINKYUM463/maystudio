@@ -40,6 +40,7 @@ import { refitReviewShots } from "@/lib/script/review";
 import { ChannelDecorDialog } from "./ChannelDecorDialog";
 import { VoiceAvatar } from "./VoiceAvatar";
 import { VoicePickerDialog } from "./VoicePickerDialog";
+import { PC_ONLY_TEMPLATES, useLocalPc } from "@/lib/client/local-pc";
 
 const TRACKS: { id: BgmTrack; label: string; hint: string }[] = [
   { id: "calm", label: "잔잔한 감성", hint: "피아노 · 따뜻한 패드" },
@@ -212,6 +213,7 @@ export function StyleStep({
   settings,
   openEditor,
 }: StepProps) {
+  const localPc = useLocalPc();
   const { style, voice, scenes } = project;
   const bgmInput = useRef<HTMLInputElement>(null);
   const logoInput = useRef<HTMLInputElement>(null);
@@ -311,7 +313,7 @@ export function StyleStep({
           />
         ) : null}
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {TEMPLATE_IDS.map((id) => {
+          {TEMPLATE_IDS.filter((id) => localPc || !PC_ONLY_TEMPLATES.has(id) || style.template === id).map((id) => {
             const theme = THEMES[id];
             const font = theme.subtitles?.font ?? theme.captionFont;
             return (
