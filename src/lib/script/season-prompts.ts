@@ -77,6 +77,10 @@ export function peopleLines(opts: PeopleOptions = {}): string[] {
         : `Add Korean (East Asian) travelers${opts.familyMembers?.trim() ? ` (${opts.familyMembers.trim()})` : ""} naturally into this place, enjoying it.`,
       // 메이 12/14 「인물 나올 때 꼭 한국인」
       "Every person in the picture is Korean (East Asian) — never Western or other-looking people.",
+      // 메이 12/15 학생 「수영장이니까 긴팔 래시가드」: 가족 사진의 니트 그대로 수영장에 앉혀져 나왔다
+      ...(isSwimLabel(opts.label)
+        ? ["This is a swimming/bathing place: everyone wears swimwear — fitted long-sleeve rash guards with swim shorts or leggings (children too), wet hair if in the water. Change only their clothes; faces and hair stay the same. No knitwear, sweaters or everyday clothes."]
+        : []),
       "Like a phone photo their travel companion took of them: candid, mid-action. They may look at the camera and smile. Real body proportions, the place stays exactly the same around them.",
       indoor,
     ];
@@ -123,6 +127,11 @@ function seasonLines(season: ConcreteSeason, label = "", place?: "indoor" | "out
 }
 
 const STEAM_LINE = "Deep winter cold air: light white steam rises from the warm hot spring water, clearly visible above the water surface.";
+
+/** Places where people wear swimwear (pools, water parks, private spa/jacuzzi). */
+export function isSwimLabel(label = ""): boolean {
+  return /수영장|풀|워터|물놀이|자쿠지|월풀|스파|온천|노천|pool|spa|jacuzzi/i.test(label);
+}
 
 /** Hot water a guest sits in (온천·노천탕·스파·자쿠지·욕조): steams in winter. Swimming pools are left out. */
 export function isHotWaterLabel(label = ""): boolean {
