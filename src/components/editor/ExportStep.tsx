@@ -72,6 +72,7 @@ export function ExportStep({ project, renderer }: StepProps & { renderer: Render
   const blocked = items.some((i) => i.required && !i.ok);
   const seconds = formatDuration(videoDurationInFrames(buildVideoProps(project, (f) => f)));
   const version = render.finishedAt;
+  const [videoRetry, setVideoRetry] = useState(0);
   const videoUrl = render.status === "done" && render.outputFile ? projectFileUrl(project.id, render.outputFile, version) : null;
   const thumbUrl = render.thumbnailFile ? projectFileUrl(project.id, render.thumbnailFile, version) : null;
   const slideUrls = videoUrl ? render.carouselFiles.map((file) => projectFileUrl(project.id, file, version)) : [];
@@ -139,9 +140,14 @@ export function ExportStep({ project, renderer }: StepProps & { renderer: Render
         {videoUrl ? (
           <div className="mt-4 grid gap-5 sm:grid-cols-[220px_1fr]">
             <video
-              key={videoUrl}
-              src={videoUrl}
+              key={`${videoUrl}-${videoRetry}`}
+              src={videoRetry ? `${videoUrl}${videoUrl.includes("?") ? "&" : "?"}retry=${videoRetry}` : videoUrl}
               poster={thumbUrl ?? undefined}
+              // 메이 12/16 「여기만 까맣게 보이네」: 웹사이트판은 영상 파일을 브라우저 안에서 폴더로부터 읽어 오는데, 그 연결이
+              // 잠깐 끊기면 재생기가 까맣게 멈춘다 → 못 읽으면 1초 뒤 두 번까지 다시 불러온다
+              onError={() => {
+                if (videoRetry < 2) setTimeout(() => setVideoRetry((n) => n + 1), 1000);
+              }}
               controls
               playsInline
               className="aspect-[9/16] w-full rounded-xl bg-black"
