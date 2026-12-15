@@ -234,6 +234,8 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
             slotsLeft?: number;
             failedImages?: number;
             failReason?: string;
+            photoPick?: "all" | "ai" | "failed" | "noKey";
+            pickError?: string;
           };
         }>(`/api/projects/${project.id}/import`, { method: "POST", json: { url: target, withImages, withReviewPhotos, ...(helperPage ? { html: helperPage.html, htmlUrl: helperPage.url } : {}) } }),
       );
@@ -256,6 +258,14 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
           `사진 ${imported.failedImages}장을 받지 못했어요${imported.failReason ? ` (${imported.failReason})` : ""}. 메이 Flow 도우미를 새로고침(확장 프로그램 관리 → ↻)하고 화면도 새로고침한 뒤 다시 가져와 주세요. 계속되면 사진을 직접 올려 주세요.`,
         );
       }
+      // 메이 12/15 「사진이 그냥 쿠팡 1번부터 들어가 있네」: AI가 못 골랐으면 조용히 넘어가지 않고 알린다
+      if (imported.photoPick === "noKey") {
+        toast.info("AI 키(Gemini)가 없어서 사진을 쿠팡 순서대로 넣었어요. 설정에 Gemini 키를 넣고 「사진」 단계의 「AI로 사진 다시 고르기」를 누르면 좋은 사진으로 바꿔요.");
+      } else if (imported.photoPick === "failed") {
+        toast.error(
+          `AI가 사진을 고르지 못해 쿠팡 순서대로 넣었어요${imported.pickError ? ` (${imported.pickError})` : ""}. 잠시 뒤 「사진」 단계의 「AI로 사진 다시 고르기」를 눌러 주세요.`,
+        );
+      }
     } catch (error) {
       toast.error(`${errorMessage(error)}\n사이트가 자동 수집을 막는 경우가 있어요. 정보를 직접 입력해 주세요.`);
     } finally {
@@ -270,6 +280,25 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
 
   // ---- Google Flow (메이 Flow 도우미): 고품질 이미지 → 영상, 크레딧은 Flow 구독에서 ----
   const [flowSending, setFlowSending] = useState<"image" | "video" | null>(null);
+  // 「AI로 사진 다시 고르기」 (메이 12/15): 키 없이·AI 실패로 쿠팡 순서대로 들어온 사진을 안 고른 사진까지 합쳐 다시 고른다
+  const [repicking, setRepicking] = useState(false);
+  async function repickPhotos() {
+    if (!visionReady(settings)) {
+      toast.info("AI로 사진을 고르려면 설정에 Gemini 키를 먼저 넣어 주세요.");
+      openSettings();
+      return;
+    }
+    setRepicking(true);
+    try {
+      const res = await editor.run(() => api<{ project: Project; kept: number; locked: number }>(`/api/projects/${project.id}/spare`, { method: "PUT" }));
+      toast.success(`AI가 사진 ${res.kept}장을 다시 골랐어요.${res.locked ? ` 장면에 쓰였거나 고친 사진 ${res.locked}장은 그대로 뒀어요.` : ""} 빠진 사진은 「안 고른 사진」에 있어요.`);
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setRepicking(false);
+    }
+  }
+
   // Flow 결과는 Editor 가 받는다 — 어느 단계 화면에 있든 들어오게 (메이 12/15).
 
   async function sendToFlow(targets: typeof assets, kind: "image" | "video", fixes: Record<string, string> = {}) {
@@ -789,6 +818,15 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                 />
                 대본에 맞는 무료 풍경 컷 넣기
               </label>
+              <button
+                type="button"
+                disabled={busy || repicking}
+                title="쿠팡 순서대로 들어온 사진을 AI가 안 고른 사진까지 합쳐 다시 골라요(물·대표 시설·객실 위주). 장면에 쓰였거나 AI로 고친 사진은 그대로 둬요."
+                onClick={() => void repickPhotos()}
+                className="rounded-full border border-line px-3 py-1 text-xs font-semibold text-fg transition hover:border-accent disabled:opacity-50"
+              >
+                {repicking ? "AI가 고르는 중…" : "AI로 사진 다시 고르기"}
+              </button>
               {scriptPhotoIds.length > 0 ? (
                 <button
                   type="button"

@@ -103,6 +103,9 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
       slotsLeft: slots,
       failedImages: fails.count,
       failReason: fails.reason.slice(0, 200),
+      // 메이 12/15: AI가 사진을 골랐는지. "noKey"·"failed"면 쿠팡 순서대로 들어간 것 → 화면에 알리고 「AI로 사진 다시 고르기」 안내
+      photoPick: !withImages || listingImages.length <= listingSlots ? "all" : smartPick ? ("aiError" in picked && picked.aiError ? "failed" : "ai") : "noKey",
+      pickError: "aiError" in picked ? (picked.aiError ?? "") : "",
       // Set when the page is a different stay than the one already typed (e.g. a prefilled kit idea).
       otherName: pageName && typedName && !sameStayName(pageName, typedName) ? pageName : null,
     },

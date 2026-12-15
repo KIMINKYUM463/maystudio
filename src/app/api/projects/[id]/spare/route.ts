@@ -1,8 +1,10 @@
 import { z } from "zod";
 import { blurNewFaces } from "@/lib/server/face-blur";
 import { BadRequestError, readJsonBody, route } from "@/lib/server/http";
-import { updateProject } from "@/lib/server/store";
-import { MAX_ASSETS } from "@/lib/types";
+import { getProject, getSettings, updateProject } from "@/lib/server/store";
+import { visionReady } from "@/lib/server/photo-classify";
+import { pickBestPhotos } from "@/lib/server/photo-pick";
+import { MAX_ASSETS, MAX_SPARE_ASSETS, type Asset } from "@/lib/types";
 
 type Ctx = { params: Promise<{ id: string }> };
 const bodySchema = z.object({ spareId: z.string(), replaceId: z.string().optional() });
@@ -39,4 +41,33 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
   // Listing photos can show models: mosaic faces like a fresh import (never blocks the swap).
   const { project } = await blurNewFaces(id).catch(async () => ({ project: await (await import("@/lib/server/store")).getProject(id) }));
   return Response.json({ project });
+});
+
+/**
+ * 「AI로 사진 다시 고르기」 (메이 12/15 「사진이 그냥 쿠팡 1번부터 들어가 있네」): 키가 없었거나 AI 분류가 실패해 쿠팡 순서로
+ * 들어온 사진을, 안 고른 사진까지 합쳐 다시 고른다. 장면에 쓰인 사진·AI로 고친 사진·영상 붙은 사진·후기 사진은 그대로 둔다.
+ */
+export const PUT = route(async (_request: Request, { params }: Ctx) => {
+  const { id } = await params;
+  const settings = await getSettings();
+  if (!visionReady(settings)) throw new BadRequestError("AI로 사진을 고르려면 설정에 Gemini(또는 OpenAI) 키가 필요해요.");
+  const project = await getProject(id);
+  const inScenes = new Set(project.scenes.flatMap((s) => [s.assetId, ...s.extraAssetIds]));
+  const locked = (a: Asset) => inScenes.has(a.id) || Boolean(a.videoFile || a.preSeasonFile || a.draftFile || a.fromReview);
+  const keep = project.assets.filter(locked);
+  const pool = [...project.assets.filter((a) => !locked(a)), ...(project.spareAssets ?? [])];
+  const limit = Math.max(0, MAX_ASSETS - keep.length);
+  if (pool.length === 0 || limit === 0) throw new BadRequestError("다시 고를 사진이 없어요. 장면에 쓰였거나 AI로 고친 사진은 그대로 둬요.");
+  // pickBestPhotos skips ranking when everything fits — rank anyway by asking for one fewer, then put the last one back.
+  const picked = await pickBestPhotos(id, pool, pool.length <= limit ? Math.max(1, pool.length - 1) : limit, settings);
+  if (picked.aiError) throw new BadRequestError(`AI가 사진을 고르지 못했어요 (${picked.aiError}). 잠시 뒤 다시 눌러 주세요.`);
+  const kept = pool.length <= limit ? [...picked.kept, ...picked.spare] : picked.kept;
+  const spare = pool.length <= limit ? [] : picked.spare;
+  const updated = await updateProject(id, (p) => ({
+    ...p,
+    assets: [...keep, ...kept].slice(0, MAX_ASSETS),
+    spareAssets: spare.slice(0, MAX_SPARE_ASSETS),
+  }));
+  const { project: blurred } = await blurNewFaces(id).catch(() => ({ project: updated }));
+  return Response.json({ project: blurred, kept: kept.length, locked: keep.length });
 });
