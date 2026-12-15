@@ -225,7 +225,16 @@ async function resultsTx(mode, fn) {
     tx.onerror = () => reject(tx.error)
   })
 }
-const saveResult = (jobId, entry) => resultsTx("readwrite", (s) => s.put(entry, jobId)).catch(() => {})
+// 보관하면 목록에 표시 → 그 컷은 메이 스튜디오에 들어간 뒤에도 「다시 보내기」를 쓸 수 있다 (메이 12/15: 영상 지우고 다시 받기)
+const saveResult = async (jobId, entry) => {
+  const ok = await resultsTx("readwrite", (s) => s.put(entry, jobId)).then(() => true, () => false)
+  const batch = ok ? await getBatch() : null
+  const job = batch?.jobs.find((j) => j.jobId === jobId)
+  if (job && !job.stored) {
+    job.stored = true
+    await setBatch(batch)
+  }
+}
 const loadResult = (jobId) => resultsTx("readonly", (s) => s.get(jobId)).catch(() => undefined)
 const clearResults = () => resultsTx("readwrite", (s) => s.clear()).catch(() => {})
 const incoming = new Map() // jobId → 조각 모으는 중
@@ -645,6 +654,17 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         return { ok: true }
       case "resend":
         return resendResult(msg.jobId)
+      case "remake": {
+        // 실패한 사진 하나를 처음부터 다시: 올린 파일·요청 기록을 지우고 대기로 → 돌고 있으면 그 줄에 끼고, 아니면 시작
+        const batch = await getBatch()
+        const job = batch?.jobs?.find((j) => j.jobId === msg.jobId)
+        if (!job) return { ok: false, error: "그 사진을 목록에서 찾지 못했어요." }
+        Object.assign(job, { status: "queued", error: "", sentAt: 0, fileName: "", refName: "", retries: 0, baseline: [], thumbBaseline: 0 })
+        await setBatch(batch)
+        await log(`「${job.label}」을(를) 새로 만들게요.`)
+        if (batch.generating) return { ok: true }
+        return panelAction("generate")
+      }
       case "clear-results":
         await clearResults()
         return { ok: true }

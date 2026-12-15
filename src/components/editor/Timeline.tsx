@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { cx } from "@/components/ui";
 import { chunksWithSplits, splitsOf, timeChunks } from "@/lib/script/subtitles";
 import { BOLD_SUBTITLES } from "@/remotion/SceneView";
@@ -10,13 +10,63 @@ import { FPS, transitionFramesFor, videoDurationInFrames, type VideoProps } from
 const BASE_PX_PER_SEC = 64;
 const TRACK_LABEL_W = 56;
 
-/** Deterministic pseudo-waveform so the sound track reads as audio without decoding files. */
-function waveBars(seed: string, count: number): number[] {
-  let h = 2166136261;
-  for (const c of seed) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+/**
+ * Real waveform (메이 12/15 「타임라인에는 진짜 파형으로」): the old bars were made up, so a silent narration still looked fine.
+ * Each file is decoded once in the browser; peaks are kept per 10ms and cached by URL.
+ */
+const PEAK_STEP_SEC = 0.01;
+const peakCache = new Map<string, Promise<Float32Array | null>>();
+function loadPeaks(src: string): Promise<Float32Array | null> {
+  let job = peakCache.get(src);
+  if (!job) {
+    job = (async () => {
+      try {
+        const res = await fetch(src);
+        if (!res.ok) return null;
+        const audio = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(await res.arrayBuffer());
+        const step = Math.max(1, Math.round(audio.sampleRate * PEAK_STEP_SEC));
+        const peaks = new Float32Array(Math.ceil(audio.length / step));
+        for (let ch = 0; ch < audio.numberOfChannels; ch++) {
+          const data = audio.getChannelData(ch);
+          for (let i = 0; i < data.length; i++) {
+            const v = Math.abs(data[i]);
+            const k = (i / step) | 0;
+            if (v > peaks[k]) peaks[k] = v;
+          }
+        }
+        return peaks;
+      } catch {
+        return null;
+      }
+    })();
+    peakCache.set(src, job);
+  }
+  return job;
+}
+
+function usePeaks(srcs: string[]): Record<string, Float32Array | null> {
+  const [peaks, setPeaks] = useState<Record<string, Float32Array | null>>({});
+  const key = srcs.join("|");
+  useEffect(() => {
+    let alive = true;
+    for (const src of key ? key.split("|") : []) {
+      void loadPeaks(src).then((p) => alive && setPeaks((m) => (src in m ? m : { ...m, [src]: p })));
+    }
+    return () => {
+      alive = false;
+    };
+  }, [key]);
+  return peaks;
+}
+
+/** Bars for one scene: each bar covers barPx of the track; past the end of the voice it stays flat. */
+function waveBars(peaks: Float32Array, count: number, secPerBar: number): number[] {
   return Array.from({ length: count }, (_, i) => {
-    h = Math.imul(h ^ (i + 1), 16777619);
-    return 0.3 + ((h >>> 0) % 70) / 100;
+    const a = Math.floor((i * secPerBar) / PEAK_STEP_SEC);
+    const b = Math.max(a + 1, Math.floor(((i + 1) * secPerBar) / PEAK_STEP_SEC));
+    let m = 0;
+    for (let k = a; k < b && k < peaks.length; k++) m = Math.max(m, peaks[k]);
+    return Math.min(1, m / 0.7);
   });
 }
 
@@ -49,6 +99,7 @@ export function Timeline({
   const [picked, setPicked] = useState<{ sceneId: string; index: number } | null>(null);
   const maxChars = props.style.subtitleStyle === "bold" ? BOLD_SUBTITLES.maxChars : props.style.subtitleStyle === "may" ? MAY_SUBTITLE.maxChars : undefined;
   const pxPerFrame = (BASE_PX_PER_SEC * zoom) / FPS;
+  const peaks = usePeaks(props.scenes.flatMap((sc) => (sc.audioSrc ? [sc.audioSrc] : [])));
   const total = videoDurationInFrames(props);
   const overlap = transitionFramesFor(props.style.template);
 
@@ -188,9 +239,16 @@ export function Timeline({
                     className="absolute top-1.5 flex h-8 items-center gap-[2px] overflow-hidden rounded-md border border-accent/30 bg-accent/[0.06] px-1"
                     style={{ left: s.from * pxPerFrame, width: Math.max(2, s.frames * pxPerFrame - 2) }}
                   >
-                    {waveBars(s.scene.id, Math.max(4, Math.floor((s.frames * pxPerFrame) / 4))).map((h, i) => (
-                      <span key={i} className="w-[2px] shrink-0 rounded-full bg-accent/70" style={{ height: `${h * 100}%` }} />
-                    ))}
+                    {(() => {
+                      const p = peaks[s.scene.audioSrc];
+                      if (p === undefined) return <span className="text-[10px] text-faint">소리 읽는 중…</span>;
+                      if (p === null) return <span className="text-[10px] font-semibold text-danger">소리 파일을 못 읽었어요</span>;
+                      const bars = waveBars(p, Math.max(4, Math.floor((s.frames * pxPerFrame) / 4)), 4 / (pxPerFrame * FPS));
+                      if (Math.max(...bars) < 0.02) return <span className="text-[10px] font-semibold text-danger">소리가 비어 있어요</span>;
+                      return bars.map((h, i) => (
+                        <span key={i} className="w-[2px] shrink-0 rounded-full bg-accent/70" style={{ height: `${Math.max(4, h * 100)}%` }} />
+                      ));
+                    })()}
                   </div>
                 ) : null,
               )}

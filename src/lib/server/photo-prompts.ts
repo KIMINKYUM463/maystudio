@@ -17,7 +17,9 @@ import { projectFilePath } from "./store";
  * fire, waves), indoor curtains still, no falling leaves/petals, and a guard line so nothing new appears.
  */
 // No orbit (메이 12/14: a wide resort shot bent while circling).
-const MOVES = ["slow push-in", "slow glide sideways", "slow rise up (pedestal / crane up)", "slow pull-back", "slow tilt down", "slow pan"] as const;
+// 메이 12/15 「이미지가 고정이고 아래로 움직이기만」: tilt·pan 은 카메라가 제자리에서 돌기만 해서 사진을 위아래로 미는 것처럼 보였다
+// (가까운 것·먼 것이 같이 움직임) → 카메라가 실제로 공간을 지나가는 무빙만 쓴다.
+const MOVES = ["slow push-in", "slow glide sideways", "slow rise up (pedestal / crane up)", "slow pull-back", "slow crane down (the camera itself lowers)"] as const;
 
 const PROMPT = (lines: string) => `You write image-to-video prompts for a 9:16 Korean travel reel. Each photo is labelled "index N".
 For every photo listed below, write ONE short English motion sentence for a short (2–4 second) clip made from that photo.
@@ -26,6 +28,7 @@ ${lines}
 
 Rules:
 - Exactly one camera move per photo, chosen from: ${MOVES.join(", ")}. Never a still / locked-off camera (메이 12/14 「카메라는 고정하지 말고 다 무빙을 줘」): the camera MUST move slowly and visibly for the whole clip. Steam, water, fire or waves in the photo may move naturally too.
+- The camera itself travels through the space, so near things pass faster than far things (real depth, parallax). Never just rotate on the spot (no tilt, no pan): that looks like a flat photo sliding.
 - Vary the moves across the reel: "push-in" for at most one third of the photos, and never the same move on two photos in a row (in the order listed).
 - Aerial/exterior/building photos: start with "Aerial view," or "Exterior view," and make the move visible for the whole clip ("for the whole clip, one continuous shot").
 - Room/indoor photos: add "curtains completely still, no wind".
