@@ -404,6 +404,9 @@
   // 「썸네일 설명(alt)이 이 컷 프롬프트로 시작하는지」로 새 결과를 알아본다. 위치는 둘 다 없을 때만 쓴다.
   const oldKeys = new Set()
   let wantPrompt = ""
+  // 메이 12/15 「5번에 8번 침실 영상」: 다른 컷 결과가 늦게 나오면 새 주소라서 지금 컷 것으로 가져갔다 →
+  // 썸네일 설명이 다른 컷 프롬프트로 시작하면 그 컷 것이므로 절대 가져가지 않는다
+  let otherPrompts = []
   const norm = (t) => String(t || "").replace(/\s+/g, " ").trim().toLowerCase()
   const mediaKey = (el) => {
     const img = el.tagName === "IMG" ? el : el.querySelector("img")
@@ -414,7 +417,11 @@
   }
   const altOf = (el) => norm((el.tagName === "IMG" ? el : el.querySelector("img"))?.getAttribute("alt") || el.getAttribute("aria-label") || "")
   const promptMatch = (el) => wantPrompt.length >= 20 && altOf(el).startsWith(wantPrompt)
-  const knownOld = (el) => oldThumbs.has(el) || (mediaKey(el) !== "" && oldKeys.has(mediaKey(el)))
+  const othersResult = (el) => {
+    const alt = altOf(el)
+    return alt.length >= 20 && !promptMatch(el) && otherPrompts.some((p) => p.length >= 20 && alt.startsWith(p))
+  }
+  const knownOld = (el) => oldThumbs.has(el) || othersResult(el) || (mediaKey(el) !== "" && oldKeys.has(mediaKey(el)))
   /** 새 결과인가: 옛 주소면 아니고, 프롬프트가 맞으면 맞고, 주소를 알 수 있으면 새것, 그래도 모르면 위치로 */
   const isFresh = (el) => {
     if (knownOld(el)) return false
@@ -764,6 +771,7 @@
       log(`${index + 1}번: 이미 만든 결과를 다시 찾아볼게요.`)
       await update(job, { sentAt: Date.now() - JOB_TIMEOUT_MS + 2 * 60 * 1000, reloadedAt: Date.now(), error: "" })
       wantPrompt = norm(job.prompt).slice(0, 60)
+      otherPrompts = ((await state()).batch?.jobs || []).filter((j) => j.jobId !== job.jobId).map((j) => norm(j.prompt).slice(0, 60))
     }
     // 한 장씩: 이 사진만 올리고 → 바로 그 사진으로 요청 → 영상이 나오면 메이로 → 다음 사진
     if (job.status === "queued") {
@@ -810,6 +818,7 @@
       const baseline = job.kind === "image" ? currentImageKeys() : currentVideoKeys()
       const thumbBefore = resultThumbs().length
       wantPrompt = norm(job.prompt).slice(0, 60)
+      otherPrompts = ((await state()).batch?.jobs || []).filter((j) => j.jobId !== job.jobId).map((j) => norm(j.prompt).slice(0, 60))
       markOldThumbs(job.fileName)
       if (newestFirst) log("새 결과가 목록 맨 위에 쌓이는 화면이에요. 위쪽에서 결과를 찾을게요.")
       const message =
@@ -889,6 +898,7 @@
         log(`${index + 1}번: Flow가 질문을 했어요. Flow 대화창에서 직접 답해 주면 이어서 기다려요.`)
       }
       wantPrompt = norm(job.prompt).slice(0, 60)
+      otherPrompts = ((await state()).batch?.jobs || []).filter((j) => j.jobId !== job.jobId).map((j) => norm(j.prompt).slice(0, 60))
       const others = ((await state()).batch?.jobs || []).filter((j) => j.jobId !== job.jobId).flatMap((j) => j.claimed || [])
       let video = job.kind === "image" ? newImage([...(job.baseline || []), ...others]) : newVideo([...(job.baseline || []), ...others])
       if (!video && job.kind !== "image") {
