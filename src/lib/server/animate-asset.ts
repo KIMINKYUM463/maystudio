@@ -1,3 +1,4 @@
+import { fillMissingVideoPrompts } from "./photo-prompts";
 import { crop916 } from "./season-asset";
 import { ensureFocusX } from "./photo-focus";
 import { promises as fs } from "node:fs";
@@ -124,7 +125,9 @@ export async function startAssetAnimate(
   assetId: string,
   options: { promptType?: string; withPeople?: boolean; peopleMode?: VideoPeople; fix?: string; fromDraft?: boolean } = {},
 ): Promise<AnimateResult> {
-  const [project, settings] = await Promise.all([getProject(id), getSettings()]);
+  const [loaded, settings] = await Promise.all([getProject(id), getSettings()]);
+  // 메이 12/16: 장면에 손으로 넣은 사진은 AI 영상 프롬프트가 없다 → 만들기 전에 AI가 사진을 보고 써 둔다
+  const project = options.promptType ? loaded : await fillMissingVideoPrompts(id, [assetId]).catch(() => loaded);
   const asset = project.assets.find((a) => a.id === assetId);
   if (!asset) throw new BadRequestError("사진을 찾을 수 없습니다.");
   if (asset.animateJobId) return { project, status: "processing" };

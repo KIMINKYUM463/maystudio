@@ -53,6 +53,12 @@ describe("청송 시험 고침 (메이 12/14)", () => {
     const { labelHints, cleanMotionLine } = await import("@/lib/script/video-prompts");
     expect(labelHints("야경노천탕")).toMatch(/steam[\s\S]*night/);
     expect(labelHints("침실")).toBe("");
+    // 메이 12/16: 방 상품명의 「노천탕」은 그 사진 얘기가 아니다
+    expect(labelHints("객실: (바다5초)노천탕 독채 감성 커플카라반6호")).toBe("");
+    const { detectPromptType } = await import("@/lib/script/video-prompts");
+    expect(detectPromptType("객실: (바다5초)노천탕 독채 감성 커플카라반6호", "room")).toBe("interior");
+    expect(detectPromptType("객실: 노천탕 스위트", "water")).toBe("hotspring");
+    expect(detectPromptType("노천탕")).toBe("hotspring");
     expect(cleanMotionLine("Aerial view, the camera performs a slow orbit over the grounds")).toBe("Aerial view, the camera slow glide sideways over the grounds");
   });
 });
