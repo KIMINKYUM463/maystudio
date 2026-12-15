@@ -359,8 +359,10 @@
   function newImage(baseline) {
     const seen = new Set(baseline)
     // 세로(9:16)로 만든 결과를 먼저
-    const fresh = resultImages().filter((img) => !seen.has(imgKey(img)) && !oldThumbs.has(img) && afterOld(img))
-    return fresh.find((img) => img.naturalHeight > img.naturalWidth) || fresh[0] || null
+    const fresh = resultImages().filter((img) => !seen.has(imgKey(img)) && isFresh(img))
+    const mine = fresh.filter(promptMatch)
+    const pool = mine.length ? mine : fresh
+    return pool.find((img) => img.naturalHeight > img.naturalWidth) || pool[0] || null
   }
 
   // 메이 12/15 수강생 「사진에 안 맞는 영상」: 예전 결과 썸네일도 마우스가 올라가면 그때 <video> 가 생겨서, 보내기 전 기준
@@ -377,6 +379,12 @@
   const markOldThumbs = (uploadName = "") => {
     const all = [...resultThumbs(), ...resultImages()]
     all.forEach((t) => oldThumbs.add(t))
+    oldKeys.clear()
+    // 아직 안 불러온(lazy) 썸네일도 src 속성은 있다 → 화면의 Flow 이미지 주소를 전부 옛것으로 기억
+    for (const img of document.querySelectorAll("img")) {
+      const k = mediaKey(img)
+      if (k) oldKeys.add(k)
+    }
     lastOldResult = all.reduce((last, el) => (!last || follows(last, el) ? el : last), null)
     firstOldResult = all.reduce((first, el) => (!first || follows(el, first) ? el : first), null)
     newestFirst = false
@@ -391,6 +399,30 @@
       }
     }
   }
+  // 메이 12/15 maytube 「완성됐는데 계속 만드는 중」: 새 Flow 화면은 왼쪽 목록(최신이 위)과 오른쪽 에이전트 대화창(최신이 아래)에
+  // 결과가 같이 나온다. 올린 사진 위치로 방향을 정하면 대화창의 진짜 결과를 옛것으로 버린다 → 위치 말고 「보낼 때 없던 썸네일 주소」와
+  // 「썸네일 설명(alt)이 이 컷 프롬프트로 시작하는지」로 새 결과를 알아본다. 위치는 둘 다 없을 때만 쓴다.
+  const oldKeys = new Set()
+  let wantPrompt = ""
+  const norm = (t) => String(t || "").replace(/\s+/g, " ").trim().toLowerCase()
+  const mediaKey = (el) => {
+    const img = el.tagName === "IMG" ? el : el.querySelector("img")
+    const src = img ? img.getAttribute("src") || img.currentSrc || "" : ""
+    if (!src) return ""
+    const m = src.match(/\/asb\/([\w-]{40})/)
+    return m ? m[1] : srcKey(src)
+  }
+  const altOf = (el) => norm((el.tagName === "IMG" ? el : el.querySelector("img"))?.getAttribute("alt") || el.getAttribute("aria-label") || "")
+  const promptMatch = (el) => wantPrompt.length >= 20 && altOf(el).startsWith(wantPrompt)
+  const knownOld = (el) => oldThumbs.has(el) || (mediaKey(el) !== "" && oldKeys.has(mediaKey(el)))
+  /** 새 결과인가: 옛 주소면 아니고, 프롬프트가 맞으면 맞고, 주소를 알 수 있으면 새것, 그래도 모르면 위치로 */
+  const isFresh = (el) => {
+    if (knownOld(el)) return false
+    if (promptMatch(el)) return true
+    // 기준 주소 목록이 있을 때만(이 페이지에서 보낸 작업) 주소로 판단. 새로고침 뒤 이어 하는 작업은 위치로
+    if (mediaKey(el) && oldKeys.size > 0) return true
+    return afterOld(el)
+  }
   const afterOld = (el) => {
     if (newestFirst) {
       if (!firstOldResult || !firstOldResult.isConnected) return true
@@ -404,7 +436,7 @@
   function inOldThumb(v) {
     for (let el = v.parentElement, depth = 0; el && depth < 8; el = el.parentElement, depth++) {
       const thumbs = findButtons(PLAY_RE, el)
-      if (thumbs.length === 1) return oldThumbs.has(thumbs[0]) || !afterOld(thumbs[0])
+      if (thumbs.length === 1) return !isFresh(thumbs[0])
       if (thumbs.length > 1) return false // 여러 썸네일을 품은 큰 상자까지 올라왔다 — 어느 것인지 모름
     }
     return false
@@ -770,6 +802,7 @@
       await ensureFlowSettings(job.kind)
       const baseline = job.kind === "image" ? currentImageKeys() : currentVideoKeys()
       const thumbBefore = resultThumbs().length
+      wantPrompt = norm(job.prompt).slice(0, 60)
       markOldThumbs(job.fileName)
       if (newestFirst) log("새 결과가 목록 맨 위에 쌓이는 화면이에요. 위쪽에서 결과를 찾을게요.")
       const message =
@@ -848,6 +881,7 @@
         job.askedLogged = true
         log(`${index + 1}번: Flow가 질문을 했어요. Flow 대화창에서 직접 답해 주면 이어서 기다려요.`)
       }
+      wantPrompt = norm(job.prompt).slice(0, 60)
       const others = ((await state()).batch?.jobs || []).filter((j) => j.jobId !== job.jobId).flatMap((j) => j.claimed || [])
       let video = job.kind === "image" ? newImage([...(job.baseline || []), ...others]) : newVideo([...(job.baseline || []), ...others])
       if (!video && job.kind !== "image") {
@@ -855,8 +889,9 @@
         const thumbs = resultThumbs()
         // 예전 버전에서 넘어온 작업은 기준 개수가 없다 → 처음부터 차례로 올려 보고, 다른 사진이 가져간 영상은 건너뛴다
         // 12/15 새 Flow 화면: 새 결과가 목록 맨 앞에 생긴다 → 기준 개수만큼 뒤가 아니라 앞쪽(늘어난 만큼)을 본다
-        const grown = Math.max(0, thumbs.length - (job.thumbBaseline ?? 0))
-        const fresh = (newestFirst ? thumbs.slice(0, grown) : thumbs.slice(job.thumbBaseline ?? 0)).filter((t) => !oldThumbs.has(t) && afterOld(t))
+        // 12/15: 위치(앞·뒤)로 자르지 않는다 — 목록과 대화창이 방향이 반대라서. 옛 주소가 아닌 썸네일만, 프롬프트 맞는 것 먼저
+        const freshAll = thumbs.filter(isFresh)
+        const fresh = [...freshAll.filter(promptMatch), ...freshAll.filter((t) => !promptMatch(t))]
         for (const thumb of fresh) {
           await trusted({ type: "trusted-hover", ...center(thumb) })
           await sleep(2500)
