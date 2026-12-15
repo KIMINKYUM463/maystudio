@@ -45,6 +45,21 @@ function renderBatch(batch) {
         })
         text.append(again)
       }
+      if (j.status === "failed") {
+        // 메이 12/15 「실패한 거 새로 만들기 버튼」: 이 사진만 처음부터(사진 올리기부터) 다시 만든다
+        const remake = document.createElement("button")
+        remake.type = "button"
+        remake.className = "btn small"
+        remake.textContent = "새로 만들기"
+        remake.addEventListener("click", async () => {
+          remake.disabled = true
+          const res = await chrome.runtime.sendMessage({ type: "remake", jobId: j.jobId }).catch((e) => ({ ok: false, error: e.message }))
+          if (res && res.ok === false && res.error) await chrome.runtime.sendMessage({ type: "log", text: res.error })
+          const { batch } = await chrome.storage.local.get("batch")
+          renderBatch(batch)
+        })
+        text.append(remake)
+      }
       li.append(img, text)
       return li
     })
