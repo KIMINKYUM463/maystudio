@@ -114,8 +114,15 @@ const PEOPLE_PATTERN = /사람|인물|가족|커플|아이|부모|친구|모델/
 /** Vague listing names ("CAVERN") fall back to the AI photo group, then to the safest near-still motion. */
 const GROUP_TYPE: Record<string, PromptTypeId> = { water: "hotspring", room: "interior" };
 
+/**
+ * 「객실: …」 사진의 이름은 그 사진이 아니라 방 상품명이다 (메이 12/16: 「(바다5초)노천탕 독채 감성 커플카라반6호」 침실 사진에
+ * 「노천탕」 때문에 온천 동작이 붙어 침대 앞에 김 나는 욕조가 생겼다) → 이름의 낱말은 보지 않고 AI가 본 사진 종류만 쓴다.
+ */
+const photoWords = (label = "") => (/^객실\s*:/.test(label.trim()) ? "" : label);
+
 export function detectPromptType(label: string, group?: string): PromptTypeId {
-  return PROMPT_TYPES.find((t) => t.pattern.test(label))?.id ?? (group ? GROUP_TYPE[group] : undefined) ?? "still";
+  const words = photoWords(label);
+  return (words ? PROMPT_TYPES.find((t) => t.pattern.test(words))?.id : undefined) ?? (group ? GROUP_TYPE[group] : undefined) ?? "still";
 }
 
 /** For models that take one (Kling): what must never happen. */
@@ -157,6 +164,7 @@ export function cleanMotionLine(motion: string): string {
  * brightened into day).
  */
 export function labelHints(label = ""): string {
+  label = photoWords(label);
   return [
     /온천|노천|탕|스파|자쿠지|히노끼|욕조|사우나/i.test(label) ? "Soft white steam rises gently from the hot water." : "",
     /야경|밤|night|나이트/i.test(label) ? "It is night: the sky stays dark exactly as in the photo, the lamps stay on." : "",
