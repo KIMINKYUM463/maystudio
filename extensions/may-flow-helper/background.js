@@ -431,57 +431,99 @@ async function fetchPage(url) {
 }
 
 /**
- * 쿠팡 페이지 안에서 실행: 방마다(최대 8개) 「객실사진 및 정보 더보기」를 열어 사진·면적·비품을 모으고 #may-room-photos 로 붙인다.
+ * 쿠팡 방마다(최대 8개) 「객실사진 및 정보 더보기」를 열어 사진·면적·비품을 모으고 #may-room-photos 로 붙인다.
  * 어느 방을 쓸지는 메이스튜디오가 레퍼런스 대본을 보고 고른다(없으면 가장 비싼 방). 2026-12-10
+ * 메이 12/15 「객실 사진이 너무 없는데」: 이 탭은 뒤에서 열려 있어 페이지 안 타이머가 1초씩 늘어져(크롬 절전)
+ * 30초 안에 못 끝나고 객실 사진이 통째로 빠졌다 → 기다리기는 여기(서비스 워커)서 하고, 페이지에는 한 동작씩만 시킨다.
  */
-async function collectPriciestRoom() {
+async function collectRoomPhotos(tabId, budgetMs = 50_000) {
+  const end = Date.now() + budgetMs
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-  const modal = () => (document.querySelector(".travel-modal-container .carousel-image") ? document.querySelector(".travel-modal-container") : null)
-  const rooms = [...document.querySelectorAll(".lodging-room-result > li.lodging-room")].map((li) => {
-    const prices = [...li.querySelectorAll(".price-value__amount")].map((e) => Number(e.textContent.replace(/[^\d]/g, ""))).filter((n) => n > 0)
-    return { li, name: li.querySelector(".room-header__item-name")?.textContent.trim() || "", price: prices.length ? Math.min(...prices) : 0 }
-  })
+  const run = async (func, args = []) => {
+    const got = await withTimeout(chrome.scripting.executeScript({ target: { tabId }, func, args }), 5_000, null)
+    return got?.[0]?.result
+  }
+  const rooms =
+    (await run(() =>
+      [...document.querySelectorAll(".lodging-room-result > li.lodging-room")].map((li, idx) => {
+        li.dataset.mayIdx = String(idx)
+        const prices = [...li.querySelectorAll(".price-value__amount")].map((e) => Number(e.textContent.replace(/[^\d]/g, ""))).filter((n) => n > 0)
+        return { idx, name: li.querySelector(".room-header__item-name")?.textContent.trim() || "", price: prices.length ? Math.min(...prices) : 0 }
+      }),
+    )) || []
+  const modalState = () =>
+    run(() => {
+      const box = document.querySelector(".travel-modal-container .carousel-image") ? document.querySelector(".travel-modal-container") : null
+      if (!box) return { open: false }
+      const m = (box.querySelector(".carousel-image")?.getAttribute("style") || "").match(/url\(["']?([^"')]+)["']?\)/)
+      const url = m && !/no-image/.test(m[1]) ? (m[1].startsWith("//") ? "https:" + m[1] : m[1]) : ""
+      return {
+        open: true,
+        url,
+        total: Number((box.innerText.match(/\d+\s*\/\s*(\d+)/) || [])[1] || 1),
+        detail: (box.querySelector("dl.room-detail")?.innerText || "").replace(/\s+/g, " ").slice(0, 300),
+      }
+    })
   const out = []
   const seen = new Set()
-  for (const room of rooms.slice(0, 12)) {
-    if (out.length >= 8) break
-    const open = [...room.li.querySelectorAll("a,button")].find((a) => /객실사진/.test(a.textContent))
-    if (!open) continue
-    open.click()
-    let box = null
-    for (let i = 0; i < 20 && !box; i++) {
+  // 비싼 방부터(메이스튜디오는 레퍼런스에 맞는 방이 없으면 가장 비싼 방을 쓴다) — 시간이 모자라도 그 방은 먼저 모은다
+  for (const room of [...rooms].sort((a, b) => b.price - a.price).slice(0, 12)) {
+    if (out.length >= 8 || Date.now() > end) break
+    const clicked = await run((idx) => {
+      const li = document.querySelector(`li.lodging-room[data-may-idx="${idx}"]`)
+      const open = li && [...li.querySelectorAll("a,button")].find((a) => /객실사진/.test(a.textContent))
+      if (!open) return false
+      open.click()
+      return true
+    }, [room.idx])
+    if (!clicked) continue
+    let st = { open: false }
+    for (let i = 0; i < 20 && !st?.open; i++) {
       await sleep(250)
-      box = modal()
+      st = await modalState()
     }
-    if (!box) continue
-    const urlOf = () => {
-      const m = (box.querySelector(".carousel-image")?.getAttribute("style") || "").match(/url\(["']?([^"')]+)["']?\)/)
-      return m && !/no-image/.test(m[1]) ? (m[1].startsWith("//") ? "https:" + m[1] : m[1]) : ""
-    }
-    const total = Number((box.innerText.match(/\d+\s*\/\s*(\d+)/) || [])[1] || 1)
+    if (!st?.open) continue
     const photos = []
-    for (let i = 0; i < Math.min(total, 10); i++) {
-      for (let k = 0; k < 10 && !urlOf(); k++) await sleep(150)
-      const u = urlOf()
-      if (u && !photos.includes(u)) photos.push(u)
-      box.querySelector(".carousel-nav.next")?.click()
-      await sleep(300)
+    let detail = st.detail || ""
+    for (let i = 0; i < Math.min(st.total || 1, 10) && Date.now() < end; i++) {
+      for (let k = 0; k < 10 && !st?.url; k++) {
+        await sleep(150)
+        st = await modalState()
+      }
+      if (st?.url && !photos.includes(st.url)) photos.push(st.url)
+      detail = detail || st?.detail || ""
+      const prev = st?.url
+      await run(() => document.querySelector(".travel-modal-container .carousel-nav.next")?.click())
+      for (let k = 0; k < 10; k++) {
+        await sleep(150)
+        st = await modalState()
+        if (st?.url && st.url !== prev) break
+      }
     }
-    const detail = (box.querySelector("dl.room-detail")?.innerText || "").replace(/\s+/g, " ").slice(0, 300)
-    ;(box.querySelector(".close, [class*='close']") || document.querySelector(".travel-modal-container [class*='close']"))?.click()
-    for (let i = 0; i < 10 && modal(); i++) await sleep(150)
+    await run(() => (document.querySelector(".travel-modal-container .close, .travel-modal-container [class*='close']"))?.click())
+    for (let i = 0; i < 10; i++) {
+      await sleep(150)
+      if (!(await modalState())?.open) break
+    }
     // 같은 방이 한글·영문 이름으로 두 번 나올 때가 있다 → 첫 사진이 같으면 하나만
     if (!photos.length || seen.has(photos[0])) continue
     seen.add(photos[0])
     out.push({ name: room.name, price: room.price, photos, detail })
   }
-  if (!out.length) return { html: "" }
-  const tag = document.createElement("script")
-  tag.type = "application/json"
-  tag.id = "may-room-photos"
-  tag.textContent = JSON.stringify({ rooms: out })
-  document.body.appendChild(tag)
-  return { html: document.documentElement.outerHTML }
+  if (!out.length) return ""
+  return (
+    (await run((json) => {
+      let tag = document.getElementById("may-room-photos")
+      if (!tag) {
+        tag = document.createElement("script")
+        tag.type = "application/json"
+        tag.id = "may-room-photos"
+        document.body.appendChild(tag)
+      }
+      tag.textContent = json
+      return document.documentElement.outerHTML
+    }, [JSON.stringify({ rooms: out })])) || ""
+  )
 }
 
 async function fetchPageOnce(url) {
@@ -526,9 +568,8 @@ async function fetchPageOnce(url) {
         // 가장 비싼 방의 「객실사진 및 정보 더보기」를 열어 그 방 사진·면적·비품을 모아 페이지에 붙인 뒤 HTML을 다시 읽는다 (2026-12-10)
         if (result.rooms > 0) {
           try {
-            const got = await withTimeout(chrome.scripting.executeScript({ target: { tabId: tab.id }, func: collectPriciestRoom }), 30_000, null)
-            const again = got?.[0]?.result
-            if (again?.html) return { ok: true, html: again.html, url: result.url, rooms: result.rooms }
+            const html = await collectRoomPhotos(tab.id)
+            if (html) return { ok: true, html, url: result.url, rooms: result.rooms }
           } catch {
             /* 방 사진을 못 모아도 객실·가격은 이미 있다 */
           }
