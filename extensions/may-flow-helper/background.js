@@ -225,7 +225,16 @@ async function resultsTx(mode, fn) {
     tx.onerror = () => reject(tx.error)
   })
 }
-const saveResult = (jobId, entry) => resultsTx("readwrite", (s) => s.put(entry, jobId)).catch(() => {})
+// 보관하면 목록에 표시 → 그 컷은 메이 스튜디오에 들어간 뒤에도 「다시 보내기」를 쓸 수 있다 (메이 12/15: 영상 지우고 다시 받기)
+const saveResult = async (jobId, entry) => {
+  const ok = await resultsTx("readwrite", (s) => s.put(entry, jobId)).then(() => true, () => false)
+  const batch = ok ? await getBatch() : null
+  const job = batch?.jobs.find((j) => j.jobId === jobId)
+  if (job && !job.stored) {
+    job.stored = true
+    await setBatch(batch)
+  }
+}
 const loadResult = (jobId) => resultsTx("readonly", (s) => s.get(jobId)).catch(() => undefined)
 const clearResults = () => resultsTx("readwrite", (s) => s.clear()).catch(() => {})
 const incoming = new Map() // jobId → 조각 모으는 중

@@ -31,12 +31,18 @@ function renderBatch(batch) {
       const prompt = document.createElement("small")
       prompt.textContent = j.saveError || j.error || j.prompt.slice(0, 90)
       text.append(title, prompt)
-      if (j.status === "done" && !j.saved) {
+      if (j.status === "done" && !j.stored && !j.saved) {
+        // 0.6.8 전에 만든 결과는 도우미에 보관본이 없다
+        const note = document.createElement("small")
+        note.textContent = "보관본 없음 · Flow에서 내려받아 「이 컷 고치기」 → 「내 사진 파일로 바꾸기」로 넣어 주세요."
+        text.append(note)
+      }
+      if (j.status === "done" && j.stored) {
         // 메이 스튜디오에 안 들어갔으면 크레딧을 더 쓰지 않고 보관한 결과를 다시 넘긴다
         const again = document.createElement("button")
         again.type = "button"
         again.className = "btn small"
-        again.textContent = "다시 보내기"
+        again.textContent = j.saved ? "메이로 다시 보내기" : "다시 보내기"
         again.addEventListener("click", async () => {
           again.disabled = true
           const res = await chrome.runtime.sendMessage({ type: "resend", jobId: j.jobId }).catch((e) => ({ ok: false, error: e.message }))
