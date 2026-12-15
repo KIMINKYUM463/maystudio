@@ -167,7 +167,7 @@ async function firstFrame(video: Blob): Promise<Blob | null> {
       el.onerror = () => fail(new Error("video"));
       setTimeout(() => fail(new Error("timeout")), 10_000);
     });
-    el.currentTime = 0.05;
+    el.currentTime = 0; // 0번 화면 = 커버
     await new Promise<void>((ok) => {
       el.onseeked = () => ok();
       setTimeout(ok, 3_000);
