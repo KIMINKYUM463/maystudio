@@ -32,7 +32,8 @@ import {
   type Style,
   type Voice,
 } from "@/lib/types";
-import { THEMES } from "@/remotion/theme";
+import { defaultSubtitleY, THEMES } from "@/remotion/theme";
+import { SubtitleControls } from "./SubtitleControls";
 import { FONT_CHOICES } from "@/remotion/font-choices";
 import type { StepProps } from "./useProjectEditor";
 import { buildVideoProps } from "@/lib/video/props";
@@ -422,30 +423,7 @@ export function StyleStep({
                 labels={SUBTITLE_STYLE_LABELS}
                 onChange={(subtitleStyle) => setStyle({ subtitleStyle })}
               />
-              {/* 메이 12/15 「자막 위치 바가 아닌 자막 크기 바로」: 70% ~ 130%, 기본 100%. */}
-              <label className="mt-3 flex items-center gap-3 text-xs font-semibold text-muted">
-                <span className="w-24 shrink-0">자막 크기 {Math.round((style.subtitleScale ?? 1) * 100)}%</span>
-                <span className="text-faint">작게</span>
-                <input
-                  type="range"
-                  min={70}
-                  max={130}
-                  step={5}
-                  className="flex-1"
-                  aria-label="자막 크기"
-                  value={Math.round((style.subtitleScale ?? 1) * 100)}
-                  onChange={(e) => {
-                    const v = Number(e.target.value) / 100;
-                    setStyle({ subtitleScale: v === 1 ? null : v });
-                  }}
-                />
-                <span className="text-faint">크게</span>
-                {style.subtitleScale != null ? (
-                  <button type="button" className="rounded-md px-2 py-1 hover:text-fg" onClick={() => setStyle({ subtitleScale: null })}>
-                    기본값
-                  </button>
-                ) : null}
-              </label>
+              <SubtitleControls style={style} setStyle={setStyle} defaultY={defaultSubtitleY(style)} />
             </Field>
           ) : (
             <Field label="자막 위치">
@@ -455,30 +433,7 @@ export function StyleStep({
                 labels={POSITION_LABELS}
                 onChange={(captionPosition) => setStyle({ captionPosition })}
               />
-              {/* 메이 12/15 「자막 위치 바가 아닌 자막 크기 바로」: 70% ~ 130%, 기본 100%. */}
-              <label className="mt-3 flex items-center gap-3 text-xs font-semibold text-muted">
-                <span className="w-24 shrink-0">자막 크기 {Math.round((style.subtitleScale ?? 1) * 100)}%</span>
-                <span className="text-faint">작게</span>
-                <input
-                  type="range"
-                  min={70}
-                  max={130}
-                  step={5}
-                  className="flex-1"
-                  aria-label="자막 크기"
-                  value={Math.round((style.subtitleScale ?? 1) * 100)}
-                  onChange={(e) => {
-                    const v = Number(e.target.value) / 100;
-                    setStyle({ subtitleScale: v === 1 ? null : v });
-                  }}
-                />
-                <span className="text-faint">크게</span>
-                {style.subtitleScale != null ? (
-                  <button type="button" className="rounded-md px-2 py-1 hover:text-fg" onClick={() => setStyle({ subtitleScale: null })}>
-                    기본값
-                  </button>
-                ) : null}
-              </label>
+              <SubtitleControls style={style} setStyle={setStyle} defaultY={defaultSubtitleY(style)} />
             </Field>
           )}
           <Field label="자막 글꼴" className="sm:col-span-2">

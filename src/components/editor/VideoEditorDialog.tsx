@@ -12,6 +12,8 @@ import { clipSecFromFile, FPS, transitionFramesFor, type VideoProps } from "@/li
 import { BigPreview, ExpandIcon } from "./BigPreview";
 import { CopyStep } from "./CopyStep";
 import { CoverFramePicker } from "./CoverFramePicker";
+import { SubtitleControls } from "./SubtitleControls";
+import { defaultSubtitleY } from "@/remotion/theme";
 import type { EditorPlayerHandle } from "./EditorPlayer";
 import { ExportStep, type RenderStarter } from "./ExportStep";
 import { Timeline } from "./Timeline";
@@ -322,6 +324,14 @@ export function VideoEditorDialog({
               <div className="p-3 sm:p-4 lg:max-h-[56dvh] lg:overflow-y-auto">
                 {tab === "scenes" ? (
                   <div className="flex flex-col gap-3">
+                    {/* 메이 12/16 「자막 크기랑 자막 위치 조정하게 해줘」: 미리보기를 보면서 바로 */}
+                    <div className="rounded-xl border border-line bg-surface-2 px-3 pb-2 pt-1">
+                      <SubtitleControls
+                        style={project.style}
+                        setStyle={(patch) => editor.change("style", (st) => ({ ...st, ...patch }))}
+                        defaultY={defaultSubtitleY(project.style)}
+                      />
+                    </div>
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-xs text-muted">장면을 누르면 그 위치로 이동해요. 대본을 고친 뒤에는 목소리를 다시 만들어 주세요.</p>
                       {voiced ? (
