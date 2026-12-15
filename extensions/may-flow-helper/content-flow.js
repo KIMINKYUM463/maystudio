@@ -758,6 +758,13 @@
   }
 
   async function runJob(job, index) {
+    // 메이 12/15 「다 만들어졌는데 못 찾을 때 새로고침해서 다시 받아오기」: 이미 보낸 컷을 다시 시작하면 시간이 다 지나 있어
+    // 한 번만 보고 바로 멈췄다 → 2분 동안 다시 찾게 시계를 돌려 둔다 (새로 만들지 않음, 크레딧 안 씀)
+    if (job.status === "running" && Date.now() - (job.sentAt || 0) > JOB_TIMEOUT_MS - 2 * 60 * 1000) {
+      log(`${index + 1}번: 이미 만든 결과를 다시 찾아볼게요.`)
+      await update(job, { sentAt: Date.now() - JOB_TIMEOUT_MS + 2 * 60 * 1000, reloadedAt: Date.now(), error: "" })
+      wantPrompt = norm(job.prompt).slice(0, 60)
+    }
     // 한 장씩: 이 사진만 올리고 → 바로 그 사진으로 요청 → 영상이 나오면 메이로 → 다음 사진
     if (job.status === "queued") {
       if (openedViewer || chatCovered()) {
