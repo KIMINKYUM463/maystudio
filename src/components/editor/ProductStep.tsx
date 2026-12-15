@@ -348,7 +348,11 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
           prompt: (() => {
             const own = kind === "image" && asset.imagePromptKo?.trim() ? ` The creator's own description of this picture (Korean, follow it first): ${asset.imagePromptKo.trim()}` : "";
             const hinted = kind === "video" ? [prompt, labelHints(asset.label)].filter(Boolean).join(" ") : `${prompt}${own}`;
-            return fix ? `${hinted} Fix from review: ${fix}` : hinted;
+            // 메이 12/15 「메모하고 다시 생성했는데도 똑같이」: 고칠 점을 맨 끝(보호 문장 뒤)에 붙이면 Flow가 지난번 무빙 그대로 만들었다
+            // → 맨 앞에 두고, 아래 문장과 부딪히면 고칠 점이 이긴다고 적는다.
+            return fix
+              ? `MOST IMPORTANT — fix from the last try (this wins over anything below, including the camera move): ${fix}. Make it clearly different from the last try. ${hinted}`
+              : hinted;
           })(),
           kind,
           // 메이 12/13: 「Nano Banana Pro」를 이름으로 부탁하면 Pro가 없는 계정에서 Flow가 「어떤 모델로 할까요?」 하고 멈췄다 →
