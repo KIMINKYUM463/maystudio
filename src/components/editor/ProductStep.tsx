@@ -301,7 +301,13 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
 
   // Flow 결과는 Editor 가 받는다 — 어느 단계 화면에 있든 들어오게 (메이 12/15).
 
-  async function sendToFlow(targets: typeof assets, kind: "image" | "video", fixes: Record<string, string> = {}) {
+  async function sendToFlow(targets: typeof assets, kind: "image" | "video", given?: Record<string, string>) {
+    // 메이 12/15 「메모를 그대로 프롬프트에 넣으면 안 되잖아」: 메모(문제 설명)는 AI가 「무엇을 바꿀지」 영어로 바꿔 넣는다
+    let fixes: Record<string, string> = given ?? {};
+    if (!given && targets.some((a) => a.reviewNote?.trim() && (a.review === "video" || a.review === "image"))) {
+      const res = await api<{ jobs: Array<{ assetId: string; fix: string }> }>(`/api/projects/${project.id}/review?only=translate`, { method: "POST" }).catch(() => null);
+      fixes = Object.fromEntries((res?.jobs ?? []).map((j) => [j.assetId, j.fix]));
+    }
     if (targets.length === 0) return;
     setFlowSending(kind);
     try {
