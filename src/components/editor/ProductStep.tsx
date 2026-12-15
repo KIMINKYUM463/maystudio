@@ -311,6 +311,13 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
     if (targets.length === 0) return;
     setFlowSending(kind);
     try {
+      // 메이 12/16: 장면에 손으로 넣은 사진은 AI 영상 프롬프트가 없다 → 보내기 전에 AI가 사진을 보고 써 둔다
+      if (kind === "video" && targets.some((a) => !a.videoPrompt?.trim() && !a.videoPromptKo?.trim())) {
+        const res = await editor
+          .run(() => api<{ project: Project }>(`/api/projects/${project.id}/video-prompts`, { method: "POST", json: { assetIds: targets.map((a) => a.id) } }))
+          .catch(() => null);
+        if (res) targets = targets.map((a) => res.project.assets.find((x) => x.id === a.id) ?? a);
+      }
       const season = resolveSeason(project.style.season);
       const jobs: FlowJob[] = [];
       const familyRef =

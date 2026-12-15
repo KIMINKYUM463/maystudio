@@ -5,7 +5,7 @@ import { refLook, refReelFor, refShotLines } from "../stay-ref";
 import type { Asset, Project, Scene, Settings } from "../types";
 import { extractJson } from "./llm";
 import { askVision, visionReady, type Photo } from "./photo-classify";
-import { projectFilePath } from "./store";
+import { getProject, getSettings, projectFilePath, updateProject } from "./store";
 
 /**
  * One video prompt per photo, written by the AI from what the photo shows and the line it plays under.
@@ -87,4 +87,26 @@ export async function writePhotoPrompts(project: Project, scenes: Scene[], setti
     if (u) byAsset.set(u.asset.id, p.prompt.trim());
   }
   return project.assets.map((a) => (byAsset.has(a.id) ? { ...a, videoPrompt: byAsset.get(a.id) } : a));
+}
+
+/**
+ * 메이 12/16 「이건 내가 직접 골라 넣은 거야」: 장면에 손으로 넣은 사진은 대본 만들 때 AI가 본 적이 없어 영상 프롬프트가 비어 있고,
+ * 사진 이름(「객실: …노천탕…카라반6호」)으로 고른 기본 문장(온천)으로 침실 영상이 만들어졌다 → 영상 보내기 직전에 비어 있는
+ * 사진만 AI가 사진을 보고 써서 저장한다. 키가 없거나 실패하면 그대로(기본 문장).
+ */
+export async function fillMissingVideoPrompts(projectId: string, assetIds: string[]): Promise<Project> {
+  const [project, settings] = await Promise.all([getProject(projectId), getSettings()]);
+  const want = new Set(
+    project.assets.filter((a) => assetIds.includes(a.id) && !a.videoPrompt?.trim() && !a.videoPromptKo?.trim()).map((a) => a.id),
+  );
+  if (!want.size || !visionReady(settings)) return project;
+  const scenes = project.scenes.filter((s) => [s.assetId, ...s.extraAssetIds].some((x) => x && want.has(x)));
+  if (!scenes.length) return project;
+  const written = await writePhotoPrompts(project, scenes, settings).catch(() => project.assets);
+  const got = new Map(written.filter((a) => want.has(a.id) && a.videoPrompt).map((a) => [a.id, a.videoPrompt!]));
+  if (!got.size) return project;
+  return updateProject(projectId, (p) => ({
+    ...p,
+    assets: p.assets.map((a) => (got.has(a.id) && !a.videoPrompt?.trim() ? { ...a, videoPrompt: got.get(a.id) } : a)),
+  }));
 }
