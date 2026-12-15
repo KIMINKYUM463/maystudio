@@ -82,15 +82,24 @@ async function run(id: string) {
       await setRender(id, { progress: 0.02 });
       result = await render("prefer-software");
     }
-    await save(id, "out/video.mp4", await result.getBlob());
+    const videoBlob = await result.getBlob();
+    await save(id, "out/video.mp4", videoBlob);
 
     const still = async (component: React.FC<never>, width: number, height: number, inputProps: object, file: string) => {
-      const r = await renderStillOnWeb({
-        composition: { id: "Still", component, width, height, fps: FPS, durationInFrames: 1, defaultProps: inputProps as never },
-        inputProps: inputProps as never,
-        frame: 0,
-      });
-      await save(id, file, await r.blob({ format: "jpeg", quality: 0.9 }));
+      // 메이 12/16 「MP4 미리보기가 까매」: 썸네일이 통째로 까만 그림으로 저장됐다(글꼴·사진이 다 뜨기 전 프레임).
+      // 까만 그림이면 두 번까지 다시 그리고, 그래도 까마면 완성 영상의 첫 화면(커버)을 쓴다.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const r = await renderStillOnWeb({
+          composition: { id: "Still", component, width, height, fps: FPS, durationInFrames: 1, defaultProps: inputProps as never },
+          inputProps: inputProps as never,
+          frame: 0,
+        });
+        const blob = await r.blob({ format: "jpeg", quality: 0.9 });
+        if (!(await isBlank(blob))) return save(id, file, blob);
+        await new Promise((ok) => setTimeout(ok, 500));
+      }
+      const first = await firstFrame(videoBlob).catch(() => null);
+      if (first) await save(id, file, first);
     };
     await still(Thumbnail as React.FC<never>, VIDEO_WIDTH, VIDEO_HEIGHT, props, "out/thumbnail.jpg");
     const carouselFiles: string[] = [];
@@ -125,4 +134,50 @@ export async function startRender(id: string): Promise<Project> {
   running.add(id);
   void run(id);
   return queued;
+}
+
+/** 그림이 (거의) 까만지: 작게 줄여 밝기 평균을 본다. */
+async function isBlank(blob: Blob): Promise<boolean> {
+  try {
+    const bitmap = await createImageBitmap(blob);
+    const canvas = new OffscreenCanvas(27, 48);
+    const ctx = canvas.getContext("2d")!;
+    ctx.drawImage(bitmap, 0, 0, 27, 48);
+    bitmap.close();
+    const data = ctx.getImageData(0, 0, 27, 48).data;
+    let sum = 0;
+    for (let i = 0; i < data.length; i += 4) sum += data[i] + data[i + 1] + data[i + 2];
+    return sum / (data.length / 4) / 3 < 4;
+  } catch {
+    return false;
+  }
+}
+
+/** 완성 영상의 첫 화면을 JPEG 로 (썸네일이 까맣게만 나올 때 대신 쓴다). */
+async function firstFrame(video: Blob): Promise<Blob | null> {
+  const url = URL.createObjectURL(video);
+  try {
+    const el = document.createElement("video");
+    el.muted = true;
+    el.playsInline = true;
+    el.preload = "auto";
+    el.src = url;
+    await new Promise<void>((ok, fail) => {
+      el.onloadeddata = () => ok();
+      el.onerror = () => fail(new Error("video"));
+      setTimeout(() => fail(new Error("timeout")), 10_000);
+    });
+    el.currentTime = 0.05;
+    await new Promise<void>((ok) => {
+      el.onseeked = () => ok();
+      setTimeout(ok, 3_000);
+    });
+    const canvas = document.createElement("canvas");
+    canvas.width = el.videoWidth;
+    canvas.height = el.videoHeight;
+    canvas.getContext("2d")!.drawImage(el, 0, 0);
+    return await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/jpeg", 0.9));
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
