@@ -279,8 +279,8 @@ const May: React.FC<CoverProps> = ({ imageSrc, text, props }) => {
                 // 메이 12/10 「메이 썸네일 콘콘체는 두껍게」: KonKon has one weight, so it gets the browser's bold.
                 fontWeight: props.style.coverFont === "konkon" ? 700 : undefined,
                 // 야체: 줄간격·자간 줄임 (메이 12/10 「줄간격 더 줄이기 · 자간도 줄이기」)
-                // 검은고딕: 메이 12/15 「검은 고딕 줄간격 좁혀」 → 굵은 한 방(1.02)과 비슷하게
-                lineHeight: props.style.coverFont === "yache" ? 0.98 : props.style.coverFont === "blackhan" ? 1.0 : 1.16,
+                // 검은고딕: 메이 12/15 「검은 고딕 줄간격 좁혀」 → 1.0은 너무 좁아서 1.08 (원래 1.16)
+                lineHeight: props.style.coverFont === "yache" ? 0.98 : props.style.coverFont === "blackhan" ? 1.08 : 1.16,
                 letterSpacing: props.style.coverFont === "yache" ? "-0.05em" : undefined,
                 whiteSpace: "nowrap",
                 color: i === 0 ? props.style.coverLineColor : "#FFFFFF",
