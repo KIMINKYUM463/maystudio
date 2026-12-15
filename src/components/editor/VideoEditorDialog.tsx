@@ -11,6 +11,7 @@ import { COVER_FONTS, type CoverTemplate, type Project, type Scene } from "@/lib
 import { clipSecFromFile, FPS, transitionFramesFor, type VideoProps } from "@/lib/video/props";
 import { BigPreview, ExpandIcon } from "./BigPreview";
 import { CopyStep } from "./CopyStep";
+import { CoverFramePicker } from "./CoverFramePicker";
 import type { EditorPlayerHandle } from "./EditorPlayer";
 import { ExportStep, type RenderStarter } from "./ExportStep";
 import { Timeline } from "./Timeline";
@@ -463,31 +464,16 @@ export function VideoEditorDialog({
                         })}
                       </div>
                       {/* 메이 12/15 「썸네일은 이미지컷을 고를 수 있게」: 장면에 쓴 사진 중에서 커버 배경을 고른다. */}
-                      <p className="mt-5 text-sm font-bold">커버 사진</p>
-                      <p className="mt-0.5 text-xs text-muted">영상에 쓴 장면 사진 중에서 커버 배경을 골라요. 처음엔 첫 장면 사진이에요.</p>
-                      <div className="mt-2 flex gap-2 overflow-x-auto pb-1" role="radiogroup" aria-label="커버 사진">
-                        {coverChoices.map((asset, i) => {
-                          const active = (project.style.coverAssetId ?? coverChoices[0]?.id) === asset.id;
-                          return (
-                            <button
-                              key={asset.id}
-                              type="button"
-                              role="radio"
-                              aria-checked={active}
-                              aria-label={`커버 사진 ${i + 1}`}
-                              onClick={() => editor.change("style", (s) => ({ ...s, coverAssetId: i === 0 ? null : asset.id }))}
-                              className={cx(
-                                "relative aspect-[9/16] w-16 shrink-0 overflow-hidden rounded-lg border-2 transition",
-                                active ? "border-accent ring-2 ring-accent/30" : "border-transparent opacity-80 hover:opacity-100",
-                              )}
-                            >
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img src={projectFileUrl(project.id, asset.file)} alt="" loading="lazy" className="size-full object-cover" />
-                              <span className="absolute left-1 top-1 rounded bg-black/55 px-1 text-[10px] font-bold text-white">{i + 1}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
+                      <p className="mt-5 text-sm font-bold">커버 화면</p>
+                      <p className="mt-0.5 text-xs text-muted">
+                        장면을 고르면 그 영상이 나와요. 바를 움직여 마음에 드는 화면에서 「이 장면 쓰기」를 눌러요. 영상이 없는 장면(▶ 없음)은 사진 그대로 커버가 돼요.
+                      </p>
+                      <CoverFramePicker
+                        project={project}
+                        choices={coverChoices}
+                        run={editor.run}
+                        onPickPhoto={(asset, i) => editor.change("style", (s) => ({ ...s, coverAssetId: i === 0 ? null : asset.id }))}
+                      />
                       <label className="mt-4 flex items-center justify-between gap-4 rounded-xl border border-line bg-surface-2 px-4 py-3">
                         <span>
                           <span className="block text-sm font-bold">영상 맨 앞(0.03초)에 커버 넣기</span>
