@@ -215,6 +215,14 @@ export function onFlowResults(handler: (result: FlowResult) => void): () => void
   return () => window.removeEventListener("message", onMessage);
 }
 
+/**
+ * Tell the helper whether a result was saved (메이 12/15: 도우미는 「메이로 보냄」인데 사진에 안 들어간 수강생).
+ * The helper shows 「메이스튜디오에 들어감」 only after this, and keeps the result for 「다시 보내기」 otherwise.
+ */
+export function ackFlowResult(jobId: string, ok: boolean, error = ""): void {
+  window.postMessage({ source: APP, type: ok ? "result-saved" : "result-save-failed", jobId, error }, window.location.origin);
+}
+
 /** A project photo as a data URL for the helper (Flow gets the photo itself, not a link). */
 export async function photoDataUrl(url: string): Promise<string> {
   const blob = await (await fetch(url)).blob();

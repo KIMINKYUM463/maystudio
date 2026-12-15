@@ -3,7 +3,7 @@
 import { MediaZoom, type ZoomItem } from "./MediaZoom";
 import { fixText, REVIEW_FIXES } from "@/lib/script/review-fixes";
 import { openSettings } from "@/components/settings/SettingsDialog";
-import { fetchPageWithHelper, helperFetchFailMessage, helperOlderThan, helperPresent, helperVersion, lastHelperFetchError, staleHelperConnection, onFlowResults, photoDataUrl, sendFlowBatch, verticalPhotoDataUrl, type FlowJob } from "@/lib/client/flow-helper";
+import { fetchPageWithHelper, helperFetchFailMessage, helperOlderThan, helperPresent, helperVersion, lastHelperFetchError, staleHelperConnection, photoDataUrl, sendFlowBatch, verticalPhotoDataUrl, type FlowJob } from "@/lib/client/flow-helper";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { labelHints, buildVideoPrompt, detectPromptType, finalVideoPrompt, labelHasPeople } from "@/lib/script/video-prompts";
 import { toast } from "@/components/toast";
@@ -270,25 +270,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
 
   // ---- Google Flow (메이 Flow 도우미): 고품질 이미지 → 영상, 크레딧은 Flow 구독에서 ----
   const [flowSending, setFlowSending] = useState<"image" | "video" | null>(null);
-  const flowImageArrived = useRef(new Set<string>());
-  useEffect(
-    () =>
-      onFlowResults((result) => {
-        const [, assetId] = result.jobId.split(":");
-        if (!assetId) return;
-        const form = new FormData();
-        form.append("file", new Blob([result.bytes], { type: result.mime }), result.kind === "image" ? "flow.png" : "flow.mp4");
-        // 이 탭에서 Flow 이미지가 먼저 왔던 컷의 영상이면, 그 이미지로 만든 영상이니 사진도 그 이미지로 바꾼다.
-        if (result.kind === "image") flowImageArrived.current.add(assetId);
-        else if (flowImageArrived.current.delete(assetId)) form.append("promoteDraft", "1");
-        const path = `/api/projects/${project.id}/assets/${encodeURIComponent(assetId)}/${result.kind === "image" ? "flow-image" : "clip"}`;
-        void editor
-          .run(() => api<{ project: Project }>(path, { method: "POST", body: form }))
-          .then(() => toast.success(result.kind === "image" ? "Flow 이미지를 사진 자리에 넣었어요." : "Flow 영상을 사진 자리에 붙였어요."))
-          .catch((error) => toast.error(errorMessage(error)));
-      }),
-    [project.id, editor],
-  );
+  // Flow 결과는 Editor 가 받는다 — 어느 단계 화면에 있든 들어오게 (메이 12/15).
 
   async function sendToFlow(targets: typeof assets, kind: "image" | "video", fixes: Record<string, string> = {}) {
     if (targets.length === 0) return;

@@ -8,6 +8,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { toast } from "@/components/toast";
 import { Button, Spinner, cx } from "@/components/ui";
 import { api, errorMessage, projectFileUrl } from "@/lib/client/api";
+import { ackFlowResult, onFlowResults } from "@/lib/client/flow-helper";
 import { animateTargets, isGenericLabel } from "@/lib/photo-groups";
 import { llmReady, replicateReady, ttsReady, visionReady, type MaskedSettings } from "@/lib/settings-view";
 import { CAMERA_MOVES, type Project } from "@/lib/types";
@@ -103,6 +104,35 @@ export function Editor({ id }: { id: string }) {
   const [autoStage, setAutoStage] = useState<AutoStage | null>(null);
   const [autoSkipped, setAutoSkipped] = useState<Set<AutoStage>>(new Set());
   const [stale, setStale] = useState(false);
+
+  // ---- Google Flow (메이 Flow 도우미) 결과: 사진·영상 자리에 넣는다 ----
+  // 메이 12/15 수강생 「플로우에서 메이로 보냄인데 이미지에 반영 안 됨」: 예전엔 「숙소 정보·사진」 화면에서만 받아서,
+  // 생성 중 다른 단계로 가면 결과가 조용히 버려졌다 → 편집 화면 어디서든 받고, 저장됐는지 도우미에게 알려 준다.
+  const flowImageArrived = useRef(new Set<string>());
+  useEffect(
+    () =>
+      onFlowResults((result) => {
+        const [, assetId] = result.jobId.split(":");
+        if (!assetId) return;
+        const form = new FormData();
+        form.append("file", new Blob([result.bytes], { type: result.mime }), result.kind === "image" ? "flow.png" : "flow.mp4");
+        // 이 탭에서 Flow 이미지가 먼저 왔던 컷의 영상이면, 그 이미지로 만든 영상이니 사진도 그 이미지로 바꾼다.
+        if (result.kind === "image") flowImageArrived.current.add(assetId);
+        else if (flowImageArrived.current.delete(assetId)) form.append("promoteDraft", "1");
+        const path = `/api/projects/${id}/assets/${encodeURIComponent(assetId)}/${result.kind === "image" ? "flow-image" : "clip"}`;
+        void editor
+          .run(() => api<{ project: Project }>(path, { method: "POST", body: form }))
+          .then(() => {
+            ackFlowResult(result.jobId, true);
+            toast.success(result.kind === "image" ? "Flow 이미지를 사진 자리에 넣었어요." : "Flow 영상을 사진 자리에 붙였어요.");
+          })
+          .catch((error) => {
+            ackFlowResult(result.jobId, false, errorMessage(error));
+            toast.error(errorMessage(error));
+          });
+      }),
+    [id, editor],
+  );
 
   useEffect(() => {
     api<{ settings: MaskedSettings }>("/api/settings")
