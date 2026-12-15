@@ -283,7 +283,7 @@ const May: React.FC<CoverProps> = ({ imageSrc, text, props }) => {
                 lineHeight: props.style.coverFont === "yache" ? 0.98 : props.style.coverFont === "blackhan" ? 1.08 : 1.16,
                 letterSpacing: props.style.coverFont === "yache" ? "-0.05em" : undefined,
                 whiteSpace: "nowrap",
-                color: i === 0 ? props.style.coverLineColor : "#FFFFFF",
+                color: i === 0 ? props.style.coverLineColor : props.style.coverLine2Color || "#FFFFFF",
                 WebkitTextStroke: "14px #000",
                 paintOrder: "stroke fill",
                 textShadow: "0 0 16px #000, 0 0 16px #000, 0 0 16px #000",
