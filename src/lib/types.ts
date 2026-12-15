@@ -302,7 +302,7 @@ export const styleSchema = z.object({
   coverLineColor: z
     .string()
     .regex(/^#[0-9a-fA-F]{6}$/)
-    .default("#00F0FF"),
+    .default("#FFFFFF"), // 메이 12/15 「첫 줄 색을 처음엔 모두 화이트로」
   /** 굵은 한 방 cover: colour of the coloured line (falls back to the style accent colour). */
   coverBoldColor: z.string().max(20).optional(),
   bgmTrack: z.enum(BGM_TRACKS).default("none"),
