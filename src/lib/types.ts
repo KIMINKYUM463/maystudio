@@ -68,7 +68,7 @@ export type Season = (typeof SEASONS)[number];
  */
 export const SUBTITLE_STYLES = ["serif", "bold", "may"] as const;
 /** Fonts the 메이 cover can use (ids of FONT_CHOICES). */
-export const COVER_FONTS = ["konkon", "yache", "paperlogy"] as const;
+export const COVER_FONTS = ["konkon", "yache", "paperlogy", "blackhan"] as const;
 export type CoverFont = (typeof COVER_FONTS)[number];
 export const TTS_PROVIDERS = ["none", "typecast", "gemini", "elevenlabs", "fishaudio", "openai"] as const;
 export const LLM_PROVIDERS = ["none", "openai", "anthropic", "gemini"] as const;
