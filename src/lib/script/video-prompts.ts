@@ -41,7 +41,8 @@ function peopleLine(people: boolean | VideoPeople): string {
 const SAME_PEOPLE =
   "Same people throughout the clip, do not change face, hair, age or clothing; no new people appear; everyone stays the same Korean (East Asian) person as in the image, never a foreigner." +
   // 메이 12/15 학생: 옷·자리를 영상 프롬프트로 바꾸려 하자 평상복으로 물에 뛰어들고 엄마가 사라졌다
-  " Everyone in the first frame stays in the picture the whole clip with only small natural movements (smiling, splashing, turning their head); nobody disappears, jumps or changes place.";
+  // 메이 12/15 「첫 화면 사람이 끝까지 그 자리에 있으면 어떡해」: 움직임은 자유롭게, 사라지거나 옷이 바뀌는 것만 막는다
+  " People may move naturally as described (walk, swim, play), but nobody vanishes or turns into someone else, and everyone keeps the clothes they wear in the first frame.";
 
 export const PROMPT_TYPES = [
   {
