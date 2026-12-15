@@ -494,6 +494,11 @@ export function StyleStep({
               hint="공정위 추천·보증 심사지침상 영상 안에도 광고임을 알리는 게 안전해요."
             />
             <Toggle
+              checked={style.showAdLabelLeft ?? false}
+              onChange={(showAdLabelLeft) => setStyle({ showAdLabelLeft })}
+              label="영상 왼쪽 위 '[광고]' 표시"
+            />
+            <Toggle
               checked={style.showPriceBadge}
               onChange={(showPriceBadge) => setStyle({ showPriceBadge })}
               label="가격 배지 표시"

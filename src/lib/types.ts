@@ -345,6 +345,8 @@ export const styleSchema = z.object({
   /** Watermark text size in px on the 1080×1920 frame (메이 12/10: 조절 바). */
   watermarkSize: z.number().int().min(30).max(110).default(56),
   showAdLabel: z.boolean().default(true),
+  /** 메이 12/16 「[광고] 하나 더, 왼쪽 위」: 오른쪽 위와 같은 글자를 왼쪽 위에도. */
+  showAdLabelLeft: z.boolean().default(false),
   showPriceBadge: z.boolean().default(false),
   /** Kit rule: keep the stay name out of the video and caption so viewers ask "여기 어디예요?". */
   showName: z.boolean().default(false),
