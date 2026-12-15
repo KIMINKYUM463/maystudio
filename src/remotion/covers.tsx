@@ -52,7 +52,8 @@ const Bold: React.FC<CoverProps> = ({ imageSrc, text, props }) => {
               color: i === all.length - 1 && all.length > 1 ? props.style.coverBoldColor || props.style.accentColor : "#fff",
               WebkitTextStroke: "16px #111",
               paintOrder: "stroke fill",
-              textShadow: "0 8px 22px rgba(0,0,0,.35)",
+              // 메이 12/15 「검은 고딕도 효과를 메이스타일처럼 블로우로」: 메이 썸네일과 같은 검은 번짐
+              textShadow: "0 0 16px #000, 0 0 16px #000, 0 0 16px #000",
               wordBreak: "keep-all",
             }}
           >
