@@ -33,6 +33,8 @@ const ROUTES: [RegExp, string[], () => Promise<RouteModule>][] = [
   [/^\/api\/projects\/([^/]+)\/review$/, ["id"], () => import("@/app/api/projects/[id]/review/route")],
   [/^\/api\/projects\/([^/]+)\/ref-video$/, ["id"], () => import("@/app/api/projects/[id]/ref-video/route")],
   [/^\/api\/projects\/([^/]+)\/spare$/, ["id"], () => import("@/app/api/projects/[id]/spare/route")],
+  // 메이 12/16: 영상 보내기 전에 손으로 넣은 사진의 AI 영상 프롬프트 쓰기
+  [/^\/api\/projects\/([^/]+)\/video-prompts$/, ["id"], () => import("@/app/api/projects/[id]/video-prompts/route")],
 ];
 
 export function matchRoute(pathname: string): { load: () => Promise<RouteModule>; params: Record<string, string | string[]> } | null {
