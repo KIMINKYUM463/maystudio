@@ -31,7 +31,7 @@ function clipTime(seg: Segment, local: number): number {
   const end = shot.endSec ? Math.min(shot.endSec, clipSec) : clipSec;
   const lead = LEAD(shot, end);
   const usable = Math.max(0.2, end - lead);
-  const rate = shot.full ? Math.min(1, Math.max(0.85, usable / seg.len)) : Math.min(2, Math.max(0.5, usable / seg.len));
+  const rate = shot.full ? Math.min(1, Math.max(0.3, usable / seg.len)) : Math.min(2, Math.max(0.3, usable / seg.len));
   return Math.min(end - 0.05, lead + local * rate);
 }
 
