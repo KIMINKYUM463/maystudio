@@ -97,16 +97,16 @@ export function usePremountFrames(): number {
 /** Clips we make are 4s unless the file says otherwise; never play faster than this (메이 12/10: 최대 2배속). */
 const DEFAULT_CLIP_SEC = 4;
 const MAX_CLIP_SPEED = 2;
-const MIN_CLIP_SPEED = 1;
-/** Seedance clips only (made to the shot's length): never slower than this. 메이: 0.7배속은 너무 느림. */
-const FULL_CLIP_MIN_SPEED = 0.85;
+// 메이 12/16 「쓰는 구간이 대본 길이보다 짧으면 속도를 늦춰서 빈 칸이 없게」: 컷 길이에 맞춰 느리게 튼다(예전 1배 아래로는
+// 안 늦추고 마지막 화면에서 멈췄다). 0.3배보다 더 늦춰야 할 만큼 짧으면 그때만 마지막 화면에서 멈춘다.
+const MIN_CLIP_SPEED = 0.3;
 
 const Shot: React.FC<MediaProps & { shot: VideoShot }> = ({ shot, ...media }) => {
   const { fps } = useVideoConfig();
   const lite = useLite();
   // Show the whole camera move: speed the clip up so what's left after the lead trim fits the cut (1x~2x).
-  // 「여기까지만 쓰기」 (메이 12/11): a clip that warps halfway is used only up to endSec. Too short for the cut → no slow-motion (메이: 0.7배속 너무 느림),
-  // then it holds its last good frame (reads as the camera stopping) instead of playing into the broken part.
+  // 「여기까지만 쓰기」 (메이 12/11): a clip that warps halfway is used only up to endSec. Too short for the cut → it plays slower to
+  // fill the cut (메이 12/16 「속도를 늦춰서 빈 칸이 없게」, down to 0.3x), never into the broken part.
   const clipSec = shot.videoSec ?? DEFAULT_CLIP_SEC;
   const endSec = shot.endSec ? Math.min(shot.endSec, clipSec) : clipSec;
   // Seedance clips: the first ~5 frames melt from the sharp photo into the video's own look (메이 12/14 「앞부분을 안
@@ -122,13 +122,14 @@ const Shot: React.FC<MediaProps & { shot: VideoShot }> = ({ shot, ...media }) =>
   const cutSec = media.durationInFrames / fps;
   // Seedance clips (2~3s, made to the cut's length) play at real speed (메이 12/14 「씨댄스가 너무 빠른 컷이 있네」): a longer
   // clip is just cut off at the shot's end instead of sped up to show the whole move.
-  // 메이 12/14 「온천 리조트인데요 하고 왜 멈추지」: a shot a little longer than its clip plays it slightly slower (down to 0.85x,
-  // unnoticeable) instead of stopping on the last frame.
+  // 메이 12/14 「온천 리조트인데요 하고 왜 멈추지」 · 12/16: a shot longer than its clip plays it slower (down to 0.3x)
+  // instead of stopping on the last frame.
   const rate = shot.full
-    ? Math.min(1, Math.max(FULL_CLIP_MIN_SPEED, usable / Math.max(0.1, cutSec)))
+    ? Math.min(1, Math.max(MIN_CLIP_SPEED, usable / Math.max(0.1, cutSec)))
     : Math.min(MAX_CLIP_SPEED, Math.max(MIN_CLIP_SPEED, usable / Math.max(0.1, cutSec)));
   const playFrames = Math.max(1, Math.floor((usable / rate) * fps));
-  const hold = Boolean(shot.endSec || shot.startSec) && playFrames < media.durationInFrames;
+  // 0.3배로도 못 채우면 마지막 화면에서 멈춘다 (사진으로 돌아가거나 비지 않게)
+  const hold = playFrames < media.durationInFrames;
   const video = (
     <Video
       src={shot.videoSrc ?? ""}
