@@ -16,6 +16,8 @@ export const FONT_CHOICES = [
   { id: "konkon", family: "OnglyphKonKon", file: "fonts/onglyph-konkon.ttf", label: "콘콘체", mood: "동글동글 손글씨" },
   { id: "yache", family: "YanoljaYacheBold", file: "fonts/yanolja-yache-bold.ttf", label: "야체", mood: "통통 튀는 굵은" },
   { id: "paperlogy", family: "Paperlogy7Bold", file: "fonts/paperlogy-7bold.ttf", label: "페이퍼로지", mood: "깔끔하고 단단한" },
+  // 메이 12/15 「굵은 한 방 폰트를 메이 썸네일에도」: 굵은 한 방(FONT.display)과 같은 글꼴, 이미 기본으로 불러 둔다.
+  { id: "blackhan", family: "BlackHanSans", file: "fonts/BlackHanSans-Regular.ttf", label: "검은고딕", mood: "굵은 한 방 글씨" },
   // Already loaded as the app's variable sans; drawn at weight 600 (SemiBold).
   { id: "pretendard", family: "Pretendard", file: "fonts/PretendardVariable.woff2", label: "프리텐다드", mood: "또렷한 기본 고딕" },
 ] as const;

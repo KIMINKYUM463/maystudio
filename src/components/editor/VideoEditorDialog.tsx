@@ -36,7 +36,7 @@ const COVER_OPTIONS: { id: CoverTemplate; label: string; hint: string }[] = [
 
 /** 메이 썸네일 first-line colours from her CSS; any other colour can be typed in. */
 const MAY_LINE_COLORS = ["#00F0FF", "#A5F49D", "#FFE600", "#FF8FC7", "#C77DFF"];
-const COVER_FONT_LABELS: Record<(typeof COVER_FONTS)[number], string> = { konkon: "콘콘체", yache: "야체", paperlogy: "페이퍼로지" };
+const COVER_FONT_LABELS: Record<(typeof COVER_FONTS)[number], string> = { konkon: "콘콘체", yache: "야체", paperlogy: "페이퍼로지", blackhan: "검은고딕(굵은 한 방)" };
 
 const TABS = [
   { id: "scenes", label: "장면" },

@@ -236,6 +236,7 @@ const COVER_FONT_METRICS: Record<CoverFont, { hangul: number; space: number; oth
   konkon: { hangul: 0.73, space: 0.3, other: 0.5 },
   yache: { hangul: 0.63, space: 0.21, other: 0.47 },
   paperlogy: { hangul: 0.88, space: 0.22, other: 0.67 },
+  blackhan: { hangul: 0.835, space: 0.3, other: 0.57 },
 };
 
 export function lineWidthEm(line: string, font: CoverFont = "konkon"): number {
