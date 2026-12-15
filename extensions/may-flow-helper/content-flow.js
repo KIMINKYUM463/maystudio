@@ -854,7 +854,9 @@
         // 새 결과 썸네일이 생겼으면 마우스를 올려 영상을 불러온다
         const thumbs = resultThumbs()
         // 예전 버전에서 넘어온 작업은 기준 개수가 없다 → 처음부터 차례로 올려 보고, 다른 사진이 가져간 영상은 건너뛴다
-        const fresh = thumbs.slice(job.thumbBaseline ?? 0).filter((t) => !oldThumbs.has(t) && afterOld(t))
+        // 12/15 새 Flow 화면: 새 결과가 목록 맨 앞에 생긴다 → 기준 개수만큼 뒤가 아니라 앞쪽(늘어난 만큼)을 본다
+        const grown = Math.max(0, thumbs.length - (job.thumbBaseline ?? 0))
+        const fresh = (newestFirst ? thumbs.slice(0, grown) : thumbs.slice(job.thumbBaseline ?? 0)).filter((t) => !oldThumbs.has(t) && afterOld(t))
         for (const thumb of fresh) {
           await trusted({ type: "trusted-hover", ...center(thumb) })
           await sleep(2500)

@@ -10,16 +10,24 @@ import { projectFilePath } from "./store";
  * Here every listing photo is downloaded, the AI names and ranks them (water → signature → room → other, best first),
  * near-duplicates are dropped, and only the best `limit` stay. The rest are deleted from disk.
  */
-export async function pickBestPhotos(projectId: string, assets: Asset[], limit: number, settings: Settings): Promise<{ kept: Asset[]; spare: Asset[] }> {
+export async function pickBestPhotos(
+  projectId: string,
+  assets: Asset[],
+  limit: number,
+  settings: Settings,
+): Promise<{ kept: Asset[]; spare: Asset[]; aiError?: string }> {
   // With the priciest room's own photos (label "객실: …"), other rooms' shots are left out (메이 2026-12-10).
   const roomOnly = assets.some((a) => a.label.startsWith("객실: "));
   if (assets.length <= limit && !roomOnly) return { kept: assets, spare: [] };
   let ranked = assets;
+  // 메이 12/15 「사진이 쿠팡 1번부터 들어가 있네」: AI 분류가 실패하면 쿠팡 순서로 조용히 넘어갔다 → 이유를 돌려줘서 알린다.
+  let aiError: string | undefined;
   try {
     const classes = await classifyPhotos({ id: projectId, assets } as unknown as Project, settings);
     ranked = applyPhotoClasses(assets, classes);
   } catch (error) {
     console.error("[photo-pick] classify failed, keeping listing order", error);
+    aiError = (error instanceof Error ? error.message : String(error)).slice(0, 160);
   }
   const kept: Asset[] = [];
   const hashes: string[] = [];
@@ -76,7 +84,7 @@ export async function pickBestPhotos(projectId: string, assets: Asset[], limit: 
       .flatMap((a) => [a.file, a.videoFile].filter((f): f is string => Boolean(f)))
       .map((file) => fs.rm(projectFilePath(projectId, file), { force: true })),
   );
-  return { kept, spare };
+  return { kept, spare, aiError };
 }
 
 /** 8×8 grayscale average hash: equal-looking photos (re-uploads, slight crops) differ in only a few bits. */
