@@ -5,6 +5,7 @@ import { getProject, getSettings, updateProject } from "@/lib/server/store";
 import { visionReady } from "@/lib/server/photo-classify";
 import { pickBestPhotos } from "@/lib/server/photo-pick";
 import { matchShotsByVision } from "@/lib/server/shot-match";
+import { writePhotoPrompts } from "@/lib/server/photo-prompts";
 import { MAX_ASSETS, MAX_SPARE_ASSETS, type Asset, type Project, type Scene, type Settings } from "@/lib/types";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -66,9 +67,13 @@ export const PUT = route(async (_request: Request, { params }: Ctx) => {
   const spare = pool.length <= limit ? [] : picked.spare;
   const assets = [...keep, ...kept].slice(0, MAX_ASSETS);
   const scenes = await rematchScenes({ ...project, assets }, settings).catch(() => fillMissing(project.scenes, assets));
+  // 메이 12/16 7번 침실: 새로 장면에 들어간 사진은 AI 영상 프롬프트가 없어 이름(「…노천탕…카라반6호」) 기본 문장으로 영상이 만들어졌다
+  // → 장면에 새로 들어간 사진도 대본 만들 때처럼 AI가 사진을 보고 영상 프롬프트를 쓴다(이미 있는 프롬프트는 그대로).
+  const prompted = await writePhotoPrompts({ ...project, assets }, scenes, settings).catch(() => assets);
+  const withPrompts = assets.map((a) => (a.videoPrompt ? a : { ...a, videoPrompt: prompted.find((x) => x.id === a.id)?.videoPrompt }));
   const updated = await updateProject(id, (p) => ({
     ...p,
-    assets,
+    assets: withPrompts,
     spareAssets: spare.slice(0, MAX_SPARE_ASSETS),
     scenes,
     // 썸네일 배경으로 고른 사진이 빠졌으면 첫 장면 첫 사진으로
