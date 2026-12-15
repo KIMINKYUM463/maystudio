@@ -72,8 +72,11 @@ export async function pickBestPhotos(
       if (hash !== null) hashes.push(hash);
     }
   }
-  // Keep the AI's order (best first) for the photo strip.
-  kept.sort((a, b) => ranked.indexOf(a) - ranked.indexOf(b));
+  // 메이 12/15 「평창 카라반 또 앞에 이런 사진(수영장·간이 풀) 가져와」: 물놀이가 맨 앞에 왔다 →
+  // 사진 줄 순서는 이 숙소만의 것(시그니처: 카라반·돔 등) → 객실 → 물놀이 → 나머지, 같은 묶음 안에서는 AI 점수순.
+  const STRIP_ORDER = ["signature", "room", "water", "other"];
+  const groupRank = (a: Asset) => (a.group ? STRIP_ORDER.indexOf(a.group) : STRIP_ORDER.length);
+  kept.sort((a, b) => groupRank(a) - groupRank(b) || ranked.indexOf(a) - ranked.indexOf(b));
   // 안 고른 사진 (메이 2026-12-11): the rest stay on disk, best first, so they can be swapped in; only the overflow is deleted.
   const keepIds = new Set(kept.map((a) => a.id));
   const rest = ranked.filter((a) => !keepIds.has(a.id));
