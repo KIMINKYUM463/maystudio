@@ -148,7 +148,12 @@ export async function startAssetAnimate(
   if (!fix && (asset.review === "video" || asset.review === "image")) {
     const chips = fixText(asset.reviewFixes, "video");
     const note = asset.reviewNote?.trim()
-      ? (await callProvider(settings, REVIEW_NOTE_TO_ENGLISH, asset.reviewNote.trim(), false).catch(() => "")).replace(/\s+/g, " ").trim().slice(0, 400)
+      ? (
+          await callProvider(settings, REVIEW_NOTE_TO_ENGLISH, `Last prompt: ${base.slice(0, 600)}\nReviewer note (Korean): ${asset.reviewNote.trim()}`, false).catch(() => "")
+        )
+          .replace(/\s+/g, " ")
+          .trim()
+          .slice(0, 400)
       : "";
     fix = [chips, note].filter(Boolean).join(" ");
   }
