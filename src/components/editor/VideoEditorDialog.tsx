@@ -11,6 +11,9 @@ import { COVER_FONTS, type CoverTemplate, type Project, type Scene } from "@/lib
 import { clipSecFromFile, FPS, transitionFramesFor, type VideoProps } from "@/lib/video/props";
 import { BigPreview, ExpandIcon } from "./BigPreview";
 import { CopyStep } from "./CopyStep";
+import { CoverFramePicker } from "./CoverFramePicker";
+import { SubtitleControls } from "./SubtitleControls";
+import { defaultSubtitleY } from "@/remotion/theme";
 import type { EditorPlayerHandle } from "./EditorPlayer";
 import { ExportStep, type RenderStarter } from "./ExportStep";
 import { Timeline } from "./Timeline";
@@ -180,18 +183,6 @@ export function VideoEditorDialog({
   const voiceOn = project.voice.provider !== "none";
   const voiced = voiceOn && scenes.length > 0 && scenes.every((s) => !s.narration.trim() || s.audioFile);
   const render = project.render;
-  // 커버 사진 후보: 장면 순서대로 쓴 사진(중복 없이).
-  const coverChoices = (() => {
-    const seen = new Set<string>();
-    return project.scenes
-      .flatMap((sc) => [sc.assetId, ...sc.extraAssetIds])
-      .flatMap((id) => {
-        const asset = id && !seen.has(id) ? project.assets.find((a) => a.id === id) : undefined;
-        if (!asset?.file) return [];
-        seen.add(asset.id);
-        return [asset];
-      });
-  })();
   const assetSrc = (id: string | null) => {
     const asset = id ? project.assets.find((a) => a.id === id) : undefined;
     return asset ? projectFileUrl(project.id, asset.file) : null;
@@ -333,6 +324,14 @@ export function VideoEditorDialog({
               <div className="p-3 sm:p-4 lg:max-h-[56dvh] lg:overflow-y-auto">
                 {tab === "scenes" ? (
                   <div className="flex flex-col gap-3">
+                    {/* 메이 12/16 「자막 크기랑 자막 위치 조정하게 해줘」: 미리보기를 보면서 바로 */}
+                    <div className="rounded-xl border border-line bg-surface-2 px-3 pb-2 pt-1">
+                      <SubtitleControls
+                        style={project.style}
+                        setStyle={(patch) => editor.change("style", (st) => ({ ...st, ...patch }))}
+                        defaultY={defaultSubtitleY(project.style)}
+                      />
+                    </div>
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-xs text-muted">장면을 누르면 그 위치로 이동해요. 대본을 고친 뒤에는 목소리를 다시 만들어 주세요.</p>
                       {voiced ? (
@@ -430,12 +429,12 @@ export function VideoEditorDialog({
                         <CoverPreview props={videoProps} />
                       </div>
                       <p className="mt-2 text-center text-[11px] text-muted">
-                        {render.thumbnailFile ? "영상을 다시 만들면 커버 파일에 반영돼요." : "영상을 만들 때 이 커버가 함께 저장돼요."}
+                        {render.thumbnailFile ? "영상을 다시 만들면 썸네일 파일에 반영돼요." : "영상을 만들 때 이 썸네일이 함께 저장돼요."}
                       </p>
                     </div>
                     <div className="min-w-0">
-                      <p className="text-sm font-bold">커버 디자인</p>
-                      <div className="mt-3 grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-7" role="radiogroup" aria-label="커버 디자인">
+                      <p className="text-sm font-bold">썸네일 디자인</p>
+                      <div className="mt-3 grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-7" role="radiogroup" aria-label="썸네일 디자인">
                         {COVER_OPTIONS.map((option) => {
                           const active = project.style.coverTemplate === option.id;
                           return (
@@ -463,36 +462,13 @@ export function VideoEditorDialog({
                         })}
                       </div>
                       {/* 메이 12/15 「썸네일은 이미지컷을 고를 수 있게」: 장면에 쓴 사진 중에서 커버 배경을 고른다. */}
-                      <p className="mt-5 text-sm font-bold">커버 사진</p>
-                      <p className="mt-0.5 text-xs text-muted">영상에 쓴 장면 사진 중에서 커버 배경을 골라요. 처음엔 첫 장면 사진이에요.</p>
-                      <div className="mt-2 flex gap-2 overflow-x-auto pb-1" role="radiogroup" aria-label="커버 사진">
-                        {coverChoices.map((asset, i) => {
-                          const active = (project.style.coverAssetId ?? coverChoices[0]?.id) === asset.id;
-                          return (
-                            <button
-                              key={asset.id}
-                              type="button"
-                              role="radio"
-                              aria-checked={active}
-                              aria-label={`커버 사진 ${i + 1}`}
-                              onClick={() => editor.change("style", (s) => ({ ...s, coverAssetId: i === 0 ? null : asset.id }))}
-                              className={cx(
-                                "relative aspect-[9/16] w-16 shrink-0 overflow-hidden rounded-lg border-2 transition",
-                                active ? "border-accent ring-2 ring-accent/30" : "border-transparent opacity-80 hover:opacity-100",
-                              )}
-                            >
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img src={projectFileUrl(project.id, asset.file)} alt="" loading="lazy" className="size-full object-cover" />
-                              <span className="absolute left-1 top-1 rounded bg-black/55 px-1 text-[10px] font-bold text-white">{i + 1}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
+                      <p className="mt-5 text-sm font-bold">썸네일 화면 선택</p>
+                      <CoverFramePicker project={project} scenes={videoProps.scenes} run={editor.run} />
                       <label className="mt-4 flex items-center justify-between gap-4 rounded-xl border border-line bg-surface-2 px-4 py-3">
                         <span>
-                          <span className="block text-sm font-bold">영상 맨 앞(0.03초)에 커버 넣기</span>
+                          <span className="block text-sm font-bold">영상 맨 앞(0.03초)에 썸네일 넣기</span>
                           <span className="block text-xs text-muted">
-                            켜면 영상 첫 프레임이 이 커버가 돼요. 인스타가 자동으로 고르는 커버도 이 디자인이 돼요.
+                            켜면 영상 첫 화면이 이 썸네일이 돼요. 인스타가 자동으로 고르는 썸네일도 이 디자인이 돼요.
                           </span>
                         </span>
                         <button
@@ -627,7 +603,7 @@ export function VideoEditorDialog({
                         </div>
                       ) : null}
                       <div className="mt-6 flex items-center justify-between gap-3">
-                        <p className="text-sm font-bold">커버 문구</p>
+                        <p className="text-sm font-bold">썸네일 문구</p>
                         <button
                           type="button"
                           onClick={() => void writeCover()}
@@ -640,7 +616,7 @@ export function VideoEditorDialog({
                       <p className="mt-1 text-xs text-muted">2줄, 숫자·소구점이 앞에 오면 프로필 격자에서 잘 보여요. 자막과 따로예요.</p>
                       {scenes[0] ? (
                         <textarea
-                          aria-label="커버 문구"
+                          aria-label="썸네일 문구"
                           value={scenes[0].caption}
                           rows={2}
                           maxLength={60}

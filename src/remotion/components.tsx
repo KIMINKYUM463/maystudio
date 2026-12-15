@@ -370,11 +370,12 @@ const ChannelLogo: React.FC<{ style: Style; src: string | null; corner: React.Re
   style.logoPosition === "gemini" ? <GeminiSpotLogo src={src} /> : <>{corner}</>;
 
 /** 메이 스타일 "[광고]": Pretendard Light 53px, 50% white, centred at (980, 87); never on the cover frame. */
-export const MayAdLabel: React.FC = () => (
+export const MayAdLabel: React.FC<{ left?: boolean }> = ({ left }) => (
   <div
     style={{
       position: "absolute",
-      left: 980,
+      // 왼쪽 위는 오른쪽 위와 좌우 대칭 (1080 − 980 = 100)
+      left: left ? 100 : 980,
       top: 87,
       transform: "translate(-50%, -50%)",
       fontFamily: FONT.sans,
@@ -481,6 +482,7 @@ export const Overlay: React.FC<{ style: Style; theme: Theme; logoSrc: string | n
       <ChannelLogo style={style} src={logoSrc} corner={<Logo src={logoSrc} height={180} top={100} left={80} opacity={CHANNEL_LOGO_OPACITY} />} />
       {/* 메이 12/15 「광고는 모두 메이스타일 광고 위치·크기·글자체로 통일」: 자막 스타일과 상관없이 [광고]. */}
       {style.showAdLabel ? <MayAdLabel /> : null}
+      {style.showAdLabelLeft ? <MayAdLabel left /> : null}
       {style.watermark ? (
         <div
           style={{
@@ -507,6 +509,7 @@ const PillOverlay: React.FC<{ style: Style; logoSrc: string | null }> = ({ style
   <AbsoluteFill style={{ pointerEvents: "none" }}>
     <ChannelLogo style={style} src={logoSrc} corner={<Logo src={logoSrc} height={110} top={110} right={56} opacity={CHANNEL_LOGO_OPACITY} />} />
     {style.showAdLabel ? <MayAdLabel /> : null}
+      {style.showAdLabelLeft ? <MayAdLabel left /> : null}
     {style.watermark ? (
       <div
         style={{

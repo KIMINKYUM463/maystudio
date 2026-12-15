@@ -59,6 +59,16 @@ export async function saveLogo(projectId: string, buffer: Buffer): Promise<{ fil
   return { file, brandFile };
 }
 
+/** 커버로 고른 영상 한 화면 (메이 12/16). */
+export async function saveCoverFrame(projectId: string, buffer: Buffer): Promise<string> {
+  const { ext } = inspectImage(buffer);
+  const file = path.posix.join("assets", `cover-${newId()}.${ext}`);
+  const target = projectFilePath(projectId, file);
+  await fs.mkdir(path.dirname(target), { recursive: true });
+  await fs.writeFile(target, buffer);
+  return file;
+}
+
 export async function deleteDataFile(file: string | undefined): Promise<void> {
   if (file) await fs.rm(resolveDataPath(file), { force: true });
 }

@@ -136,6 +136,7 @@ export function buildVideoProps(project: Project, resolveFile: (file: string) =>
     bgmSrc: project.style.bgmFile ? resolveFile(project.style.bgmFile) : null,
     logoSrc: project.style.logoFile ? resolveFile(project.style.logoFile) : null,
     coverSrc: (() => {
+      if (project.style.coverFrameFile) return resolveFile(project.style.coverFrameFile);
       const asset = project.style.coverAssetId ? assetsById.get(project.style.coverAssetId) : undefined;
       return asset?.file ? resolveFile(asset.file) : null;
     })(),

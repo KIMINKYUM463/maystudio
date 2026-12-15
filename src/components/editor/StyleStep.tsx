@@ -32,7 +32,8 @@ import {
   type Style,
   type Voice,
 } from "@/lib/types";
-import { THEMES } from "@/remotion/theme";
+import { defaultSubtitleY, THEMES } from "@/remotion/theme";
+import { SubtitleControls } from "./SubtitleControls";
 import { FONT_CHOICES } from "@/remotion/font-choices";
 import type { StepProps } from "./useProjectEditor";
 import { buildVideoProps } from "@/lib/video/props";
@@ -422,30 +423,7 @@ export function StyleStep({
                 labels={SUBTITLE_STYLE_LABELS}
                 onChange={(subtitleStyle) => setStyle({ subtitleStyle })}
               />
-              {/* 메이 12/15 「자막 위치 바가 아닌 자막 크기 바로」: 70% ~ 130%, 기본 100%. */}
-              <label className="mt-3 flex items-center gap-3 text-xs font-semibold text-muted">
-                <span className="w-24 shrink-0">자막 크기 {Math.round((style.subtitleScale ?? 1) * 100)}%</span>
-                <span className="text-faint">작게</span>
-                <input
-                  type="range"
-                  min={70}
-                  max={130}
-                  step={5}
-                  className="flex-1"
-                  aria-label="자막 크기"
-                  value={Math.round((style.subtitleScale ?? 1) * 100)}
-                  onChange={(e) => {
-                    const v = Number(e.target.value) / 100;
-                    setStyle({ subtitleScale: v === 1 ? null : v });
-                  }}
-                />
-                <span className="text-faint">크게</span>
-                {style.subtitleScale != null ? (
-                  <button type="button" className="rounded-md px-2 py-1 hover:text-fg" onClick={() => setStyle({ subtitleScale: null })}>
-                    기본값
-                  </button>
-                ) : null}
-              </label>
+              <SubtitleControls style={style} setStyle={setStyle} defaultY={defaultSubtitleY(style)} />
             </Field>
           ) : (
             <Field label="자막 위치">
@@ -455,30 +433,7 @@ export function StyleStep({
                 labels={POSITION_LABELS}
                 onChange={(captionPosition) => setStyle({ captionPosition })}
               />
-              {/* 메이 12/15 「자막 위치 바가 아닌 자막 크기 바로」: 70% ~ 130%, 기본 100%. */}
-              <label className="mt-3 flex items-center gap-3 text-xs font-semibold text-muted">
-                <span className="w-24 shrink-0">자막 크기 {Math.round((style.subtitleScale ?? 1) * 100)}%</span>
-                <span className="text-faint">작게</span>
-                <input
-                  type="range"
-                  min={70}
-                  max={130}
-                  step={5}
-                  className="flex-1"
-                  aria-label="자막 크기"
-                  value={Math.round((style.subtitleScale ?? 1) * 100)}
-                  onChange={(e) => {
-                    const v = Number(e.target.value) / 100;
-                    setStyle({ subtitleScale: v === 1 ? null : v });
-                  }}
-                />
-                <span className="text-faint">크게</span>
-                {style.subtitleScale != null ? (
-                  <button type="button" className="rounded-md px-2 py-1 hover:text-fg" onClick={() => setStyle({ subtitleScale: null })}>
-                    기본값
-                  </button>
-                ) : null}
-              </label>
+              <SubtitleControls style={style} setStyle={setStyle} defaultY={defaultSubtitleY(style)} />
             </Field>
           )}
           <Field label="자막 글꼴" className="sm:col-span-2">
@@ -539,6 +494,11 @@ export function StyleStep({
               hint="공정위 추천·보증 심사지침상 영상 안에도 광고임을 알리는 게 안전해요."
             />
             <Toggle
+              checked={style.showAdLabelLeft ?? false}
+              onChange={(showAdLabelLeft) => setStyle({ showAdLabelLeft })}
+              label="영상 왼쪽 위 '[광고]' 표시"
+            />
+            <Toggle
               checked={style.showPriceBadge}
               onChange={(showPriceBadge) => setStyle({ showPriceBadge })}
               label="가격 배지 표시"
@@ -568,7 +528,7 @@ export function StyleStep({
       <Card>
         <SectionTitle
           title="채널 로고"
-          description="영상·커버·캐러셀 왼쪽 위에 들어가요. 한 번 올리면 새로 만드는 숏폼에도 자동으로 들어가요. (배경 없는 PNG 권장)"
+          description="영상·썸네일·캐러셀 왼쪽 위에 들어가요. 한 번 올리면 새로 만드는 숏폼에도 자동으로 들어가요. (배경 없는 PNG 권장)"
           action={
             <div className="flex gap-2">
               {style.logoFile ? (
@@ -625,7 +585,7 @@ export function StyleStep({
                 onChange={(logoPosition) => setStyle({ logoPosition })}
               />
               {style.logoPosition === "gemini" ? (
-                <p className="text-xs text-faint">오른쪽 아래에 들어가서 Flow 무료 계정 영상의 ✦ 워터마크를 가려요. 커버는 그대로예요.</p>
+                <p className="text-xs text-faint">오른쪽 아래에 들어가서 Flow 무료 계정 영상의 ✦ 워터마크를 가려요. 썸네일은 그대로예요.</p>
               ) : null}
             </div>
           </div>

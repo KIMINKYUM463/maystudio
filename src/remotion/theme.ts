@@ -33,7 +33,7 @@ export type Theme = {
 export const THEMES: Record<TemplateId, Theme> = {
   review: {
     label: "기본 스타일",
-    description: "말하듯 끊기는 명조 자막 · 컷 편집 · 커버+캐러셀",
+    description: "말하듯 끊기는 명조 자막 · 컷 편집 · 썸네일+캐러셀",
     captionFont: FONT.sans,
     captionWeight: 800,
     captionSize: { hook: 100, feature: 60 },
@@ -148,4 +148,13 @@ export function fontChoicesFor(style: Pick<Style, "font" | "subtitleStyle" | "co
     style.subtitleStyle === "may" && style.font === "auto" ? "konkon" : "",
     style.coverTemplate === "may" ? style.coverFont : "",
   ].filter(Boolean);
+}
+
+/** 자막 위치 바의 처음 값 (메이 12/16): 지금 스타일에서 자막이 놓이는 높이(화면 위에서 0~1). */
+export function defaultSubtitleY(style: Style): number {
+  const subs = THEMES[style.template].subtitles;
+  if (!subs) return style.captionPosition === "top" ? 0.25 : style.captionPosition === "bottom" ? 0.75 : 0.5;
+  if (style.subtitleStyle === "may") return MAY_SUBTITLE.centerY;
+  if (style.subtitleStyle === "bold") return 0.5;
+  return subs.centerY;
 }
