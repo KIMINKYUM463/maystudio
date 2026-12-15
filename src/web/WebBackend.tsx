@@ -144,6 +144,19 @@ async function startServer() {
   } catch {}
 }
 
+/**
+ * 메이 12/15 수강생: 고른 저장 폴더가 지워지거나 옮겨지면 브라우저는 그 위치만 기억하고 있어서, 프로젝트 0개·설정 빈칸으로 열리고
+ * 저장할 때 영어 오류만 떴다. 시작할 때 폴더가 아직 있는지 먼저 본다.
+ */
+async function folderExists(dir: DirHandle): Promise<boolean> {
+  try {
+    await (dir as unknown as { values(): AsyncIterator<unknown> }).values().next();
+    return true;
+  } catch (e) {
+    return (e as DOMException).name !== "NotFoundError";
+  }
+}
+
 /** 설정에서 「폴더 바꾸기」: 새 폴더를 고르면 기억해 두고 페이지를 다시 열어 그 폴더로 시작한다. 취소하면 그대로. */
 async function changeFolder(): Promise<void> {
   let dir: DirHandle;
@@ -167,7 +180,7 @@ async function changeFolder(): Promise<void> {
   location.reload();
 }
 
-type Phase = "loading" | "unsupported" | "browserOnly" | "pick" | "permit" | "pickBlocked" | "connecting" | "ready" | "error";
+type Phase = "loading" | "unsupported" | "browserOnly" | "pick" | "permit" | "pickBlocked" | "missing" | "connecting" | "ready" | "error";
 
 export function WebBackend({ children }: { children: ReactNode }) {
   const [phase, setPhase] = useState<Phase>("loading");
@@ -177,6 +190,11 @@ export function WebBackend({ children }: { children: ReactNode }) {
   async function connect(dir: DirHandle, inBrowser = false) {
     setError("");
     setPhase("connecting");
+    if (!inBrowser && !(await folderExists(dir))) {
+      setHandle(dir);
+      setPhase("missing");
+      return;
+    }
     try {
       setRoot(dir);
       await startServer();
@@ -205,7 +223,8 @@ export function WebBackend({ children }: { children: ReactNode }) {
       if (saved === "browser") return connect((await navigator.storage.getDirectory()) as DirHandle, true);
       if (!saved) return setPhase("showDirectoryPicker" in window ? "pick" : "browserOnly");
       setHandle(saved);
-      if ((await saved.queryPermission({ mode: "readwrite" })) === "granted") return connect(saved);
+      const state = await saved.queryPermission({ mode: "readwrite" }).catch(() => "prompt" as PermissionState);
+      if (state === "granted") return connect(saved);
       setPhase("permit");
     })();
   }, []);
@@ -306,6 +325,26 @@ export function WebBackend({ children }: { children: ReactNode }) {
               폴더 사용 허용
             </Button>
             <Button onClick={pick}>다른 폴더 고르기</Button>
+          </div>
+        </>
+      ) : null}
+      {phase === "missing" ? (
+        <>
+          <p className="text-sm">
+            지난번 저장 폴더(<b>{handle?.name}</b>)를 컴퓨터에서 찾을 수 없어요.
+            <br />
+            폴더가 지워졌거나, 다른 곳으로 옮겨졌거나, 이름이 바뀌었을 수 있어요. 만들던 영상과 설정은 그 폴더 안에 있어요.
+          </p>
+          <ul className="space-y-1 text-left text-sm text-muted">
+            <li>· 휴지통에 있으면 「복원」으로 원래 자리에 돌려놓고 「다시 확인」을 눌러 주세요.</li>
+            <li>· 다른 곳으로 옮겼거나 이름을 바꿨다면 「폴더 다시 고르기」로 그 폴더를 골라 주세요.</li>
+            <li>· 폴더가 없으면 다운로드 폴더 안에 새 폴더를 만들어 골라 주세요(처음부터 다시 시작해요).</li>
+          </ul>
+          <div className="flex gap-2">
+            <Button variant="primary" onClick={pick}>
+              폴더 다시 고르기
+            </Button>
+            <Button onClick={() => location.reload()}>다시 확인</Button>
           </div>
         </>
       ) : null}
