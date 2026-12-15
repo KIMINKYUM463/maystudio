@@ -290,8 +290,8 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
     }
     setRepicking(true);
     try {
-      const res = await editor.run(() => api<{ project: Project; kept: number; locked: number }>(`/api/projects/${project.id}/spare`, { method: "PUT" }));
-      toast.success(`AI가 사진 ${res.kept}장을 다시 골랐어요.${res.locked ? ` 장면에 쓰였거나 고친 사진 ${res.locked}장은 그대로 뒀어요.` : ""} 빠진 사진은 「안 고른 사진」에 있어요.`);
+      const res = await editor.run(() => api<{ project: Project; kept: number; locked: number; rematched?: boolean }>(`/api/projects/${project.id}/spare`, { method: "PUT" }));
+      toast.success(`AI가 사진 ${res.kept}장을 다시 골랐어요.${res.rematched ? " 대본 장면 사진도 다시 맞췄어요." : ""}${res.locked ? ` 고쳤거나 영상이 붙은 사진 ${res.locked}장(과 그 장면)은 그대로 뒀어요.` : ""} 빠진 사진은 「안 고른 사진」에 있어요.`);
     } catch (error) {
       toast.error(errorMessage(error));
     } finally {
