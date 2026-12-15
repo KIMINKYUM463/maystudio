@@ -20,7 +20,14 @@
 
   const log = (text) => chrome.runtime.sendMessage({ type: "log", text }).catch(() => {})
   const send = (msg) => chrome.runtime.sendMessage(msg).catch(() => null)
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+  // 탭이 안 보일 땐 이 탭의 타이머가 절전으로 느려진다 → 도우미 본체(서비스 워커)가 대신 잰다 (메이 12/15). 연결이 안 되면 원래대로.
+  const pageSleep = (ms) => new Promise((r) => setTimeout(r, ms))
+  const sleep = async (ms) => {
+    if (!document.hidden) return pageSleep(ms)
+    const started = Date.now()
+    const res = await send({ type: "sleep", ms })
+    if (!res?.ok) return pageSleep(Math.max(0, ms - (Date.now() - started)))
+  }
 
   const CHAT_RE = /무엇을 만들|what do you want|prompt|프롬프트|describe|메시지|message/i
   const UPLOAD_RE = /업로드|upload|add image|이미지 추가/i

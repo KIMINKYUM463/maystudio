@@ -19,8 +19,20 @@ async function cdp(tabId, method, params) {
       if (!/already attached/i.test(String(err?.message || err))) throw err
     }
     attached.add(tabId)
+    await keepFlowAwake(tabId)
   }
   return chrome.debugger.sendCommand({ tabId }, method, params)
+}
+
+/**
+ * 메이 12/15 「플로우 생성 중에 창을 이동하거나 바꾸면 끊기는 것 같다」: 크롬은 안 보이는 탭을 절전시킨다
+ * (포커스가 빠져 입력칸에 커서를 못 두고, 타이머가 1초~1분에 한 번으로 느려진다). 디버거를 붙인 김에
+ * ① 이 탭이 늘 포커스를 가진 것처럼 ② 얼리지 말고 ③ 메모리 아끼려 버리지 말게 한다.
+ */
+async function keepFlowAwake(tabId) {
+  await chrome.debugger.sendCommand({ tabId }, "Emulation.setFocusEmulationEnabled", { enabled: true }).catch(() => {})
+  await chrome.debugger.sendCommand({ tabId }, "Page.setWebLifecycleState", { state: "active" }).catch(() => {})
+  await chrome.tabs.update(tabId, { autoDiscardable: false }).catch(() => {})
 }
 
 async function releaseDebugger(tabId) {
@@ -507,6 +519,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             }
           },
         })
+        return { ok: true }
+      case "sleep":
+        // Flow 탭이 뒤로 가면 그 탭의 setTimeout 이 1분에 한 번까지 느려진다 → 기다리기는 도우미 본체가 대신 잰다
+        await new Promise((r) => setTimeout(r, Math.max(0, Math.min(Number(msg.ms) || 0, 60_000))))
         return { ok: true }
       case "trusted-attach": {
         // 디버거를 처음 붙이면 크롬이 위에 「…디버깅을 시작함」 띠를 띄워 화면이 아래로 밀린다 → 먼저 붙이고 알려 준다
