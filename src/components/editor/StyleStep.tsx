@@ -62,16 +62,6 @@ const PACES: { id: CutPace; label: string }[] = [
   { id: "slow", label: "느리게" },
 ];
 
-const ACCENTS = [
-  "#FF6B4A",
-  "#FFC83D",
-  "#3DDC97",
-  "#38BDF8",
-  "#A78BFA",
-  "#F472B6",
-  "#D4AF37",
-  "#FFFFFF",
-];
 const POSITION_LABELS: Record<Style["captionPosition"], string> = {
   top: "위",
   center: "가운데",
@@ -387,34 +377,7 @@ export function StyleStep({
         </div>
 
         <div className="mt-5 grid gap-5 sm:grid-cols-2">
-          <Field label="포인트 색상">
-            <div className="flex flex-wrap items-center gap-2">
-              {ACCENTS.map((color) => (
-                <button
-                  key={color}
-                  type="button"
-                  aria-label={color}
-                  onClick={() => setStyle({ accentColor: color })}
-                  className={cx(
-                    "size-7 rounded-full border-2 transition",
-                    style.accentColor.toUpperCase() === color
-                      ? "border-fg scale-110"
-                      : "border-transparent",
-                  )}
-                  style={{ backgroundColor: color }}
-                />
-              ))}
-              <input
-                type="color"
-                aria-label="직접 선택"
-                value={style.accentColor}
-                onChange={(e) =>
-                  setStyle({ accentColor: e.target.value.toUpperCase() })
-                }
-                className="size-8 cursor-pointer rounded-lg border border-line bg-transparent"
-              />
-            </div>
-          </Field>
+          {/* 메이 12/16 「스타일에 자막 - 포인트 색상은 빼」 */}
           {THEMES[style.template].subtitles ? (
             <Field label="말자막 스타일">
               <Segmented
