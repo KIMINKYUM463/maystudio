@@ -134,6 +134,11 @@ export function isSwimLabel(label = ""): boolean {
 }
 
 /** Hot water a guest sits in (온천·노천탕·스파·자쿠지·욕조): steams in winter. Swimming pools are left out. */
+/** 수영장 사진 (풀빌라·온수풀·인피니티풀 포함, 풀밭 제외). */
+export function isPoolLabel(label = ""): boolean {
+  return /수영장|풀(?!밭)|pool/i.test(label);
+}
+
 export function isHotWaterLabel(label = ""): boolean {
   return /온천|노천|탕|스파|자쿠지|히노끼|욕조|사우나|spa|onsen|jacuzzi/i.test(label);
 }

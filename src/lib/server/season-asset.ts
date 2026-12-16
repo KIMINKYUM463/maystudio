@@ -2,7 +2,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { ensureFocusX } from "./photo-focus";
 import sharp from "sharp";
-import { isHotWaterLabel, buildSeasonPrompt, defaultPeople, effectivePeople, resolveSeason } from "../script/season-prompts";
+import { isHotWaterLabel, isPoolLabel, buildSeasonPrompt, defaultPeople, effectivePeople, resolveSeason } from "../script/season-prompts";
 import type { Asset, Project } from "../types";
 import { deleteProjectFile, inspectImage } from "./assets";
 import { BadRequestError } from "./http";
@@ -83,9 +83,15 @@ export const GEMINI_SEASON_MODEL = process.env.MAYSTUDIO_SEASON_MODEL ?? "gemini
  */
 export const GEMINI_STEAM_MODEL = process.env.MAYSTUDIO_STEAM_MODEL ?? "gemini-3-pro-image";
 
-export function seasonModelFor(project: Project, assetId: string, season: string, label = ""): string {
-  const cover = project.scenes[0]?.assetId === assetId;
-  return cover && season === "winter" && isHotWaterLabel(label) ? GEMINI_STEAM_MODEL : GEMINI_SEASON_MODEL;
+export function seasonModelFor(project: Project, assetId: string, _season: string, label = ""): string {
+  return hookUsesPro(project, assetId, label) ? GEMINI_STEAM_MODEL : GEMINI_SEASON_MODEL;
+}
+
+/** 메이 12/16 「온천이나 수영장일 때만 pro로」: 대본 훅 장면 사진 중 온천·수영장 사진은 계절 상관없이 Pro. */
+export function hookUsesPro(project: Pick<Project, "scenes">, assetId: string, label = ""): boolean {
+  const hook = project.scenes[0];
+  const inHook = hook?.assetId === assetId || (hook?.extraAssetIds ?? []).includes(assetId);
+  return inHook && (isHotWaterLabel(label) || isPoolLabel(label));
 }
 
 async function geminiSeasonImage(key: string, jpeg: Buffer, prompt: string, family: Buffer | null = null, model = GEMINI_SEASON_MODEL): Promise<Buffer> {

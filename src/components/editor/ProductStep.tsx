@@ -16,7 +16,7 @@ import { animateTargets, type PhotoGroup } from "@/lib/photo-groups";
 import { quoteFromNotes } from "@/lib/review-quote";
 import { refLook, refReelFor } from "@/lib/stay-ref";
 import { CLIP_COST_USD, DEFAULT_REPLICATE_MODEL, KRW_PER_USD, RETIRED_REPLICATE_MODELS, SEASON_IMAGE_COST_USD, STEAM_COVER_COST_USD } from "@/lib/replicate-models";
-import { isHotWaterLabel, buildSeasonPrompt, defaultPeople, effectivePeople, isSharedBath, resolveSeason, SEASON_LABELS, type PeopleMode } from "@/lib/script/season-prompts";
+import { isHotWaterLabel, isPoolLabel, buildSeasonPrompt, defaultPeople, effectivePeople, isSharedBath, resolveSeason, SEASON_LABELS, type PeopleMode } from "@/lib/script/season-prompts";
 import { replicateReady, visionReady } from "@/lib/settings-view";
 import { CATEGORIES, MAX_ASSETS, SEASONS, type Category, type Product, type Project, type Season } from "@/lib/types";
 import { animatePath, AssetVideoClip, keepPolling, REPLICATE_KEEP_NOTICE, stopAnimate, VIDEO_ACCEPT, waitForAnimate, type AnimateResult } from "./AssetVideoClip";
@@ -669,8 +669,10 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
   const busy = batching || seasoning !== null;
   const pickedAssets = assets.filter((a) => picked.has(a.id));
   // 첫 컷이 겨울 온천이면 그 한 장은 Pro로 만들어진다 (season-asset seasonModelFor와 같은 규칙)
-  const coverAsset = assets.find((a) => a.id === project.scenes[0]?.assetId);
-  const steamCover = season === "winter" && Boolean(coverAsset && isHotWaterLabel(coverAsset.label) && pickedAssets.some((a) => a.id === coverAsset.id));
+  const hookIds = new Set([project.scenes[0]?.assetId, ...(project.scenes[0]?.extraAssetIds ?? [])].filter(Boolean));
+  // 메이 12/16: 훅 장면의 온천·수영장 사진은 Pro (season-asset hookUsesPro와 같은 규칙)
+  const proCount = pickedAssets.filter((a) => hookIds.has(a.id) && (isHotWaterLabel(a.label) || isPoolLabel(a.label))).length;
+  const steamCover = proCount > 0;
   const savedModel = settings?.replicateModel ?? "";
   const clipCost = (RETIRED_REPLICATE_MODELS.includes(savedModel) ? undefined : CLIP_COST_USD[savedModel]) ?? CLIP_COST_USD[DEFAULT_REPLICATE_MODEL];
 
@@ -969,11 +971,11 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                 onClick={() => void seasonImages(pickedAssets, "batch")}
                 loading={seasoning === "batch"}
                 disabled={uploading || busy || pickedAssets.length === 0}
-                title={`사진을 ${SEASON_LABELS[season]} 느낌의 9:16 이미지로 바꿔요. 한 장에 약 ${Math.round(SEASON_IMAGE_COST_USD * KRW_PER_USD)}원 · 제미나이 나노바나나 3${steamCover ? ` · 첫 컷 온천은 김을 살리려고 나노바나나 Pro(약 ${Math.round(STEAM_COVER_COST_USD * KRW_PER_USD)}원)` : ""}`}
+                title={`사진을 ${SEASON_LABELS[season]} 느낌의 9:16 이미지로 바꿔요. 한 장에 약 ${Math.round(SEASON_IMAGE_COST_USD * KRW_PER_USD)}원 · 제미나이 나노바나나 3${steamCover ? ` · 훅 장면 온천·수영장 사진은 나노바나나 Pro(장당 약 ${Math.round(STEAM_COVER_COST_USD * KRW_PER_USD)}원)` : ""}`}
               >
                 {SEASON_LABELS[season]} 이미지 ({settings?.configured.geminiKey ? "제미나이 API" : "리플리케이트 API"})
                 {pickedAssets.length > 0
-                  ? ` · 약 ${Math.round((pickedAssets.length * SEASON_IMAGE_COST_USD + (steamCover ? STEAM_COVER_COST_USD - SEASON_IMAGE_COST_USD : 0)) * KRW_PER_USD).toLocaleString("ko-KR")}원`
+                  ? ` · 약 ${Math.round((pickedAssets.length * SEASON_IMAGE_COST_USD + proCount * (STEAM_COVER_COST_USD - SEASON_IMAGE_COST_USD)) * KRW_PER_USD).toLocaleString("ko-KR")}원`
                   : ""}
               </Button>
             ) : (
@@ -1108,7 +1110,8 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                       </span>
                     ) : null}
                     <span className="absolute top-2 left-2 rounded-md bg-black/70 px-1.5 py-0.5 text-xs font-bold text-white">
-                      {i === 0 ? "1 · 훅" : i + 1}
+                      {/* 메이 12/16: 「1 · 훅」이 목록 첫 사진에 붙어 대본 훅 사진과 헷갈렸다 → 대본 첫 장면(훅)에 실제로 들어간 사진에만 */}
+                      {hookIds.has(asset.id) ? `${i + 1} · 훅` : i + 1}
                     </span>
                     <button
                       type="button"
