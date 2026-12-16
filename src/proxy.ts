@@ -6,7 +6,8 @@ import { NextResponse, type NextRequest } from "next/server";
  * followers' pages stay public: the link page, its /go redirects and the media it shows.
  */
 // /may-copy.js: the phone 「메이」 bookmark loads it on Coupang's page, where our login cookie is not sent.
-const PUBLIC = [/^\/links\/?$/, /^\/go\//, /^\/api\/files\//, /^\/icon\.svg$/, /^\/may-copy\.js$/];
+// /fonts/: 메이 12/16 수강생 「Invalid font data in ArrayBuffer」 — 글꼴 요청에 비밀번호가 안 붙으면 401 글자가 글꼴로 들어가 렌더 실패·미리보기 검은 화면.
+const PUBLIC = [/^\/links\/?$/, /^\/go\//, /^\/api\/files\//, /^\/icon\.svg$/, /^\/may-copy\.js$/, /^\/fonts\//];
 const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
 
 function sameText(a: string, b: string): boolean {
