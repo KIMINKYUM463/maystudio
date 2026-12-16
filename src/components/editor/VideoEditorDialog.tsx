@@ -517,7 +517,7 @@ export function VideoEditorDialog({
                               className="size-7 cursor-pointer rounded-full border border-line bg-transparent"
                             />
                           </div>
-                          <p className="mt-2 text-[11px] text-muted">둘째 줄 색이에요. 고르지 않으면 스타일·음성의 포인트 색을 써요.</p>
+                          <p className="mt-2 text-[11px] text-muted">둘째 줄 색이에요. 고르지 않으면 기본 색을 써요.</p>
                         </div>
                       ) : null}
                       {project.style.coverTemplate === "may" ? (
