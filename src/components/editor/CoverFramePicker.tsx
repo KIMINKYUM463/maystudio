@@ -52,6 +52,12 @@ export function CoverFramePicker({
   const total = segments.length ? segments.at(-1)!.from + segments.at(-1)!.len : 0;
   const [time, setTime] = useState(0);
   const [saving, setSaving] = useState(false);
+  // 메이 12/16 「썸네일 장면에서 확대하고 화면을 움직여 위치도 바꾸고 싶어」: 확대(1~3배) + 끌어서 옮기기, 저장할 때 그 9:16 화면만 잘라 넣는다.
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const drag = useRef<{ x: number; y: number; pan: { x: number; y: number }; w: number; h: number } | null>(null);
+  const shift = (zoom - 1) / (2 * zoom); // 화면 밖으로 밀 수 있는 최대 비율 (요소 기준)
+  const frameStyle = { transform: `scale(${zoom}) translate(${pan.x * shift * 100}%, ${pan.y * shift * 100}%)` };
   const videoRef = useRef<HTMLVideoElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
   const seg = segments.find((s) => time < s.from + s.len) ?? segments.at(-1);
@@ -88,10 +94,17 @@ export function CoverFramePicker({
       const w = source instanceof HTMLVideoElement ? source.videoWidth : (source?.naturalWidth ?? 0);
       const h = source instanceof HTMLVideoElement ? source.videoHeight : (source?.naturalHeight ?? 0);
       if (!source || !w || !h) throw new Error("화면을 아직 불러오는 중이에요. 잠시 뒤 다시 놓아 주세요.");
+      // 미리보기 칸(9:16, object-cover)에 보이는 그대로: 가운데 9:16 → 확대 → 옮긴 만큼 잘라 1080×1920으로
+      const coverW = w / h > 9 / 16 ? (h * 9) / 16 : w;
+      const coverH = w / h > 9 / 16 ? h : (w * 16) / 9;
+      const cropW = coverW / zoom;
+      const cropH = coverH / zoom;
+      const cx = w / 2 - (pan.x * (zoom - 1) * coverW) / (2 * zoom);
+      const cy = h / 2 - (pan.y * (zoom - 1) * coverH) / (2 * zoom);
       const canvas = document.createElement("canvas");
-      canvas.width = w;
-      canvas.height = h;
-      canvas.getContext("2d")!.drawImage(source, 0, 0);
+      canvas.width = 1080;
+      canvas.height = 1920;
+      canvas.getContext("2d")!.drawImage(source, cx - cropW / 2, cy - cropH / 2, cropW, cropH, 0, 0, 1080, 1920);
       const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/jpeg", 0.92));
       if (!blob) throw new Error("화면을 저장하지 못했어요. 다시 놓아 주세요.");
       const form = new FormData();
@@ -115,7 +128,28 @@ export function CoverFramePicker({
   if (!seg) return <p className="mt-2 text-xs text-muted">장면이 없어요. 대본을 먼저 만들어 주세요.</p>;
   return (
     <div className="mt-2 flex gap-4 rounded-xl border border-line bg-surface-2 p-3">
-      <div className="relative aspect-[9/16] w-28 shrink-0 overflow-hidden rounded-lg bg-black">
+      <div className="flex w-40 shrink-0 flex-col gap-1.5">
+      <div
+        className={`relative aspect-[9/16] w-40 touch-none overflow-hidden rounded-lg bg-black ${zoom > 1 ? "cursor-grab active:cursor-grabbing" : ""}`}
+        onPointerDown={(e) => {
+          if (zoom <= 1) return;
+          const box = e.currentTarget.getBoundingClientRect();
+          e.currentTarget.setPointerCapture(e.pointerId);
+          drag.current = { x: e.clientX, y: e.clientY, pan, w: box.width, h: box.height };
+        }}
+        onPointerMove={(e) => {
+          const d = drag.current;
+          if (!d) return;
+          const range = (zoom - 1) / 2; // 칸 크기 대비 움직일 수 있는 거리
+          const clamp = (v: number) => Math.max(-1, Math.min(1, v));
+          setPan({ x: clamp(d.pan.x + (e.clientX - d.x) / (d.w * range)), y: clamp(d.pan.y + (e.clientY - d.y) / (d.h * range)) });
+        }}
+        onPointerUp={() => {
+          if (!drag.current) return;
+          drag.current = null;
+          void save();
+        }}
+      >
         {seg.shot.videoSrc ? (
           <video
             key={seg.shot.videoSrc}
@@ -125,15 +159,38 @@ export function CoverFramePicker({
             playsInline
             preload="auto"
             onLoadedMetadata={(e) => seekVideo(e.currentTarget)}
-            className="size-full object-cover"
+            style={frameStyle}
+            className="pointer-events-none size-full object-cover"
           />
         ) : (
           // eslint-disable-next-line @next/next/no-img-element
-          <img ref={imgRef} src={seg.shot.imageSrc} alt="" className="size-full object-cover" />
+          <img ref={imgRef} src={seg.shot.imageSrc} alt="" draggable={false} style={frameStyle} className="pointer-events-none size-full object-cover" />
         )}
       </div>
+        <label className="flex items-center gap-1.5 text-[11px] text-muted">
+          확대
+          <input
+            type="range"
+            aria-label="썸네일 확대"
+            min={1}
+            max={3}
+            step={0.05}
+            value={zoom}
+            onChange={(e) => {
+              const z = Number(e.target.value);
+              setZoom(z);
+              if (z <= 1) setPan({ x: 0, y: 0 });
+            }}
+            onPointerUp={() => void save()}
+            onKeyUp={() => void save()}
+            className="min-w-0 flex-1 accent-[var(--color-accent)]"
+          />
+          {zoom.toFixed(1)}배
+        </label>
+        {zoom > 1 ? <p className="text-[11px] text-faint">화면을 끌어서 위치를 옮겨요</p> : null}
+      </div>
       <div className="flex min-w-0 flex-1 flex-col justify-center gap-3">
-        <p className="text-xs text-muted">바를 움직여 썸네일로 쓸 화면을 고르세요. 손을 놓으면 바로 그 화면이 썸네일이 돼요.</p>
+        <p className="text-xs text-muted">바를 움직여 썸네일로 쓸 화면을 고르세요. 손을 놓으면 바로 그 화면이 썸네일이 돼요. 왼쪽 「확대」로 키우고 화면을 끌어 위치를 옮길 수 있어요.</p>
         <input
           type="range"
           aria-label="썸네일 화면 위치"
