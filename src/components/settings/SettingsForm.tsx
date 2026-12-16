@@ -74,6 +74,12 @@ function plainPart(settings: MaskedSettings): PlainSettings {
   return Object.fromEntries(entries) as PlainSettings;
 }
 
+function withoutProjectDefaults(form: PlainSettings | null): Partial<PlainSettings> {
+  const rest: Partial<PlainSettings> = { ...form };
+  delete rest.projectDefaults;
+  return rest;
+}
+
 export function SettingsForm() {
   const [saved, setSaved] = useState<MaskedSettings | null>(null);
   const [loadError, setLoadError] = useState("");
@@ -151,7 +157,9 @@ export function SettingsForm() {
   async function persist() {
     const { settings } = await api<{ settings: MaskedSettings }>("/api/settings", {
       method: "PUT",
-      json: { ...form, ...secrets },
+      // projectDefaults is owned by 「내 설정으로 고정」: resending the copy loaded with this form would put back an
+      // older (or empty) default saved in the editor meanwhile.
+      json: { ...withoutProjectDefaults(form), ...secrets },
     });
     adopt(settings);
     announceSettingsSaved(settings);
