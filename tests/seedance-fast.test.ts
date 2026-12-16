@@ -72,3 +72,15 @@ describe("Replicate 일시 오류 다시 만들기 (메이 12/16)", () => {
     expect(isTransientFailure("")).toBe(false);
   });
 });
+
+describe("훅 장면 온천·수영장 사진만 Pro (메이 12/16)", () => {
+  it("훅 장면 + 온천·수영장 → Pro, 아니면 기본", async () => {
+    const { hookUsesPro } = await import("@/lib/server/season-asset");
+    const p = { scenes: [{ assetId: "a", extraAssetIds: ["b"] }, { assetId: "c" }] } as never;
+    expect(hookUsesPro(p, "a", "실내수영장")).toBe(true);
+    expect(hookUsesPro(p, "b", "노천탕")).toBe(true);
+    expect(hookUsesPro(p, "a", "외관")).toBe(false);
+    expect(hookUsesPro(p, "c", "수영장")).toBe(false);
+    expect(hookUsesPro(p, "a", "풀밭 정원")).toBe(false);
+  });
+});
