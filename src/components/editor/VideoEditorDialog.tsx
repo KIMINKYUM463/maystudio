@@ -194,7 +194,10 @@ export function VideoEditorDialog({
       ref={ref}
       aria-labelledby="video-editor-title"
       onClose={() => {
+        // 메이 12/16: 편집 창을 닫으면 미리보기 영상의 나레이션·장면 목소리 듣기도 같이 멈춘다.
         audio.current?.pause();
+        setVoicePlaying(null);
+        player.current?.pause();
         onClose();
       }}
       className="m-0 h-dvh max-h-none w-screen max-w-none bg-bg p-0 text-fg backdrop:bg-slate-900/40"

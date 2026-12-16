@@ -6,7 +6,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import { FPS, VIDEO_HEIGHT, VIDEO_WIDTH, videoDurationInFrames, type VideoProps } from "@/lib/video/props";
 import { TravelShort } from "@/remotion/TravelShort";
 
-export type EditorPlayerHandle = { seekTo: (frame: number) => void; toggle: (e?: React.SyntheticEvent) => void };
+export type EditorPlayerHandle = { seekTo: (frame: number) => void; toggle: (e?: React.SyntheticEvent) => void; pause: () => void };
 
 /** Video-editor preview: the render composition, reporting its frame so the timeline playhead follows it. */
 const EditorPlayer = forwardRef<EditorPlayerHandle, { props: VideoProps; onFrame: (frame: number) => void; onPlaying: (playing: boolean) => void }>(
@@ -18,6 +18,7 @@ const EditorPlayer = forwardRef<EditorPlayerHandle, { props: VideoProps; onFrame
       // Pass the click through: browsers only let the narration play when play() comes with the user's click
       // (메이 12/11 「왜 또 소리가 안나지」 — the editor's own ▶ button played the video silently).
       toggle: (e) => player.current?.toggle(e),
+      pause: () => player.current?.pause(),
     }));
 
     useEffect(() => {
