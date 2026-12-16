@@ -217,6 +217,10 @@ async function attachSeasonImage(id: string, assetId: string, jobId: string, buf
                 season,
                 preSeasonFile,
                 seasonJobId: undefined,
+                // 메이 12/16 「훅 영상이 엉망」: 원래 사진을 보고 쓴 영상 프롬프트(「나무 디딤길」)가 계절 이미지엔 없는 걸
+                // 그리게 했다 → 새 이미지가 들어오면 프롬프트를 비워, 영상 만들기 전에 AI가 새 이미지를 보고 다시 쓰게 한다.
+                videoPrompt: undefined,
+                videoPromptKo: undefined,
                 // 검수로 다시 그린 사진: 고칠 점을 비우고 「다시 그림 v2」 표시 (영상 다시 만들기와 같게)
                 ...(a.review === "image" ? { review: "ok" as const, reviewFixes: [], reviewNote: "", revision: (a.revision ?? 1) + 1 } : {}),
               }
@@ -303,7 +307,7 @@ export async function promoteDraftImage(id: string, assetId: string): Promise<Pr
     assets: p.assets.map((a) => {
       if (a.id !== assetId || !a.draftFile) return a;
       if (a.preSeasonFile) oldPhoto = a.file; // an earlier AI image is dropped; the untouched photo stays for 「원래 사진으로」
-      return { ...a, file: a.draftFile, width: dims.width, height: dims.height, preSeasonFile: a.preSeasonFile ?? a.file, season: resolveSeason(p.style.season), draftFile: undefined };
+      return { ...a, file: a.draftFile, width: dims.width, height: dims.height, preSeasonFile: a.preSeasonFile ?? a.file, season: resolveSeason(p.style.season), draftFile: undefined, videoPrompt: undefined, videoPromptKo: undefined };
     }),
   }));
   if (oldPhoto) await deleteProjectFile(id, oldPhoto);

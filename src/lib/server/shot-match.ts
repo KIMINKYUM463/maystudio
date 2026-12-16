@@ -19,6 +19,7 @@ For every line pick exactly that many photo numbers whose CONTENT matches what t
 (e.g. a line about an outdoor bath gets bath photos, a line about the room gets room photos, a line about
 the exterior or location gets exterior/view photos). Trust what you see over the names.
 ${cover >= 0 ? `The first line's first photo is fixed: photo ${cover} (it is also the cover). Start that line's list with ${cover}.` : `The first line's first photo is the reel's cover: pick the photo that best SHOWS what the first line sells (e.g. "don't book two rooms" → the room/beds photo, "a resort like a Japanese ryokan onsen" → the best bath photo). The selling point must be the clear, large subject in the middle of the frame — not a photo whose front half is floor, mats, a walkway, a railing or the edge of a tub (메이 12/14: a walkway with mats opened the reel).`}
+If the first line names a concrete thing (a waterfall, a sea view, an open-air bath, a fire pit…), the first line's FIRST photo must clearly show that exact thing — a photo of the same place without it is wrong (메이 12/16: 「문 열면 폭포」 opened on the pool without the waterfall). This rule beats the reference reel's opening shot.
 Never pick a photo where the stay's name, logo or sign text is readable, unless there is no other photo.
 Use each photo at most once overall when there are enough photos; never the same photo twice in a row.
 Different photos of the SAME spot (the same bath, pool, room or building from another angle or another time of day)
