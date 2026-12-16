@@ -855,14 +855,25 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                   대본에 쓰인 사진 선택 ({scriptPhotoIds.length}장)
                 </button>
               ) : null}
-              {assets.length > 0 ? (
+              {assets.length > 0 && picked.size < assets.length ? (
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => setPicked(picked.size === assets.length ? new Set() : new Set(assets.map((a) => a.id)))}
+                  onClick={() => setPicked(new Set(assets.map((a) => a.id)))}
                   className="rounded-full border border-line bg-surface px-3 py-1 text-xs font-semibold text-fg transition hover:border-faint disabled:opacity-50"
                 >
-                  {picked.size === assets.length ? "선택 해제" : `전체 선택 (${assets.length}장)`}
+                  전체 선택 ({assets.length}장)
+                </button>
+              ) : null}
+              {/* 메이 12/16 「선택 취소 버튼 넣기」: 한 장이라도 고르면 바로 전부 풀 수 있게 */}
+              {picked.size > 0 ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setPicked(new Set())}
+                  className="rounded-full border border-line bg-surface px-3 py-1 text-xs font-semibold text-fg transition hover:border-faint disabled:opacity-50"
+                >
+                  선택 취소 ({picked.size}장)
                 </button>
               ) : null}
               {canSeason ? (
@@ -937,7 +948,16 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
         <div className="mb-3 overflow-x-auto rounded-xl border border-line bg-surface p-3">
           <div className="grid min-w-[560px] grid-cols-[64px_1fr_1fr] items-center gap-2 text-sm">
             <p className="text-xs font-bold text-muted">
-              {pickedAssets.length > 0 ? <span className="text-accent">{pickedAssets.length}장 선택</span> : "선택 0장"}
+              {pickedAssets.length > 0 ? (
+                <>
+                  <span className="text-accent">{pickedAssets.length}장 선택</span>
+                  <button type="button" onClick={() => setPicked(new Set())} className="mt-0.5 block text-[11px] font-semibold text-muted underline hover:text-fg">
+                    선택 취소
+                  </button>
+                </>
+              ) : (
+                "선택 0장"
+              )}
             </p>
             <p className="text-xs font-bold text-muted">바로 만들기 <span className="font-normal">(API 요금)</span></p>
             <p className="text-xs font-bold text-muted">Flow 도우미 <span className="font-normal">(Flow 크레딧)</span></p>
