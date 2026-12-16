@@ -670,6 +670,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
   const pickedAssets = assets.filter((a) => picked.has(a.id));
   // 첫 컷이 겨울 온천이면 그 한 장은 Pro로 만들어진다 (season-asset seasonModelFor와 같은 규칙)
   const coverAsset = assets.find((a) => a.id === project.scenes[0]?.assetId);
+  const hookIds = new Set([project.scenes[0]?.assetId, ...(project.scenes[0]?.extraAssetIds ?? [])].filter(Boolean));
   const steamCover = season === "winter" && Boolean(coverAsset && isHotWaterLabel(coverAsset.label) && pickedAssets.some((a) => a.id === coverAsset.id));
   const savedModel = settings?.replicateModel ?? "";
   const clipCost = (RETIRED_REPLICATE_MODELS.includes(savedModel) ? undefined : CLIP_COST_USD[savedModel]) ?? CLIP_COST_USD[DEFAULT_REPLICATE_MODEL];
@@ -1108,7 +1109,8 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                       </span>
                     ) : null}
                     <span className="absolute top-2 left-2 rounded-md bg-black/70 px-1.5 py-0.5 text-xs font-bold text-white">
-                      {i === 0 ? "1 · 훅" : i + 1}
+                      {/* 메이 12/16: 「1 · 훅」이 목록 첫 사진에 붙어 대본 훅 사진과 헷갈렸다 → 대본 첫 장면(훅)에 실제로 들어간 사진에만 */}
+                      {hookIds.has(asset.id) ? `${i + 1} · 훅` : i + 1}
                     </span>
                     <button
                       type="button"
