@@ -258,6 +258,46 @@
     await sleep(200)
     return true
   }
+  // 사진 고르기 창의 사진 칸: 첫 줄은 아이콘 글자(image)라 줄마다 이름을 비교한다 (메이 12/17 웨일 시험)
+  const optionHasName = (o, name) => (o.innerText || "").split("\n").some((l) => baseName(l.trim()) === baseName(name))
+  const findAssetOption = (name) => [...document.querySelectorAll('[role="option"]')].find((o) => isVisible(o) && optionHasName(o, name) && !/업로드 중|uploading/i.test(o.innerText || ""))
+  const closePicker = async () => {
+    for (let i = 0; i < 3 && assetSearch(); i++) {
+      const s = assetSearch()
+      ;(s || document.activeElement || document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true }))
+      await sleep(400)
+      if (assetSearch()) await trusted({ type: "trusted-key", key: "escape" })
+      await sleep(400)
+    }
+  }
+  // 새 Flow(12/17): 대화창 '+' → 사진 고르기 창 → '미디어 업로드'를 눌러야 파일 입력칸이 생긴다. 올린 뒤 창에 그 이름이 뜨면 성공
+  async function uploadViaPicker(file) {
+    let btn = findButtons(/미디어 업로드|upload media/i).find(isVisible)
+    if (!btn) {
+      const box = chatBox()
+      let root = box?.parentElement
+      for (let i = 0; root && i < 6 && !btn; i++, root = root.parentElement) {
+        const plus = findButtons(/^(add|\+|add_2|add_circle)$/i, root).find(isVisible)
+        if (plus) {
+          plus.click()
+          for (let k = 0; k < 10 && !btn; k++) { await sleep(300); btn = findButtons(/미디어 업로드|upload media/i).find(isVisible) }
+        }
+      }
+    }
+    if (!btn) return false
+    btn.click()
+    let input = null
+    for (let k = 0; k < 10 && !(input = imageInputs().pop()); k++) await sleep(300)
+    if (!input) { await closePicker(); return false }
+    setInputFile(input, file)
+    for (let k = 0; k < 60; k++) {
+      await sleep(1000)
+      if (findAssetOption(file.name)) { await closePicker(); return true }
+    }
+    await closePicker()
+    return false
+  }
+
   async function attachMention(name) {
     for (let attempt = 0; attempt < 2; attempt++) {
       const box = chatBox()
@@ -280,7 +320,7 @@
       let option = null
       for (let i = 0; i < 25 && !option; i++) {
         await sleep(400)
-        option = [...document.querySelectorAll('[role="option"]')].find((o) => isVisible(o) && baseName((o.innerText || "").split("\n")[0].trim()) === baseName(name))
+        option = findAssetOption(name)
       }
       if (!option) {
         log(`Flow 미디어에서 ${name} 을(를) 못 찾았어요.`)
@@ -355,6 +395,7 @@
   // 방법을 차례로 시도: ① 이미 있는 파일 입력칸 ② 왼쪽 '업로드' 메뉴 ③ 화면에 끌어다 놓기 ④ 대화창 '+'
   async function uploadImage(job, name) {
     const file = await jobImageFile(job, name)
+    if (await uploadViaPicker(file)) return true
     const viaInput = async () => {
       const inputs = imageInputs()
       if (!inputs.length) return false
