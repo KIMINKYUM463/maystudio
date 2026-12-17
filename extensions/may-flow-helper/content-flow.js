@@ -277,7 +277,7 @@
       const box = chatBox()
       let root = box?.parentElement
       for (let i = 0; root && i < 6 && !btn; i++, root = root.parentElement) {
-        const plus = findButtons(/^(add|\+|add_2|add_circle)$/i, root).find(isVisible)
+        const plus = findButtons(/소재 추가|add media|^(add|\+|add_2|add_circle)$/i, root).find(isVisible)
         if (plus) {
           plus.click()
           for (let k = 0; k < 10 && !btn; k++) { await sleep(300); btn = findButtons(/미디어 업로드|upload media/i).find(isVisible) }
@@ -960,8 +960,13 @@
         await appendText(job.kind === "image" ? " Photo to edit (attached):" : " Starting frame (attached):")
         attached = (await attachMention(job.fileName)) && attached
         if (!attached) {
-          log(`${index + 1}번: 사진을 입력칸에 붙이지 못해 이름으로만 보내요. 결과가 원본과 다른 장소면 다시 만들어 주세요.`)
+          // 메이 12/17: 사진 없이 이름만 보내면 Flow가 전혀 다른 장소를 지어낸다 → 절대 보내지 않는다
           diagnose("attach")
+          const b = chatBox()
+          if (b) { b.focus(); document.execCommand("selectAll"); document.execCommand("delete") }
+          await update(job, { status: "failed", error: "사진을 Flow 입력칸에 붙이지 못해 보내지 않았어요. '영상 만들기 시작'을 다시 누르면 이 사진부터 다시 해요." })
+          log(`${index + 1}번: 사진을 입력칸에 붙이지 못해 보내지 않았어요 (엉뚱한 장소가 나오는 걸 막으려고). 다음 사진으로 가요.`)
+          return
         }
       }
       if (!filled || !(await submitChat())) {
