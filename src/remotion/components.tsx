@@ -360,7 +360,7 @@ export const Logo: React.FC<{ src: string | null; height?: number; top?: number;
  * 오른쪽 아래 로고 (메이 12/15 「하단도 우 80 아래 100」): 높이 180이면 가운데가 약 (890, 1730)이라
  * Flow(제미나이) 무료 계정 결과의 ✦ 워터마크(가운데 약 897, 1736 · 72×77)를 덮는다.
  */
-export const GeminiSpotLogo: React.FC<{ src: string | null; height?: number }> = ({ src, height = 180 }) =>
+export const GeminiSpotLogo: React.FC<{ src: string | null; height?: number; scale?: number }> = ({ src, height = 180, scale = 1 }) =>
   src ? (
     <Img
       src={src}
@@ -370,6 +370,11 @@ export const GeminiSpotLogo: React.FC<{ src: string | null; height?: number }> =
         bottom: 100,
         height,
         width: "auto",
+        maxWidth: height * 2.5,
+        objectFit: "contain",
+        // 크기를 바꿔도 로고 가운데는 워터마크 자리에 그대로 (메이 12/17)
+        transform: `scale(${Math.max(0.6, scale)})`,
+        transformOrigin: "center",
         opacity: CHANNEL_LOGO_OPACITY,
         filter: "drop-shadow(0 2px 8px rgba(0,0,0,0.35))",
       }}
@@ -377,7 +382,7 @@ export const GeminiSpotLogo: React.FC<{ src: string | null; height?: number }> =
   ) : null;
 
 const ChannelLogo: React.FC<{ style: Style; src: string | null; corner: React.ReactNode }> = ({ style, src, corner }) =>
-  style.logoPosition === "gemini" ? <GeminiSpotLogo src={src} /> : <>{corner}</>;
+  style.logoPosition === "gemini" ? <GeminiSpotLogo src={src} scale={style.logoScale} /> : <>{corner}</>;
 
 /** 메이 스타일 "[광고]": Pretendard Light 53px, 50% white, centred at (980, 87); never on the cover frame. */
 export const MayAdLabel: React.FC<{ left?: boolean }> = ({ left }) => (
