@@ -1125,7 +1125,12 @@
     busy = true
     try {
       rememberApprovals()
-      if (!chatBox()) return log("Flow 프로젝트 화면에서 눌러 주세요.")
+      // 12/17: 새로고침 직후엔 입력칸이 늦게 생긴다 → 20초까지 기다리고, 그래도 없으면 「만드는 중」 표시를 풀어 다시 누를 수 있게
+      for (let i = 0; i < 20 && !chatBox(); i++) await sleep(1000)
+      if (!chatBox()) {
+        await send({ type: "generation-finished" })
+        return log("Flow 프로젝트 화면에서 다시 눌러 주세요.")
+      }
       while (true) {
         const st = await state()
         if (!st.driver || !st.batch?.generating) return
