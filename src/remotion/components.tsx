@@ -91,6 +91,7 @@ const MAX_CLIP_SPEED = 2;
 // 메이 12/16 「쓰는 구간이 대본 길이보다 짧으면 속도를 늦춰서 빈 칸이 없게」: 컷 길이에 맞춰 느리게 튼다(예전 1배 아래로는
 // 안 늦추고 마지막 화면에서 멈췄다). 0.3배보다 더 늦춰야 할 만큼 짧으면 그때만 마지막 화면에서 멈춘다.
 const MIN_CLIP_SPEED = 0.3;
+export const PREMOUNT_FRAMES = 30;
 
 const Shot: React.FC<MediaProps & { shot: VideoShot }> = ({ shot, ...media }) => {
   const { fps } = useVideoConfig();
@@ -167,7 +168,8 @@ export const SceneMedia: React.FC<MediaProps & { shots: VideoShot[]; cutFrames?:
         const from = starts[i];
         const length = Math.max(1, (i === shots.length - 1 ? durationInFrames : starts[i + 1]) - from);
         return (
-          <Sequence key={i} from={from} durationInFrames={length}>
+          // 메이 12/17 「영상이 뚝뚝 끊겨」: 컷이 바뀔 때마다 다음 클립을 그제야 불러와 미리보기가 잠깐 멈췄다 → 1초 먼저 불러 둔다
+          <Sequence key={i} from={from} durationInFrames={length} premountFor={PREMOUNT_FRAMES}>
             <Shot
               shot={shot}
               camera={i === 0 ? camera : CUT_CAMERAS[(start + i) % CUT_CAMERAS.length]}

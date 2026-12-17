@@ -22,6 +22,7 @@ import {
   Logo,
   Overlay,
   Pill,
+  PREMOUNT_FRAMES,
   PriceBadge,
   SAFE_TOP,
 } from "./components";
@@ -91,6 +92,7 @@ const TravelShortBody: React.FC<VideoProps> = (props) => {
             <Series.Sequence
               key={scene.id}
               durationInFrames={scene.durationInFrames}
+              premountFor={PREMOUNT_FRAMES}
             >
               {views[i]}
             </Series.Sequence>
@@ -108,6 +110,7 @@ const TravelShortBody: React.FC<VideoProps> = (props) => {
               ) : null}
               <TransitionSeries.Sequence
                 durationInFrames={scene.durationInFrames}
+                premountFor={PREMOUNT_FRAMES}
               >
                 {views[i]}
               </TransitionSeries.Sequence>
