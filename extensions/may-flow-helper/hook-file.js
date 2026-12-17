@@ -3,6 +3,7 @@
 ;(() => {
   if (window.__mayFileHook) return
   window.__mayFileHook = true
+  document.documentElement.dataset.mayFileHook = "1"
   const orig = HTMLInputElement.prototype.click
   HTMLInputElement.prototype.click = function () {
     if (this.type === "file" && document.documentElement.dataset.mayCatchFile === "1") {

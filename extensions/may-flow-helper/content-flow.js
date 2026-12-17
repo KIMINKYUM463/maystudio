@@ -285,6 +285,16 @@
       }
     }
     if (!btn) return false
+    // 도우미를 새로 깔거나 ↻ 한 뒤 Flow 탭을 새로고침하지 않으면 파일 칸 잡기가 없다 → 탭을 새로고침하고 이어서 (메이 12/17 may 계정)
+    const lastReload = Number(sessionStorage.getItem("mayHookReload") || 0)
+    if (document.documentElement.dataset.mayFileHook !== "1" && Date.now() - lastReload > 5 * 60 * 1000) {
+      sessionStorage.setItem("mayHookReload", String(Date.now()))
+      log("Flow 탭에 도우미가 아직 연결되지 않아 새로고침하고 이어서 할게요")
+      await sleep(500)
+      location.reload()
+      await sleep(60000)
+      return false
+    }
     document.querySelectorAll("input[data-may-caught]").forEach((i) => i.removeAttribute("data-may-caught"))
     document.documentElement.dataset.mayCatchFile = "1"
     btn.click()
@@ -293,8 +303,16 @@
     delete document.documentElement.dataset.mayCatchFile
     if (!input) { await closePicker(); return false }
     setInputFile(input, file)
+    // 사진이 많은 계정은 「오래된 순」 목록 맨 아래라 안 보인다 → 검색칸에 이름을 넣어 걸러서 확인 (메이 12/17 may 계정)
+    const filter = () => {
+      const s = assetSearch()
+      if (!s || s.value === baseName(file.name)) return
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(s, baseName(file.name))
+      s.dispatchEvent(new Event("input", { bubbles: true }))
+    }
     for (let k = 0; k < 60; k++) {
       await sleep(1000)
+      if (k % 5 === 2) filter()
       if (findAssetOption(file.name)) { await closePicker(); return true }
     }
     await closePicker()
