@@ -285,7 +285,6 @@
       }
     }
     if (!btn) return false
-    await send({ type: "hook-file-input" }).catch(() => {})
     document.querySelectorAll("input[data-may-caught]").forEach((i) => i.removeAttribute("data-may-caught"))
     document.documentElement.dataset.mayCatchFile = "1"
     btn.click()
