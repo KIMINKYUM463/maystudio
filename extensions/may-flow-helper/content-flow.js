@@ -303,8 +303,16 @@
     delete document.documentElement.dataset.mayCatchFile
     if (!input) { await closePicker(); return false }
     setInputFile(input, file)
+    // 사진이 많은 계정은 「오래된 순」 목록 맨 아래라 안 보인다 → 검색칸에 이름을 넣어 걸러서 확인 (메이 12/17 may 계정)
+    const filter = () => {
+      const s = assetSearch()
+      if (!s || s.value === baseName(file.name)) return
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(s, baseName(file.name))
+      s.dispatchEvent(new Event("input", { bubbles: true }))
+    }
     for (let k = 0; k < 60; k++) {
       await sleep(1000)
+      if (k % 5 === 2) filter()
       if (findAssetOption(file.name)) { await closePicker(); return true }
     }
     await closePicker()
