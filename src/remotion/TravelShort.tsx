@@ -172,7 +172,7 @@ const ReviewCover: React.FC<{
             "linear-gradient(180deg, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0) 45%)",
         }}
       />
-      <Logo src={props.logoSrc} top={290} />
+      <Logo src={props.logoSrc} top={290} scale={props.style.logoScale} />
       <div
         style={{
           position: "absolute",
@@ -310,7 +310,7 @@ export const CarouselSlideStill: React.FC<CarouselProps> = (props) => {
           }}
         />
       ) : null}
-      <Logo src={props.logoSrc} height={120} top={40} left={40} />
+      <Logo src={props.logoSrc} height={120} top={40} left={40} scale={props.style.logoScale} />
       {style.showAdLabel ? <CornerAdLabel top={48} size={26} /> : null}
       {slide.text ? (
         <div

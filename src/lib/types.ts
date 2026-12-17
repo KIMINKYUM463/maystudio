@@ -358,6 +358,8 @@ export const styleSchema = z.object({
   /** 채널 로고 자리 (메이 12/15 「지금 위치 말고 하나 더 · 제미나이 워터마크 자리에 딱 맞게」): 왼쪽 위(기본) 또는
    *  오른쪽 아래 = Flow(제미나이) 영상의 ✦ 워터마크 자리를 덮는 곳. 영상에만 적용. */
   logoPosition: z.enum(["top-left", "gemini"]).default("top-left"),
+  /** 채널 로고 크기 배율 (메이 12/17 수강생 「로고가 너무 크게 나와요 · 크기 조정」): 1 = 기본(영상 높이 180px). */
+  logoScale: z.number().min(0.3).max(1.5).default(1),
   /** Channel logo drawn top-left on the reel, cover and carousel; server-managed like bgmFile. */
   logoFile: z.string().optional(),
   bgmVolume: z.number().min(0).max(1).default(0.25),

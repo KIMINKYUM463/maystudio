@@ -315,29 +315,38 @@ const SOFT_SHADOW = "0 1px 6px rgba(0,0,0,0.55)";
 /** 메이 12/15 「채널 로고는 올리면 불투명도 70%」→「90」: 영상 안 채널 로고(상단·하단). 커버 로고는 그대로 100%. */
 export const CHANNEL_LOGO_OPACITY = 0.9;
 
-export const Logo: React.FC<{ src: string | null; height?: number; top?: number; left?: number; right?: number; opacity?: number }> = ({
+export const Logo: React.FC<{ src: string | null; height?: number; top?: number; left?: number; right?: number; opacity?: number; scale?: number }> = ({
   src,
   height = 140,
   top = 70,
   left,
   right,
   opacity,
-}) =>
-  src ? (
+  scale = 1,
+}) => {
+  if (!src) return null;
+  // 메이 12/17 수강생 「로고가 너무 크게 나와요」: 높이만 맞추면 가로로 긴 로고는 화면 반을 덮었다 → 크기 배율(style.logoScale) +
+  // 가로는 높이의 2.5배 안(그 안에서 비율 그대로 줄임)
+  const h = Math.round(height * scale);
+  const onRight = right !== undefined;
+  return (
     <Img
       src={src}
       style={{
         position: "absolute",
         top,
-        left: left ?? (right === undefined ? 48 : undefined),
+        left: left ?? (onRight ? undefined : 48),
         right,
-        height,
-        width: "auto",
+        height: h,
+        width: Math.round(h * 2.5),
+        objectFit: "contain",
+        objectPosition: onRight ? "right top" : "left top",
         opacity,
         filter: "drop-shadow(0 2px 8px rgba(0,0,0,0.35))",
       }}
     />
-  ) : null;
+  );
+};
 
 /**
  * 오른쪽 아래 로고 (메이 12/15 「하단도 우 80 아래 100」): 높이 180이면 가운데가 약 (890, 1730)이라
@@ -472,7 +481,7 @@ export const Overlay: React.FC<{ style: Style; theme: Theme; logoSrc: string | n
   theme.overlay === "corner" ? (
     <AbsoluteFill style={{ pointerEvents: "none" }}>
       {/* 메이 12/15 「원래 자리도 다시」: 허지니 영상처럼 왼쪽 위, 화면 폭 약 20% (1080 기준 x 80 · y 100), 크기는 오른쪽 아래와 같은 높이 180 (메이 12/15 「높이를 180으로」). */}
-      <ChannelLogo style={style} src={logoSrc} corner={<Logo src={logoSrc} height={180} top={100} left={80} opacity={CHANNEL_LOGO_OPACITY} />} />
+      <ChannelLogo style={style} src={logoSrc} corner={<Logo src={logoSrc} height={180} top={100} left={80} opacity={CHANNEL_LOGO_OPACITY} scale={style.logoScale} />} />
       {/* 메이 12/15 「광고는 모두 메이스타일 광고 위치·크기·글자체로 통일」: 자막 스타일과 상관없이 [광고]. */}
       {style.showAdLabel ? <MayAdLabel /> : null}
       {style.showAdLabelLeft ? <MayAdLabel left /> : null}
@@ -500,7 +509,7 @@ export const Overlay: React.FC<{ style: Style; theme: Theme; logoSrc: string | n
 
 const PillOverlay: React.FC<{ style: Style; logoSrc: string | null }> = ({ style, logoSrc }) => (
   <AbsoluteFill style={{ pointerEvents: "none" }}>
-    <ChannelLogo style={style} src={logoSrc} corner={<Logo src={logoSrc} height={110} top={110} right={56} opacity={CHANNEL_LOGO_OPACITY} />} />
+    <ChannelLogo style={style} src={logoSrc} corner={<Logo src={logoSrc} height={110} top={110} right={56} opacity={CHANNEL_LOGO_OPACITY} scale={style.logoScale} />} />
     {style.showAdLabel ? <MayAdLabel /> : null}
       {style.showAdLabelLeft ? <MayAdLabel left /> : null}
     {style.watermark ? (

@@ -491,7 +491,7 @@ export function StyleStep({
       <Card>
         <SectionTitle
           title="채널 로고"
-          description="영상·썸네일·캐러셀 왼쪽 위에 들어가요. 한 번 올리면 새로 만드는 숏폼에도 자동으로 들어가요. (배경 없는 PNG 권장)"
+          description="영상·썸네일·캐러셀 왼쪽 위에 들어가요. 한 번 올리면 새로 만드는 숏폼에도 자동으로 들어가요. 배경 없는 PNG, 정사각형(500×500px 이상) 권장 · 가로로 긴 로고는 가로 2.5배까지로 줄여서 들어가요."
           action={
             <div className="flex gap-2">
               {style.logoFile ? (
@@ -549,6 +549,23 @@ export function StyleStep({
               />
               {style.logoPosition === "gemini" ? (
                 <p className="text-xs text-faint">오른쪽 아래에 들어가서 Flow 무료 계정 영상의 ✦ 워터마크를 가려요. 썸네일은 그대로예요.</p>
+              ) : null}
+              {/* 메이 12/17 수강생 「로고가 너무 크게 나와요 · 크기 조정」 */}
+              <label className="mt-2 flex items-center gap-3 text-xs font-semibold text-muted">
+                <span className="w-24 shrink-0">로고 크기 {Math.round((style.logoScale ?? 1) * 100)}%</span>
+                <input
+                  type="range"
+                  min={30}
+                  max={150}
+                  step={5}
+                  className="w-40"
+                  aria-label="로고 크기"
+                  value={Math.round((style.logoScale ?? 1) * 100)}
+                  onChange={(e) => setStyle({ logoScale: Number(e.target.value) / 100 })}
+                />
+              </label>
+              {style.logoPosition === "gemini" ? (
+                <p className="text-xs text-faint">하단 위치는 워터마크를 가려야 해서 크기가 고정이에요. 크기 조절은 상단·썸네일에 들어가요.</p>
               ) : null}
             </div>
           </div>
