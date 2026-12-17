@@ -785,7 +785,7 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
 
 // 확장을 설치·새로고침하면 열려 있는 메이 화면에 다리 스크립트를 다시 넣는다(화면 새로고침 없이 바로 쓰게)
 chrome.runtime.onInstalled.addListener(async () => {
-  const tabs = await chrome.tabs.query({ url: chrome.runtime.getManifest().content_scripts[1].matches })
+  const tabs = await chrome.tabs.query({ url: chrome.runtime.getManifest().content_scripts.find((c) => c.js.includes("content-app.js")).matches })
   for (const tab of tabs) {
     chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content-app.js"] }).catch(() => {})
   }
