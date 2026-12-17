@@ -249,15 +249,20 @@ async function writeMayScript(project: Project, scenes: Scene[], settings: Setti
     }
     throw last instanceof Error ? last : new Error("AI가 대본을 돌려주지 않았습니다.");
   };
-  let script = await ask(buildMayUserPrompt(project)).catch((error) => {
+  // 메이 12/18 「우리 대본엔 저장해두세요가 있는데 왜 하나도 없어?」: 클로드 노트는 6편 중 2편을 이유 붙인 저장 권유로 끝낸다.
+  // 사이트는 한 번에 1편이라 비율이 사라졌다 → 약 3편 중 1편은 저장 권유로 끝내라고 지시한다.
+  const endWithSave = scriptEnding.saveRate > Math.random();
+  const savePrompt = endWithSave ? `\n\n${MAY_SAVE_ENDING}` : "";
+  let script = await ask(buildMayUserPrompt(project) + savePrompt).catch((error) => {
     throw new Error(`AI가 대본을 돌려주지 않았습니다. (${error instanceof Error ? error.message : String(error)})`);
   });
-  const polished = await ask(`${CLAUDE_STYLE_POLISH_PROMPT}
+  const keepEnd = endWithSave ? " 끝 문장의 「저장해 두세요」는 그대로 둬." : "";
+  const polished = await ask(`${CLAUDE_STYLE_POLISH_PROMPT}${keepEnd}
 
 ${script}`).catch(() => "");
   if (polished) script = polished;
   if (scriptChars(script) > MAY_MAX_CHARS) {
-    const shorter = await ask(`${MAY_SHORTEN_PROMPT}
+    const shorter = await ask(`${MAY_SHORTEN_PROMPT}${keepEnd}
 
 ${script}`).catch(() => "");
     if (shorter) script = shorter;
@@ -275,6 +280,12 @@ ${script}`).catch(() => "");
   }
   return { overrides, hashtags: [], drop };
 }
+
+/** 저장 권유로 끝낼 비율 (메이 12/18: 클로드 노트 6편 중 2편). Tests set it to 0 or 1. */
+export const scriptEnding = { saveRate: 1 / 3 };
+
+const MAY_SAVE_ENDING =
+  "[이번 대본의 끝 문장] 앞에서 말한 혜택이나 지금 계절을 이유로 붙여 「~면 저장해 두세요」로 끝낸다. 예: 「올겨울 온천 고민 중이면 저장해 두세요」「아이랑 갈 겨울 숙소 찾는다면 꼭 저장해 두세요」. 「저장」만 덩그러니 말하지 말고 누가·왜 저장할지를 같은 문장에 넣는다.";
 
 /** Waits between script tries (busy Gemini). Tests set these to 0. */
 export const llmRetry = { waitsMs: [5_000, 15_000] };
