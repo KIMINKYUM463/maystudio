@@ -651,6 +651,30 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           },
         })
         return { ok: true }
+      case "hook-file-input":
+        // 12/17 새 Flow: 사진 올리기 칸(input type=file)을 처음 한 번만 화면에 붙이고, 다음부턴 화면 밖 칸을 다시 눌러 파일 창을 연다
+        // → 도우미가 표시해 둔 동안(data-may-catch-file) 눌리는 파일 칸은 창을 열지 않고 화면에 붙여 두어 도우미가 파일을 넣게 한다
+        await chrome.scripting.executeScript({
+          target: { tabId: sender.tab.id },
+          world: "MAIN",
+          func: () => {
+            if (window.__mayFileHook) return
+            window.__mayFileHook = true
+            const orig = HTMLInputElement.prototype.click
+            HTMLInputElement.prototype.click = function () {
+              if (this.type === "file" && document.documentElement.dataset.mayCatchFile === "1") {
+                this.setAttribute("data-may-caught", "1")
+                if (!this.isConnected) {
+                  this.style.display = "none"
+                  document.body.appendChild(this)
+                }
+                return
+              }
+              return orig.apply(this, arguments)
+            }
+          },
+        })
+        return { ok: true }
       case "sleep":
         // Flow 탭이 뒤로 가면 그 탭의 setTimeout 이 1분에 한 번까지 느려진다 → 기다리기는 도우미 본체가 대신 잰다
         await new Promise((r) => setTimeout(r, Math.max(0, Math.min(Number(msg.ms) || 0, 60_000))))

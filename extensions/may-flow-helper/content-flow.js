@@ -285,9 +285,13 @@
       }
     }
     if (!btn) return false
+    await send({ type: "hook-file-input" }).catch(() => {})
+    document.querySelectorAll("input[data-may-caught]").forEach((i) => i.removeAttribute("data-may-caught"))
+    document.documentElement.dataset.mayCatchFile = "1"
     btn.click()
     let input = null
-    for (let k = 0; k < 10 && !(input = imageInputs().pop()); k++) await sleep(300)
+    for (let k = 0; k < 10 && !(input = document.querySelector("input[data-may-caught]") || imageInputs().pop()); k++) await sleep(300)
+    delete document.documentElement.dataset.mayCatchFile
     if (!input) { await closePicker(); return false }
     setInputFile(input, file)
     for (let k = 0; k < 60; k++) {
