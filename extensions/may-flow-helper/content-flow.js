@@ -471,7 +471,12 @@
       return src && /googleusercontent|ggpht|storage\.googleapis|labs\.google|flow\.google\.com\/asb\/|^blob:|^data:image/.test(src) && big
     })
   const currentImageKeys = () => resultImages().map(imgKey)
+  // 12/17 새 Flow: 만드는 동안 대화창에 흐린 미리보기(올린 사진)가 먼저 뜬다 → 「중지」 버튼이 있거나 「생성 중」이면 아직 결과가 아니다
+  const stillGenerating = () =>
+    findButtons(/중지|^stop$|stop_circle/i).some((b) => /중지|stop/i.test(b.getAttribute("aria-label") || b.textContent || "")) ||
+    /생성 중\s*·|Generating/i.test((document.querySelector("main") || document.body).innerText.slice(-3000))
   function newImage(baseline) {
+    if (stillGenerating()) return null
     const seen = new Set(baseline)
     // 세로(9:16)로 만든 결과를 먼저
     const fresh = resultImages().filter((img) => !seen.has(imgKey(img)) && isFresh(img))
