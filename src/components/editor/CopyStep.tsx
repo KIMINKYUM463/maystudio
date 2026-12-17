@@ -9,9 +9,7 @@ import { api, errorMessage, shortLinkUrl } from "@/lib/client/api";
 import type { Project } from "@/lib/types";
 import {
   buildCopy,
-  COUPANG_DISCLOSURE,
   fillDmLink,
-  hasDisclosure,
   hookLineFor,
   MAX_HASHTAGS,
   normalizeTag,
@@ -112,12 +110,6 @@ export function CopyStep({ project, editor }: StepProps) {
         <p className="mt-1 text-right text-xs text-faint">
           {copy.caption.length.toLocaleString()} / {CAPTION_LIMIT.toLocaleString()}
         </p>
-        {copy.caption && !hasDisclosure(copy.caption) ? (
-          <p className="mt-2 text-xs text-warning">
-            캡션에 대가성(광고) 문구가 없어요. 제휴 콘텐츠는 캡션에 수수료를 받는다는 사실을 밝혀야 해요.
-            {product.platform === "coupang" ? ` 쿠팡 파트너스 문구: "${COUPANG_DISCLOSURE}"` : ""}
-          </p>
-        ) : null}
       </Card>
 
       <Card>
