@@ -66,10 +66,13 @@ function checklist(project: Project) {
   ];
 }
 
-export function ExportStep({ project, renderer }: StepProps & { renderer: RenderStarter }) {
+export function ExportStep({ project, renderer, goVoice }: StepProps & { renderer: RenderStarter }) {
   const { render } = project;
   const items = checklist(project);
   const blocked = items.some((i) => i.required && !i.ok);
+  // 메이 12/17: 5단계에서 「나레이션 생성」을 안 누르고 오면 소리 없는 영상이 조용히 만들어졌다 → 막지 말고 두 가지 중에 고르게
+  const voiceMissing =
+    project.voice.provider !== "none" && project.scenes.some((s) => s.narration.trim() && !s.audioFile) && !renderer.active;
   const seconds = formatDuration(videoDurationInFrames(buildVideoProps(project, (f) => f)));
   const version = render.finishedAt;
   const [videoRetry, setVideoRetry] = useState(0);
@@ -119,17 +122,35 @@ export function ExportStep({ project, renderer }: StepProps & { renderer: Render
           title="MP4 만들기"
           description={RENDER_LABELS[render.status]}
           action={
-            <Button
-              variant="primary"
-              size="lg"
-              onClick={() => void renderer.start()}
-              loading={renderer.starting || renderer.active}
-              disabled={blocked}
-            >
-              {renderer.active ? `${Math.round(render.progress * 100)}%` : render.status === "done" ? "다시 렌더링" : "영상 만들기"}
-            </Button>
+            voiceMissing ? null : (
+              <Button
+                variant="primary"
+                size="lg"
+                onClick={() => void renderer.start()}
+                loading={renderer.starting || renderer.active}
+                disabled={blocked}
+              >
+                {renderer.active ? `${Math.round(render.progress * 100)}%` : render.status === "done" ? "다시 렌더링" : "영상 만들기"}
+              </Button>
+            )
           }
         />
+        {voiceMissing ? (
+          <div className="mb-3 rounded-xl border border-warning/40 bg-warning/10 p-3">
+            <p className="text-sm font-bold">아직 나레이션(음성)이 없어요</p>
+            <p className="mt-1 text-xs text-muted">이대로 만들면 소리 없이 자막만 들어간 영상이 돼요. 어떻게 할까요?</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {goVoice ? (
+                <Button variant="primary" onClick={goVoice}>
+                  나레이션 만들러 가기
+                </Button>
+              ) : null}
+              <Button variant="secondary" onClick={() => void renderer.start()} loading={renderer.starting} disabled={blocked}>
+                {render.status === "done" ? "음성 없이 다시 만들기" : "음성 없이 만들기"}
+              </Button>
+            </div>
+          </div>
+        ) : null}
         {renderer.active ? <ProgressBar value={render.progress} /> : null}
         {render.status === "error" && render.error ? (
           <pre className="mt-2 max-h-40 overflow-auto rounded-xl bg-danger/10 p-3 text-xs whitespace-pre-wrap text-danger">

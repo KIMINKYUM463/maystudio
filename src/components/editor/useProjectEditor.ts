@@ -144,4 +144,6 @@ export type StepProps = {
   settings: MaskedSettings | null;
   /** Jumps to the video-editor popup (after voice is generated). */
   openEditor?: () => void;
+  /** Closes the video editor and goes to 스타일·음성 (메이 12/17: 나레이션 없이 영상 만들기를 누르면 고르게). */
+  goVoice?: () => void;
 };
