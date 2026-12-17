@@ -565,7 +565,7 @@ export function StyleStep({
                 />
               </label>
               {style.logoPosition === "gemini" ? (
-                <p className="text-xs text-faint">하단 위치는 워터마크를 가려야 해서 크기가 고정이에요. 크기 조절은 상단·썸네일에 들어가요.</p>
+                <p className="text-xs text-faint">하단은 워터마크를 가려야 해서 60%보다 작게는 줄지 않아요.</p>
               ) : null}
             </div>
           </div>
