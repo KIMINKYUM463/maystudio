@@ -40,7 +40,7 @@ const Bold: React.FC<CoverProps> = ({ imageSrc, text, props }) => {
     <AbsoluteFill style={{ background: "#000" }}>
       <Photo src={imageSrc} />
       <AbsoluteFill style={{ background: "linear-gradient(180deg,rgba(0,0,0,.45) 0%,rgba(0,0,0,0) 55%)" }} />
-      <Logo src={props.logoSrc} top={290} />
+      <Logo src={props.logoSrc} top={290} scale={props.style.logoScale} />
       <div style={{ position: "absolute", top: "38%", width: "100%", padding: "0 60px", transform: "translateY(-50%)", textAlign: "center" }}>
         {lines(text).map((line, i, all) => (
           <div
@@ -73,7 +73,7 @@ const Magazine: React.FC<CoverProps> = ({ imageSrc, text, props }) => {
     <AbsoluteFill style={{ background: "#000" }}>
       <Photo src={imageSrc} />
       <AbsoluteFill style={{ background: "linear-gradient(180deg,rgba(0,0,0,.25) 0%,rgba(0,0,0,0) 30%,rgba(0,0,0,0) 45%,rgba(0,0,0,.78) 88%)" }} />
-      <Logo src={props.logoSrc} top={290} />
+      <Logo src={props.logoSrc} top={290} scale={props.style.logoScale} />
       <div style={{ position: "absolute", left: 80, right: 80, bottom: 380, color: "#fff" }}>
         {region ? (
           <div style={{ display: "flex", alignItems: "center", gap: 20, fontFamily: FONT.sans, fontWeight: 700, fontSize: 36, letterSpacing: "0.18em", opacity: 0.92 }}>
@@ -98,7 +98,7 @@ const Card: React.FC<CoverProps> = ({ imageSrc, text, props }) => {
   return (
     <AbsoluteFill style={{ background: "#000" }}>
       <Photo src={imageSrc} />
-      <Logo src={props.logoSrc} top={290} />
+      <Logo src={props.logoSrc} top={290} scale={props.style.logoScale} />
       <div
         style={{
           position: "absolute",
@@ -136,7 +136,7 @@ const Price: React.FC<CoverProps> = ({ imageSrc, text, props }) => {
     <AbsoluteFill style={{ background: "#000" }}>
       <Photo src={imageSrc} />
       <AbsoluteFill style={{ background: "radial-gradient(ellipse 90% 55% at 50% 50%,rgba(0,0,0,.55) 0%,rgba(0,0,0,.15) 100%)" }} />
-      <Logo src={props.logoSrc} top={290} />
+      <Logo src={props.logoSrc} top={290} scale={props.style.logoScale} />
       <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", gap: 56, padding: "0 70px" }}>
         <div style={{ fontFamily: FONT.sans, fontWeight: 900, fontSize: size, lineHeight: 1.2, color: "#fff", textAlign: "center", letterSpacing: "-0.03em", textShadow: "0 4px 20px rgba(0,0,0,.5)", wordBreak: "keep-all" }}>
           {lines(text).map((line, i) => (
@@ -194,7 +194,7 @@ const Frame: React.FC<CoverProps> = ({ imageSrc, text, props }) => {
       >
         <Photo src={imageSrc} />
       </div>
-      <Logo src={props.logoSrc} top={290} right={70} height={110} />
+      <Logo src={props.logoSrc} top={290} right={70} height={110} scale={props.style.logoScale} />
       <div style={{ position: "absolute", top: 1270, left: 90, right: 90, textAlign: "center", color: "#3a2e22" }}>
         <div style={{ fontFamily: FONT.serif, fontWeight: 800, fontSize: size, lineHeight: 1.3, letterSpacing: "-0.02em", wordBreak: "keep-all" }}>
           {lines(text).map((line, i) => (
@@ -219,7 +219,7 @@ const Split: React.FC<CoverProps> = ({ imageSrc, text, props }) => {
       <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: 1080 }}>
         <Photo src={imageSrc} />
       </div>
-      <Logo src={props.logoSrc} top={290} />
+      <Logo src={props.logoSrc} top={290} scale={props.style.logoScale} />
       <div style={{ position: "absolute", top: 1080, left: 0, right: 0, height: 600, padding: "0 70px", display: "flex", flexDirection: "column", justifyContent: "center", color: "#fff", fontFamily: FONT.sans }}>
         <div style={{ fontWeight: 900, fontSize: size, lineHeight: 1.18, letterSpacing: "-0.03em", wordBreak: "keep-all" }}>
           {lines(text).map((line, i) => (
