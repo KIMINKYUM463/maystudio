@@ -235,6 +235,72 @@
     return !chatText(chatBox())
   }
 
+  // ---- 올린 사진을 대화에 붙이기 (메이 12/17) ----
+  // 이름만 글로 적어 보내면 Flow가 사진을 못 찾고 글만 보고 새로 그렸다(다른 사진 두 장에서 똑같은 눈 덮인 산장이 나옴).
+  // 입력칸 끝에 「@」를 넣으면 애셋 고르기 창이 뜬다 → 파일 이름으로 찾아 고르고 「프롬프트에 추가」 → 입력칸에 사진 칩이 붙는다.
+  const caretToEnd = (box) => {
+    box.focus()
+    const range = document.createRange()
+    range.selectNodeContents(box.querySelector("p:last-of-type") || box)
+    range.collapse(false)
+    const sel = window.getSelection()
+    sel.removeAllRanges()
+    sel.addRange(range)
+  }
+  const assetSearch = () => [...document.querySelectorAll('input[aria-label="애셋 검색"], input[placeholder="애셋 검색"], input[aria-label*="asset" i]')].find(isVisible)
+  const chipNames = (box) => [...(box || chatBox() || document).querySelectorAll(".mention-chip")].map((c) => (c.textContent || "").trim())
+  const baseName = (n) => n.replace(/\.(jpe?g|png|webp)$/i, "")
+  async function appendText(text) {
+    const box = chatBox()
+    if (!box) return false
+    caretToEnd(box)
+    document.execCommand("insertText", false, text)
+    await sleep(200)
+    return true
+  }
+  async function attachMention(name) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const box = chatBox()
+      if (!box) return false
+      const before = chipNames(box).filter((t) => baseName(t) === baseName(name)).length
+      caretToEnd(box)
+      document.execCommand("insertText", false, " @")
+      let search = null
+      for (let i = 0; i < 15 && !(search = assetSearch()); i++) await sleep(200)
+      if (!search) {
+        await trusted({ type: "trusted-text", text: "@" })
+        for (let i = 0; i < 15 && !(search = assetSearch()); i++) await sleep(200)
+      }
+      if (!search) {
+        log(`사진 고르기 창이 안 열렸어요 (${name}).`)
+        continue
+      }
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(search, baseName(name))
+      search.dispatchEvent(new Event("input", { bubbles: true }))
+      let option = null
+      for (let i = 0; i < 25 && !option; i++) {
+        await sleep(400)
+        option = [...document.querySelectorAll('[role="option"]')].find((o) => isVisible(o) && baseName((o.innerText || "").split("\n")[0].trim()) === baseName(name))
+      }
+      if (!option) {
+        log(`Flow 미디어에서 ${name} 을(를) 못 찾았어요.`)
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+        await sleep(500)
+        continue
+      }
+      option.click()
+      await sleep(700)
+      const add = findButtons(/프롬프트에 추가|add to prompt/i).find(isVisible)
+      if (add) add.click()
+      for (let i = 0; i < 10; i++) {
+        await sleep(300)
+        if (chipNames().filter((t) => baseName(t) === baseName(name)).length > before) return true
+      }
+      log(`${name} 을(를) 입력칸에 붙이지 못했어요. 다시 해 볼게요.`)
+    }
+    return false
+  }
+
   // ---- 사진 올리기 ----
   async function jobImageFile(job, name) {
     const blob = await (await fetch(job.imageDataUrl)).blob()
@@ -834,7 +900,22 @@
           : `Use only the image named ${job.fileName} (the photo I uploaded just now) as the starting frame ` +
             `and generate exactly 1 video in vertical 9:16 portrait, 3 seconds long, with no sound (silent, no audio, no music). ` +
             `Do not ask me any questions, just start generating. Video prompt: ${job.prompt.replace(/\s+/g, " ")}`
-      if (!(await fillChat(message)) || !(await submitChat())) {
+      // 사진을 입력칸에 칩으로 붙여서 보낸다 (가족 사진 → 고칠 사진 순서)
+      let filled = await fillChat(message)
+      if (filled) {
+        let attached = true
+        if (job.refName) {
+          await appendText(" Family photo (attached):")
+          attached = (await attachMention(job.refName)) && attached
+        }
+        await appendText(job.kind === "image" ? " Photo to edit (attached):" : " Starting frame (attached):")
+        attached = (await attachMention(job.fileName)) && attached
+        if (!attached) {
+          log(`${index + 1}번: 사진을 입력칸에 붙이지 못해 이름으로만 보내요. 결과가 원본과 다른 장소면 다시 만들어 주세요.`)
+          diagnose("attach")
+        }
+      }
+      if (!filled || !(await submitChat())) {
         diagnose("send")
         await update(job, { error: "보내기 버튼을 못 눌렀어요. Flow 대화창의 → 를 직접 누르면 이어서 진행해요." })
         // 사용자가 → 를 직접 누를 수 있게 1분 더 기다린다

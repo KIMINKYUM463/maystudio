@@ -356,7 +356,9 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
           // (메이 12/10 「가족 사진은 화질이 왜이래?」). Video jobs animate the current picture.
           imageDataUrl:
             kind === "image"
-              ? await photoDataUrl(projectFileUrl(project.id, asset.preSeasonFile ?? asset.file))
+              ? // 메이 12/17: 가로 원본을 그대로 보내면 Flow가 세로로 바꾸면서 장소를 새로 지어냈다 → 영상처럼 9:16으로 먼저 자른다
+                // (계절 지시문도 「이미 9:16으로 잘린 사진」이라고 말한다). 이미 세로인 사진은 그대로.
+                await verticalPhotoDataUrl(projectFileUrl(project.id, asset.preSeasonFile ?? asset.file), await photoFocusX(project.id, asset))
               : await verticalPhotoDataUrl(projectFileUrl(project.id, asset.file), await photoFocusX(project.id, asset)),
           prompt: (() => {
             const own = kind === "image" && asset.imagePromptKo?.trim() ? ` The creator's own description of this picture (Korean, follow it first): ${asset.imagePromptKo.trim()}` : "";
