@@ -1012,25 +1012,21 @@
       }
       // Flow 생성 실패(「문제가 발생했습니다. 다시 시도해 주세요」+「계속」) → 두 번까지 「계속」을 눌러 다시 시도,
       // 그래도 안 되면 이 사진만 실패로 넘기고 다음 사진으로 (메이 12/10)
-      // 12/17 새 Flow: 실패는 대화창에 오류 카드(.chat-error-card)로 뜨고, 끝 3줄은 입력칸 안내 글자라 글자로는 못 봤다 → 보낸 뒤 새로 생긴 오류 카드로 본다
+      // 12/17 새 Flow: 실패는 대화창에 오류 카드(.chat-error-card)로 뜨고, 끝 3줄은 입력칸 안내 글자라 글자로는 못 봤다 → 보낸 뒤 새로 생긴 오류 카드로 본다.
+      // 메이 12/17 「다시 시도가 나오면 또 눌러도 안 돼, 새 프로젝트로 열어야 해」 → 「다시 시도」는 누르지 않고, 이 사진을 대기로 돌린 뒤
+      // Flow 첫 화면으로 가서 새 프로젝트를 만들고 그 사진부터 이어 간다. 새 프로젝트에서도 두 번 실패하면 그 사진만 실패로 넘긴다.
       const newErrorCard = chatErrorCards().length > (job.errCards ?? chatErrorCards().length)
       if (newErrorCard || /문제가 발생했습니다|Something went wrong|오류가 발생했습니다/.test(lastChatReply())) {
-        const lastCard = chatErrorCards().pop()
-        const retry = (lastCard ? findButtons(/^(계속|다시 시도|Retry|Try again|Continue)$/i, lastCard.parentElement || lastCard) : []).pop() || findButtons(/^(계속|다시 시도|Retry|Try again|Continue)$/i).pop()
-        if (retry && (job.retries || 0) < 2) {
-          job.retries = (job.retries || 0) + 1
-          log(`${index + 1}번: Flow 생성 실패 → '계속'을 눌러 다시 시도해요 (${job.retries}/2)`)
-          if (!(await trustedClick(retry))) (retry).click()
-          job.errCards = chatErrorCards().length
-          await update(job, { errCards: job.errCards, retries: job.retries })
-          await sleep(8000)
-          continue
-        }
-        if ((job.retries || 0) >= 2) {
-          log(`${index + 1}번: Flow에서 두 번 다시 해도 실패했어요. 이 사진은 넘기고 다음으로 가요.`)
-          await update(job, { status: "failed", error: "Flow에서 생성이 계속 실패했어요.", sentAt: 0, fileName: "", refName: "", retries: 0 })
+        const tries = (job.newProjectTries || 0) + 1
+        if (tries > 2) {
+          log(`${index + 1}번: 새 프로젝트에서도 Flow가 계속 실패했어요. 이 사진은 넘기고 다음으로 가요.`)
+          await update(job, { status: "failed", error: "Flow에서 생성이 계속 실패했어요.", sentAt: 0, fileName: "", refName: "", retries: 0, newProjectTries: 0 })
           return
         }
+        log(`${index + 1}번: Flow에 「문제가 발생했습니다」가 떠서 새 프로젝트를 만들어 이 사진부터 다시 해요 (${tries}/2)`)
+        await update(job, { status: "queued", sentAt: 0, fileName: "", refName: "", retries: 0, errCards: null, baseline: [], thumbBaseline: [], newProjectTries: tries })
+        location.href = "https://flow.google.com/"
+        return "stop"
       }
       // 크레딧이 모자라면 Flow 는 질문처럼 답하고 영상을 안 만든다 → 기다리지 말고 멈추고 알린다 (메이 12/10: 개인 계정 2크레딧에서 멈춰 있었음)
       if (/need \d+ credits|only have \d+ credits|not enough credits|get more credits|크레딧이 (부족|모자)/i.test(lastChatReply())) {
@@ -1144,6 +1140,18 @@
     try {
       rememberApprovals()
       // 12/17: 새로고침 직후엔 입력칸이 늦게 생긴다 → 20초까지 기다리고, 그래도 없으면 「만드는 중」 표시를 풀어 다시 누를 수 있게
+      // 메이 12/17: Flow 첫 화면(프로젝트 목록)에서 눌렀거나, 「문제가 발생했습니다」로 새 프로젝트가 필요해 첫 화면으로 왔으면 도우미가 새 프로젝트를 만든다
+      if (!/\/project\//.test(location.pathname)) {
+        for (let i = 0; i < 15; i++) {
+          const btn = findButtons(/새 프로젝트|New project/i).pop()
+          if (btn) {
+            log("Flow 새 프로젝트를 만들어요.")
+            if (!(await trustedClick(btn))) btn.click()
+            break
+          }
+          await sleep(1000)
+        }
+      }
       for (let i = 0; i < 20 && !chatBox(); i++) await sleep(1000)
       if (!chatBox()) {
         await send({ type: "generation-finished" })
