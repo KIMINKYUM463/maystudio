@@ -1032,6 +1032,15 @@
       otherPrompts = ((await state()).batch?.jobs || []).filter((j) => j.jobId !== job.jobId).map((j) => norm(j.prompt).slice(0, 60))
       const others = ((await state()).batch?.jobs || []).filter((j) => j.jobId !== job.jobId).flatMap((j) => j.claimed || [])
       let video = job.kind === "image" ? newImage([...(job.baseline || []), ...others]) : newVideo([...(job.baseline || []), ...others])
+      // 12/17 새 Flow: 보내고 나면 「전체 미디어」 화면의 작은 대화창에 머무는데, 여기엔 다 만든 결과가 안 뜬다 → 20초 지나면 그 대화를 연다
+      if (!video && !location.pathname.includes("/chat/") && Date.now() - (job.sentAt || 0) > 20000) {
+        const chat = [...document.querySelectorAll('a[href*="/chat/"]')].find(isVisible)
+        if (chat) {
+          log(`${index + 1}번: 결과를 보려고 Flow 대화를 열어요.`)
+          if (!(await trustedClick(chat))) chat.click()
+          await sleep(3000)
+        }
+      }
       if (!video && job.kind !== "image") {
         // 새 결과 썸네일이 생겼으면 마우스를 올려 영상을 불러온다
         const thumbs = resultThumbs()
