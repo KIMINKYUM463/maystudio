@@ -468,8 +468,13 @@
       // Flow가 만든 결과(구글 저장소·blob). 작은 아이콘·프로필 사진은 뺀다
       // 대화창 안 결과는 작은 미리보기(가로 300px 안팎)로 뜬다 → 200px 이상이면 결과로 본다 (메이 12/10: 만들어졌는데 못 가져옴)
       const big = Math.max(img.naturalWidth || 0, img.getBoundingClientRect().width || 0) >= 200 && Math.max(img.naturalHeight || 0, img.getBoundingClientRect().height || 0) >= 200
+      // 메이 12/17 경주 「원본 그대로 들어옴」: Flow가 「문제가 발생했습니다」로 실패했을 때, 내 메시지에 붙은 사진 칩(소재 이미지,
+      // 화면엔 32px지만 원본 크기가 커서 위 조건을 통과)을 결과로 가져갔다 → 칩·내가 올린 소재는 결과가 아니다
+      if (img.closest("flow-image-ingredient-chip, flow-chat-ingredient-row, .chip-container, .mention-chip")) return false
+      if ((img.alt || "") === "소재 이미지") return false
       return src && /googleusercontent|ggpht|storage\.googleapis|labs\.google|flow\.google\.com\/asb\/|^blob:|^data:image/.test(src) && big
     })
+  const chatErrorCards = () => [...document.querySelectorAll(".chat-error-card")]
   const currentImageKeys = () => resultImages().map(imgKey)
   // 12/17 새 Flow: 만드는 동안 대화창에 흐린 미리보기(올린 사진)가 먼저 뜬다 → 「중지」 버튼이 있거나 「생성 중」이면 아직 결과가 아니다
   const stillGenerating = () =>
@@ -984,7 +989,7 @@
           return "stop"
         }
       }
-      await update(job, { status: "running", sentAt: Date.now(), baseline, thumbBaseline: thumbBefore, error: "" })
+      await update(job, { status: "running", sentAt: Date.now(), baseline, thumbBaseline: thumbBefore, errCards: chatErrorCards().length, error: "" })
       log(`${index + 1}번 "${job.label}" 영상을 만드는 중`)
     }
 
@@ -1007,12 +1012,17 @@
       }
       // Flow 생성 실패(「문제가 발생했습니다. 다시 시도해 주세요」+「계속」) → 두 번까지 「계속」을 눌러 다시 시도,
       // 그래도 안 되면 이 사진만 실패로 넘기고 다음 사진으로 (메이 12/10)
-      if (/문제가 발생했습니다|Something went wrong|오류가 발생했습니다/.test(lastChatReply())) {
-        const retry = findButtons(/^(계속|다시 시도|Retry|Try again|Continue)$/i).pop()
+      // 12/17 새 Flow: 실패는 대화창에 오류 카드(.chat-error-card)로 뜨고, 끝 3줄은 입력칸 안내 글자라 글자로는 못 봤다 → 보낸 뒤 새로 생긴 오류 카드로 본다
+      const newErrorCard = chatErrorCards().length > (job.errCards ?? chatErrorCards().length)
+      if (newErrorCard || /문제가 발생했습니다|Something went wrong|오류가 발생했습니다/.test(lastChatReply())) {
+        const lastCard = chatErrorCards().pop()
+        const retry = (lastCard ? findButtons(/^(계속|다시 시도|Retry|Try again|Continue)$/i, lastCard.parentElement || lastCard) : []).pop() || findButtons(/^(계속|다시 시도|Retry|Try again|Continue)$/i).pop()
         if (retry && (job.retries || 0) < 2) {
           job.retries = (job.retries || 0) + 1
           log(`${index + 1}번: Flow 생성 실패 → '계속'을 눌러 다시 시도해요 (${job.retries}/2)`)
           if (!(await trustedClick(retry))) (retry).click()
+          job.errCards = chatErrorCards().length
+          await update(job, { errCards: job.errCards, retries: job.retries })
           await sleep(8000)
           continue
         }
