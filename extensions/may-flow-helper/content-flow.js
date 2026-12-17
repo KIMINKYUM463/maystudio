@@ -450,7 +450,12 @@
 
   // 결과 썸네일(대화창의 '편집기에서 동영상 열기')은 마우스를 올려야 <video> 가 생긴다
   const PLAY_RE = /동영상 열기|open video|play_circle/i
-  const resultThumbs = () => findButtons(PLAY_RE)
+  // 12/17 새 Flow 대화창: 결과 영상 칸은 버튼이 아니라 <flow-video-tile> 안의 썸네일 그림이다 (눌러야 영상이 생긴다)
+  const resultThumbs = () => {
+    const btns = findButtons(PLAY_RE)
+    const tiles = [...document.querySelectorAll("flow-video-tile img.thumbnail, flow-video-tile img")].filter(isVisible)
+    return [...new Set([...btns, ...tiles])]
+  }
 
   // ---- 이미지 결과 (kind: "image") ----
   const imgKey = (img) => srcKey(img.currentSrc || img.src || "")
