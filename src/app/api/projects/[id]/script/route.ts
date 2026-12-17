@@ -10,7 +10,7 @@ import { matchShotsByVision } from "@/lib/server/shot-match";
 import { writePhotoPrompts } from "@/lib/server/photo-prompts";
 import { writeCoverText } from "@/lib/server/cover-text";
 import { writeCaption } from "@/lib/server/caption-text";
-import { getProject, getSettings, nextLinkNumber, saveProject, updateProject } from "@/lib/server/store";
+import { getProject, getSettings, nextLinkNumber, updateProject } from "@/lib/server/store";
 import { findStayForListing } from "@/lib/server/stay-map-live";
 import { clearNarration } from "@/lib/server/tts";
 import { hookAngleSchema } from "@/lib/types";
@@ -142,13 +142,18 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
   }
 
   const cleared = await clearNarration(project);
-  let saved = await saveProject({
+  // 메이 12/17: 「가져오기」가 끝나기 전에 대본을 누르면, 대본이 끝날 때 처음 읽은 옛 프로젝트로 덮어써서
+  // 그사이 들어온 사진·숙소 정보가 통째로 사라졌다 → 저장할 때 최신 숙소 정보와 그사이 새로 들어온 사진은 살린다.
+  const loadedIds = new Set(current.assets.map((a) => a.id))
+  let saved = await updateProject(id, (latest) => ({
     ...cleared,
-    assets,
+    product: { ...latest.product, refScript: latest.product.refScript || cleared.product.refScript },
+    assets: [...assets, ...latest.assets.filter((a) => !loadedIds.has(a.id) && !assets.some((b) => b.id === a.id))],
+    spareAssets: latest.spareAssets ?? cleared.spareAssets,
     scenes,
     copy: { ...copy, commentKeyword: keyword },
     status: cleared.status === "draft" ? "scripted" : cleared.status,
-  });
+  }));
   // Scenery can show people too: same mosaic as the stay's own photos.
   if (saved.assets.some((a) => a.scenery && !a.faceChecked)) {
     try {

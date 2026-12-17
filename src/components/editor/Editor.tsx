@@ -301,7 +301,16 @@ export function Editor({ id }: { id: string }) {
 
   const stepIndex = STEPS.findIndex((s) => s.id === step);
   const renderer = { start: startRender, starting, active: renderActive };
-  const stepProps = { project, editor, settings, openEditor: () => openEditor() };
+  const stepProps = {
+    project,
+    editor,
+    settings,
+    openEditor: () => openEditor(),
+    goVoice: () => {
+      setEditorOpen(false);
+      goTo("style");
+    },
+  };
   const seconds = formatDuration(videoDurationInFrames(videoProps));
 
   return (

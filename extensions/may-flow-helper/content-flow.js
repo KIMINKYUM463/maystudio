@@ -235,6 +235,115 @@
     return !chatText(chatBox())
   }
 
+  // ---- 올린 사진을 대화에 붙이기 (메이 12/17) ----
+  // 이름만 글로 적어 보내면 Flow가 사진을 못 찾고 글만 보고 새로 그렸다(다른 사진 두 장에서 똑같은 눈 덮인 산장이 나옴).
+  // 입력칸 끝에 「@」를 넣으면 애셋 고르기 창이 뜬다 → 파일 이름으로 찾아 고르고 「프롬프트에 추가」 → 입력칸에 사진 칩이 붙는다.
+  const caretToEnd = (box) => {
+    box.focus()
+    const range = document.createRange()
+    range.selectNodeContents(box.querySelector("p:last-of-type") || box)
+    range.collapse(false)
+    const sel = window.getSelection()
+    sel.removeAllRanges()
+    sel.addRange(range)
+  }
+  const assetSearch = () => [...document.querySelectorAll('input[aria-label="애셋 검색"], input[placeholder="애셋 검색"], input[aria-label*="asset" i]')].find(isVisible)
+  const chipNames = (box) => [...(box || chatBox() || document).querySelectorAll(".mention-chip")].map((c) => (c.textContent || "").trim())
+  const baseName = (n) => n.replace(/\.(jpe?g|png|webp)$/i, "")
+  async function appendText(text) {
+    const box = chatBox()
+    if (!box) return false
+    caretToEnd(box)
+    document.execCommand("insertText", false, text)
+    await sleep(200)
+    return true
+  }
+  // 사진 고르기 창의 사진 칸: 첫 줄은 아이콘 글자(image)라 줄마다 이름을 비교한다 (메이 12/17 웨일 시험)
+  const optionHasName = (o, name) => (o.innerText || "").split("\n").some((l) => baseName(l.trim()) === baseName(name))
+  const findAssetOption = (name) => [...document.querySelectorAll('[role="option"]')].find((o) => isVisible(o) && optionHasName(o, name) && !/업로드 중|uploading/i.test(o.innerText || ""))
+  const closePicker = async () => {
+    for (let i = 0; i < 3 && assetSearch(); i++) {
+      const s = assetSearch()
+      ;(s || document.activeElement || document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true }))
+      await sleep(400)
+      if (assetSearch()) await trusted({ type: "trusted-key", key: "escape" })
+      await sleep(400)
+    }
+  }
+  // 새 Flow(12/17): 대화창 '+' → 사진 고르기 창 → '미디어 업로드'를 눌러야 파일 입력칸이 생긴다. 올린 뒤 창에 그 이름이 뜨면 성공
+  async function uploadViaPicker(file) {
+    let btn = findButtons(/미디어 업로드|upload media/i).find(isVisible)
+    if (!btn) {
+      const box = chatBox()
+      let root = box?.parentElement
+      for (let i = 0; root && i < 6 && !btn; i++, root = root.parentElement) {
+        const plus = findButtons(/소재 추가|add media|^(add|\+|add_2|add_circle)$/i, root).find(isVisible)
+        if (plus) {
+          plus.click()
+          for (let k = 0; k < 10 && !btn; k++) { await sleep(300); btn = findButtons(/미디어 업로드|upload media/i).find(isVisible) }
+        }
+      }
+    }
+    if (!btn) return false
+    document.querySelectorAll("input[data-may-caught]").forEach((i) => i.removeAttribute("data-may-caught"))
+    document.documentElement.dataset.mayCatchFile = "1"
+    btn.click()
+    let input = null
+    for (let k = 0; k < 10 && !(input = document.querySelector("input[data-may-caught]") || imageInputs().pop()); k++) await sleep(300)
+    delete document.documentElement.dataset.mayCatchFile
+    if (!input) { await closePicker(); return false }
+    setInputFile(input, file)
+    for (let k = 0; k < 60; k++) {
+      await sleep(1000)
+      if (findAssetOption(file.name)) { await closePicker(); return true }
+    }
+    await closePicker()
+    return false
+  }
+
+  async function attachMention(name) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const box = chatBox()
+      if (!box) return false
+      const before = chipNames(box).filter((t) => baseName(t) === baseName(name)).length
+      caretToEnd(box)
+      document.execCommand("insertText", false, " @")
+      let search = null
+      for (let i = 0; i < 15 && !(search = assetSearch()); i++) await sleep(200)
+      if (!search) {
+        await trusted({ type: "trusted-text", text: "@" })
+        for (let i = 0; i < 15 && !(search = assetSearch()); i++) await sleep(200)
+      }
+      if (!search) {
+        log(`사진 고르기 창이 안 열렸어요 (${name}).`)
+        continue
+      }
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(search, baseName(name))
+      search.dispatchEvent(new Event("input", { bubbles: true }))
+      let option = null
+      for (let i = 0; i < 25 && !option; i++) {
+        await sleep(400)
+        option = findAssetOption(name)
+      }
+      if (!option) {
+        log(`Flow 미디어에서 ${name} 을(를) 못 찾았어요.`)
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+        await sleep(500)
+        continue
+      }
+      option.click()
+      await sleep(700)
+      const add = findButtons(/프롬프트에 추가|add to prompt/i).find(isVisible)
+      if (add) add.click()
+      for (let i = 0; i < 10; i++) {
+        await sleep(300)
+        if (chipNames().filter((t) => baseName(t) === baseName(name)).length > before) return true
+      }
+      log(`${name} 을(를) 입력칸에 붙이지 못했어요. 다시 해 볼게요.`)
+    }
+    return false
+  }
+
   // ---- 사진 올리기 ----
   async function jobImageFile(job, name) {
     const blob = await (await fetch(job.imageDataUrl)).blob()
@@ -289,6 +398,7 @@
   // 방법을 차례로 시도: ① 이미 있는 파일 입력칸 ② 왼쪽 '업로드' 메뉴 ③ 화면에 끌어다 놓기 ④ 대화창 '+'
   async function uploadImage(job, name) {
     const file = await jobImageFile(job, name)
+    if (await uploadViaPicker(file)) return true
     const viaInput = async () => {
       const inputs = imageInputs()
       if (!inputs.length) return false
@@ -343,7 +453,12 @@
 
   // 결과 썸네일(대화창의 '편집기에서 동영상 열기')은 마우스를 올려야 <video> 가 생긴다
   const PLAY_RE = /동영상 열기|open video|play_circle/i
-  const resultThumbs = () => findButtons(PLAY_RE)
+  // 12/17 새 Flow 대화창: 결과 영상 칸은 버튼이 아니라 <flow-video-tile> 안의 썸네일 그림이다 (눌러야 영상이 생긴다)
+  const resultThumbs = () => {
+    const btns = findButtons(PLAY_RE)
+    const tiles = [...document.querySelectorAll("flow-video-tile img.thumbnail, flow-video-tile img")].filter(isVisible)
+    return [...new Set([...btns, ...tiles])]
+  }
 
   // ---- 이미지 결과 (kind: "image") ----
   const imgKey = (img) => srcKey(img.currentSrc || img.src || "")
@@ -353,10 +468,19 @@
       // Flow가 만든 결과(구글 저장소·blob). 작은 아이콘·프로필 사진은 뺀다
       // 대화창 안 결과는 작은 미리보기(가로 300px 안팎)로 뜬다 → 200px 이상이면 결과로 본다 (메이 12/10: 만들어졌는데 못 가져옴)
       const big = Math.max(img.naturalWidth || 0, img.getBoundingClientRect().width || 0) >= 200 && Math.max(img.naturalHeight || 0, img.getBoundingClientRect().height || 0) >= 200
+      // 메이 12/17 경주 「원본 그대로 들어옴」: Flow가 「문제가 발생했습니다」로 실패했을 때, 내 메시지에 붙은 사진 칩(소재 이미지,
+      // 화면엔 32px지만 원본 크기가 커서 위 조건을 통과)을 결과로 가져갔다 → 칩·내가 올린 소재는 결과가 아니다
+      if (img.closest("flow-image-ingredient-chip, flow-chat-ingredient-row, .chip-container, .mention-chip")) return false
+      if ((img.alt || "") === "소재 이미지") return false
       return src && /googleusercontent|ggpht|storage\.googleapis|labs\.google|flow\.google\.com\/asb\/|^blob:|^data:image/.test(src) && big
     })
+  const chatErrorCards = () => [...document.querySelectorAll(".chat-error-card")]
   const currentImageKeys = () => resultImages().map(imgKey)
+  // 12/17 새 Flow: 만드는 동안 대화창에 흐린 미리보기(올린 사진)가 먼저 뜬다 → 「중지」 버튼이 있거나 「생성 중」이면 아직 결과가 아니다
+  const stillGenerating = () =>
+    findButtons(/중지|^stop$|stop_circle/i).some((b) => /중지|stop/i.test(b.getAttribute("aria-label") || b.textContent || ""))
   function newImage(baseline) {
+    if (stillGenerating()) return null
     const seen = new Set(baseline)
     // 세로(9:16)로 만든 결과를 먼저
     const fresh = resultImages().filter((img) => !seen.has(imgKey(img)) && isFresh(img))
@@ -834,7 +958,27 @@
           : `Use only the image named ${job.fileName} (the photo I uploaded just now) as the starting frame ` +
             `and generate exactly 1 video in vertical 9:16 portrait, 3 seconds long, with no sound (silent, no audio, no music). ` +
             `Do not ask me any questions, just start generating. Video prompt: ${job.prompt.replace(/\s+/g, " ")}`
-      if (!(await fillChat(message)) || !(await submitChat())) {
+      // 사진을 입력칸에 칩으로 붙여서 보낸다 (가족 사진 → 고칠 사진 순서)
+      let filled = await fillChat(message)
+      if (filled) {
+        let attached = true
+        if (job.refName) {
+          await appendText(" Family photo (attached):")
+          attached = (await attachMention(job.refName)) && attached
+        }
+        await appendText(job.kind === "image" ? " Photo to edit (attached):" : " Starting frame (attached):")
+        attached = (await attachMention(job.fileName)) && attached
+        if (!attached) {
+          // 메이 12/17: 사진 없이 이름만 보내면 Flow가 전혀 다른 장소를 지어낸다 → 절대 보내지 않는다
+          diagnose("attach")
+          const b = chatBox()
+          if (b) { b.focus(); document.execCommand("selectAll"); document.execCommand("delete") }
+          await update(job, { status: "failed", error: "사진을 Flow 입력칸에 붙이지 못해 보내지 않았어요. '영상 만들기 시작'을 다시 누르면 이 사진부터 다시 해요." })
+          log(`${index + 1}번: 사진을 입력칸에 붙이지 못해 보내지 않았어요 (엉뚱한 장소가 나오는 걸 막으려고). 다음 사진으로 가요.`)
+          return
+        }
+      }
+      if (!filled || !(await submitChat())) {
         diagnose("send")
         await update(job, { error: "보내기 버튼을 못 눌렀어요. Flow 대화창의 → 를 직접 누르면 이어서 진행해요." })
         // 사용자가 → 를 직접 누를 수 있게 1분 더 기다린다
@@ -845,7 +989,7 @@
           return "stop"
         }
       }
-      await update(job, { status: "running", sentAt: Date.now(), baseline, thumbBaseline: thumbBefore, error: "" })
+      await update(job, { status: "running", sentAt: Date.now(), baseline, thumbBaseline: thumbBefore, errCards: chatErrorCards().length, error: "" })
       log(`${index + 1}번 "${job.label}" 영상을 만드는 중`)
     }
 
@@ -868,20 +1012,21 @@
       }
       // Flow 생성 실패(「문제가 발생했습니다. 다시 시도해 주세요」+「계속」) → 두 번까지 「계속」을 눌러 다시 시도,
       // 그래도 안 되면 이 사진만 실패로 넘기고 다음 사진으로 (메이 12/10)
-      if (/문제가 발생했습니다|Something went wrong|오류가 발생했습니다/.test(lastChatReply())) {
-        const retry = findButtons(/^(계속|다시 시도|Retry|Try again|Continue)$/i).pop()
-        if (retry && (job.retries || 0) < 2) {
-          job.retries = (job.retries || 0) + 1
-          log(`${index + 1}번: Flow 생성 실패 → '계속'을 눌러 다시 시도해요 (${job.retries}/2)`)
-          if (!(await trustedClick(retry))) (retry).click()
-          await sleep(8000)
-          continue
-        }
-        if ((job.retries || 0) >= 2) {
-          log(`${index + 1}번: Flow에서 두 번 다시 해도 실패했어요. 이 사진은 넘기고 다음으로 가요.`)
-          await update(job, { status: "failed", error: "Flow에서 생성이 계속 실패했어요.", sentAt: 0, fileName: "", refName: "", retries: 0 })
+      // 12/17 새 Flow: 실패는 대화창에 오류 카드(.chat-error-card)로 뜨고, 끝 3줄은 입력칸 안내 글자라 글자로는 못 봤다 → 보낸 뒤 새로 생긴 오류 카드로 본다.
+      // 메이 12/17 「다시 시도가 나오면 또 눌러도 안 돼, 새 프로젝트로 열어야 해」 → 「다시 시도」는 누르지 않고, 이 사진을 대기로 돌린 뒤
+      // Flow 첫 화면으로 가서 새 프로젝트를 만들고 그 사진부터 이어 간다. 새 프로젝트에서도 두 번 실패하면 그 사진만 실패로 넘긴다.
+      const newErrorCard = chatErrorCards().length > (job.errCards ?? chatErrorCards().length)
+      if (newErrorCard || /문제가 발생했습니다|Something went wrong|오류가 발생했습니다/.test(lastChatReply())) {
+        const tries = (job.newProjectTries || 0) + 1
+        if (tries > 2) {
+          log(`${index + 1}번: 새 프로젝트에서도 Flow가 계속 실패했어요. 이 사진은 넘기고 다음으로 가요.`)
+          await update(job, { status: "failed", error: "Flow에서 생성이 계속 실패했어요.", sentAt: 0, fileName: "", refName: "", retries: 0, newProjectTries: 0 })
           return
         }
+        log(`${index + 1}번: Flow에 「문제가 발생했습니다」가 떠서 새 프로젝트를 만들어 이 사진부터 다시 해요 (${tries}/2)`)
+        await update(job, { status: "queued", sentAt: 0, fileName: "", refName: "", retries: 0, errCards: null, baseline: [], thumbBaseline: [], newProjectTries: tries })
+        location.href = "https://flow.google.com/"
+        return "stop"
       }
       // 크레딧이 모자라면 Flow 는 질문처럼 답하고 영상을 안 만든다 → 기다리지 말고 멈추고 알린다 (메이 12/10: 개인 계정 2크레딧에서 멈춰 있었음)
       if (/need \d+ credits|only have \d+ credits|not enough credits|get more credits|크레딧이 (부족|모자)/i.test(lastChatReply())) {
@@ -901,6 +1046,15 @@
       otherPrompts = ((await state()).batch?.jobs || []).filter((j) => j.jobId !== job.jobId).map((j) => norm(j.prompt).slice(0, 60))
       const others = ((await state()).batch?.jobs || []).filter((j) => j.jobId !== job.jobId).flatMap((j) => j.claimed || [])
       let video = job.kind === "image" ? newImage([...(job.baseline || []), ...others]) : newVideo([...(job.baseline || []), ...others])
+      // 12/17 새 Flow: 보내고 나면 「전체 미디어」 화면의 작은 대화창에 머무는데, 여기엔 다 만든 결과가 안 뜬다 → 20초 지나면 그 대화를 연다
+      if (!video && !location.pathname.includes("/chat/") && Date.now() - (job.sentAt || 0) > 20000) {
+        const chat = [...document.querySelectorAll('a[href*="/chat/"]')].find(isVisible)
+        if (chat) {
+          log(`${index + 1}번: 결과를 보려고 Flow 대화를 열어요.`)
+          if (!(await trustedClick(chat))) chat.click()
+          await sleep(3000)
+        }
+      }
       if (!video && job.kind !== "image") {
         // 새 결과 썸네일이 생겼으면 마우스를 올려 영상을 불러온다
         const thumbs = resultThumbs()
@@ -985,7 +1139,24 @@
     busy = true
     try {
       rememberApprovals()
-      if (!chatBox()) return log("Flow 프로젝트 화면에서 눌러 주세요.")
+      // 12/17: 새로고침 직후엔 입력칸이 늦게 생긴다 → 20초까지 기다리고, 그래도 없으면 「만드는 중」 표시를 풀어 다시 누를 수 있게
+      // 메이 12/17: Flow 첫 화면(프로젝트 목록)에서 눌렀거나, 「문제가 발생했습니다」로 새 프로젝트가 필요해 첫 화면으로 왔으면 도우미가 새 프로젝트를 만든다
+      if (!/\/project\//.test(location.pathname)) {
+        for (let i = 0; i < 15; i++) {
+          const btn = findButtons(/새 프로젝트|New project/i).pop()
+          if (btn) {
+            log("Flow 새 프로젝트를 만들어요.")
+            if (!(await trustedClick(btn))) btn.click()
+            break
+          }
+          await sleep(1000)
+        }
+      }
+      for (let i = 0; i < 20 && !chatBox(); i++) await sleep(1000)
+      if (!chatBox()) {
+        await send({ type: "generation-finished" })
+        return log("Flow 프로젝트 화면에서 다시 눌러 주세요.")
+      }
       while (true) {
         const st = await state()
         if (!st.driver || !st.batch?.generating) return

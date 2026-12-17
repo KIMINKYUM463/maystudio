@@ -257,6 +257,19 @@ async function appTab(batch) {
   return tabs[0]?.id ?? null
 }
 
+// 메이 12/17 「Could not establish connection」: 도우미를 새로고침하면 열려 있던 메이 탭의 다리가 끊긴다 → 끊겼으면 다시 붙인다
+async function ensureAppBridge(tabId) {
+  if (tabId == null) return
+  try {
+    await chrome.tabs.sendMessage(tabId, { type: "bridge-alive" })
+  } catch (e) {
+    if (/Receiving end does not exist|Could not establish connection/i.test(String(e?.message || e))) {
+      await chrome.scripting.executeScript({ target: { tabId }, files: ["content-app.js"] }).catch(() => {})
+      await new Promise((r) => setTimeout(r, 300))
+    }
+  }
+}
+
 async function resendResult(jobId) {
   const batch = await getBatch()
   const job = batch?.jobs.find((j) => j.jobId === jobId)
@@ -264,6 +277,7 @@ async function resendResult(jobId) {
   const entry = await loadResult(jobId)
   if (!entry?.parts?.length) return { ok: false, error: "보관된 결과가 없어요. Flow에서 내려받아 「이 컷 고치기」 → 「내 사진 파일로 바꾸기」로 넣어 주세요." }
   const tabId = await appTab(batch)
+  await ensureAppBridge(tabId)
   if (tabId == null) return { ok: false, error: "메이 스튜디오 탭을 찾지 못했어요. 그 프로젝트를 열어 둔 뒤 다시 눌러 주세요." }
   batch.appTabId = tabId
   Object.assign(job, { saved: false, saveError: "" })
@@ -303,6 +317,7 @@ async function sendBytesToApp(jobId, bytes, mime) {
   }
   await saveResult(jobId, { parts, mime }) // 메이 스튜디오가 못 받아도 '다시 보내기'로
   const tabId = await appTab(batch)
+  await ensureAppBridge(tabId)
   if (tabId == null) throw new Error("메이 스튜디오 탭을 찾지 못했어요. 그 프로젝트를 열고 도우미 목록의 '다시 보내기'를 눌러 주세요.")
   if (batch && batch.appTabId !== tabId) await setBatch({ ...batch, appTabId: tabId })
   for (let i = 0; i < total; i++) {
@@ -651,6 +666,30 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           },
         })
         return { ok: true }
+      case "hook-file-input":
+        // 12/17 새 Flow: 사진 올리기 칸(input type=file)을 처음 한 번만 화면에 붙이고, 다음부턴 화면 밖 칸을 다시 눌러 파일 창을 연다
+        // → 도우미가 표시해 둔 동안(data-may-catch-file) 눌리는 파일 칸은 창을 열지 않고 화면에 붙여 두어 도우미가 파일을 넣게 한다
+        await chrome.scripting.executeScript({
+          target: { tabId: sender.tab.id },
+          world: "MAIN",
+          func: () => {
+            if (window.__mayFileHook) return
+            window.__mayFileHook = true
+            const orig = HTMLInputElement.prototype.click
+            HTMLInputElement.prototype.click = function () {
+              if (this.type === "file" && document.documentElement.dataset.mayCatchFile === "1") {
+                this.setAttribute("data-may-caught", "1")
+                if (!this.isConnected) {
+                  this.style.display = "none"
+                  document.body.appendChild(this)
+                }
+                return
+              }
+              return orig.apply(this, arguments)
+            }
+          },
+        })
+        return { ok: true }
       case "sleep":
         // Flow 탭이 뒤로 가면 그 탭의 setTimeout 이 1분에 한 번까지 느려진다 → 기다리기는 도우미 본체가 대신 잰다
         await new Promise((r) => setTimeout(r, Math.max(0, Math.min(Number(msg.ms) || 0, 60_000))))
@@ -685,6 +724,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           await saveResult(msg.jobId, { parts: got.parts, mime: msg.mime || got.mime })
         }
         const tabId = await appTab(batch)
+        await ensureAppBridge(tabId)
+  await ensureAppBridge(tabId)
         if (tabId == null) throw new Error("메이 스튜디오 탭을 찾지 못했어요. 그 프로젝트를 열고 도우미 목록의 '다시 보내기'를 눌러 주세요.")
         if (batch && batch.appTabId !== tabId) await setBatch({ ...batch, appTabId: tabId })
         return chrome.tabs.sendMessage(tabId, { ...msg, ...jobInfo(batch, msg.jobId) })
@@ -744,7 +785,7 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
 
 // 확장을 설치·새로고침하면 열려 있는 메이 화면에 다리 스크립트를 다시 넣는다(화면 새로고침 없이 바로 쓰게)
 chrome.runtime.onInstalled.addListener(async () => {
-  const tabs = await chrome.tabs.query({ url: chrome.runtime.getManifest().content_scripts[1].matches })
+  const tabs = await chrome.tabs.query({ url: chrome.runtime.getManifest().content_scripts.find((c) => c.js.includes("content-app.js")).matches })
   for (const tab of tabs) {
     chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content-app.js"] }).catch(() => {})
   }

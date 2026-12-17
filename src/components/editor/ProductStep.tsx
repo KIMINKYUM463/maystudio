@@ -280,6 +280,8 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
 
   // ---- Google Flow (메이 Flow 도우미): 고품질 이미지 → 영상, 크레딧은 Flow 구독에서 ----
   const [flowSending, setFlowSending] = useState<"image" | "video" | null>(null);
+  // 메이 12/17: 처음 보내는 사진은 세로로 자를 위치를 AI가 한 장씩 정해서(장당 5~8초) 1분 넘게 아무 표시 없이 멈춘 것처럼 보였다 → 「사진 준비 중 3/11」
+  const [flowPrep, setFlowPrep] = useState<{ done: number; total: number } | null>(null);
   // 「AI로 사진 다시 고르기」 (메이 12/15): 키 없이·AI 실패로 쿠팡 순서대로 들어온 사진을 안 고른 사진까지 합쳐 다시 고른다
   const [repicking, setRepicking] = useState(false);
   async function repickPhotos() {
@@ -324,7 +326,9 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
         kind === "image" && settings?.familyPhotoFile && targets.some((a) => effectivePeople(a.people ?? defaultPeople(a.label), a.label) === "family")
           ? await photoDataUrl(`/api/settings/family?v=${encodeURIComponent(settings.familyPhotoFile)}`)
           : undefined;
+      setFlowPrep({ done: 0, total: targets.length });
       for (const asset of targets) {
+        setFlowPrep({ done: jobs.length, total: targets.length });
         const people = labelHasPeople(asset.label);
         const peopleMode = effectivePeople(asset.people ?? defaultPeople(asset.label), asset.label);
         const prompt =
@@ -356,7 +360,9 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
           // (메이 12/10 「가족 사진은 화질이 왜이래?」). Video jobs animate the current picture.
           imageDataUrl:
             kind === "image"
-              ? await photoDataUrl(projectFileUrl(project.id, asset.preSeasonFile ?? asset.file))
+              ? // 메이 12/17: 가로 원본을 그대로 보내면 Flow가 세로로 바꾸면서 장소를 새로 지어냈다 → 영상처럼 9:16으로 먼저 자른다
+                // (계절 지시문도 「이미 9:16으로 잘린 사진」이라고 말한다). 이미 세로인 사진은 그대로.
+                await verticalPhotoDataUrl(projectFileUrl(project.id, asset.preSeasonFile ?? asset.file), await photoFocusX(project.id, asset))
               : await verticalPhotoDataUrl(projectFileUrl(project.id, asset.file), await photoFocusX(project.id, asset)),
           prompt: (() => {
             const own = kind === "image" && asset.imagePromptKo?.trim() ? ` The creator's own description of this picture (Korean, follow it first): ${asset.imagePromptKo.trim()}` : "";
@@ -380,6 +386,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
       toast.error(errorMessage(error));
     } finally {
       setFlowSending(null);
+      setFlowPrep(null);
     }
   }
 
@@ -988,7 +995,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
               disabled={uploading || busy || flowSending !== null || pickedAssets.length === 0}
               title="계절감·대본 문장에 맞춘 9:16 이미지를 Google Flow로 만들어 사진 자리에 넣어요. Flow 크레딧 사용 · 메이 Flow 도우미 필요"
             >
-              Flow로 고품질 이미지
+              {flowSending === "image" && flowPrep ? `사진 준비 중 ${flowPrep.done}/${flowPrep.total}` : "Flow로 고품질 이미지"}
             </Button>
 
             <p className="font-bold">영상</p>
@@ -1015,7 +1022,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
               disabled={uploading || busy || flowSending !== null || pickedAssets.length === 0}
               title="사진마다 쓴 영상 프롬프트로 Google Flow에서 영상을 만들어 붙여요. Flow 크레딧 사용 · 메이 Flow 도우미 필요"
             >
-              Google Flow로 영상
+              {flowSending === "video" && flowPrep ? `사진 준비 중 ${flowPrep.done}/${flowPrep.total}` : "Google Flow로 영상"}
             </Button>
 
             {reviewMarked.length > 0 ? (
