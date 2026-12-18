@@ -15,7 +15,7 @@ import {
   type CarouselProps,
   type VideoProps,
 } from "../lib/video/props";
-import {
+import { CoverLogo,
   Caption,
   CameraImage,
   CornerAdLabel,
@@ -172,7 +172,7 @@ const ReviewCover: React.FC<{
             "linear-gradient(180deg, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0) 45%)",
         }}
       />
-      <Logo src={props.logoSrc} top={290} scale={props.style.logoScale} />
+      <CoverLogo style={props.style} src={props.logoSrc}><Logo src={props.logoSrc} top={290} scale={props.style.logoScale} /></CoverLogo>
       <div
         style={{
           position: "absolute",
