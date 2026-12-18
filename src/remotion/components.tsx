@@ -6,7 +6,7 @@ import type { CameraMove, Style } from "../lib/types";
 import type { VideoProduct, VideoShot } from "../lib/video/props";
 import { cameraTransform } from "./camera";
 import { useLite } from "./lite";
-import { FONT, type Theme } from "./theme";
+import { FONT, themeFor, type Theme } from "./theme";
 
 /** Instagram Reels overlays its UI here; keep text out of these bands. */
 export const SAFE_TOP = 230;
@@ -380,6 +380,28 @@ export const GeminiSpotLogo: React.FC<{ src: string | null; height?: number; sca
       }}
     />
   ) : null;
+
+/** 영상 안 채널 로고 (상단 = 테마에 따라 왼쪽 위 또는 오른쪽 위, 하단 = 워터마크 자리) + 위치 슬라이더. */
+export const VideoChannelLogo: React.FC<{ style: Style; theme: Theme; src: string | null }> = ({ style, theme, src }) => (
+  <ChannelLogo
+    style={style}
+    src={src}
+    corner={
+      theme.overlay === "corner" ? (
+        <Logo src={src} height={180} top={100} left={80} opacity={CHANNEL_LOGO_OPACITY} scale={style.logoScale} />
+      ) : (
+        <Logo src={src} height={110} top={110} right={56} opacity={CHANNEL_LOGO_OPACITY} scale={style.logoScale} />
+      )
+    }
+  />
+);
+
+/**
+ * 커버(썸네일) 로고. 메이 12/18 「상단에 있다가 몇 초 후 설정한 위치로 이동해」: 영상 첫 프레임이 커버라 커버 자리(위 290)에
+ * 로고가 있다가 영상이 시작되면 옮긴 자리로 튀었다 → 위치를 옮겼으면 커버도 영상과 같은 자리·크기로 그린다.
+ */
+export const CoverLogo: React.FC<{ style: Style; src: string | null; children: React.ReactNode }> = ({ style, src, children }) =>
+  style.logoOffsetX || style.logoOffsetY ? <VideoChannelLogo style={style} theme={themeFor(style)} src={src} /> : <>{children}</>;
 
 const ChannelLogo: React.FC<{ style: Style; src: string | null; corner: React.ReactNode }> = ({ style, src, corner }) => {
   const logo = style.logoPosition === "gemini" ? <GeminiSpotLogo src={src} scale={style.logoScale} /> : <>{corner}</>;
