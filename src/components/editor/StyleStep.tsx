@@ -567,6 +567,45 @@ export function StyleStep({
               {style.logoPosition === "gemini" ? (
                 <p className="text-xs text-faint">하단은 워터마크를 가려야 해서 60%보다 작게는 줄지 않아요.</p>
               ) : null}
+              {/* 메이 12/18 「위아래·좌우 슬라이더」: 고른 자리에서 옮기기 (영상 안 로고만) */}
+              <label className="flex items-center gap-3 text-xs font-semibold text-muted">
+                <span className="w-24 shrink-0">좌우 위치</span>
+                <input
+                  type="range"
+                  min={-1000}
+                  max={1000}
+                  step={10}
+                  className="w-40"
+                  aria-label="로고 좌우 위치"
+                  value={style.logoOffsetX ?? 0}
+                  onChange={(e) => setStyle({ logoOffsetX: Number(e.target.value) })}
+                />
+              </label>
+              <label className="flex items-center gap-3 text-xs font-semibold text-muted">
+                <span className="w-24 shrink-0">위아래 위치</span>
+                <input
+                  type="range"
+                  min={-1800}
+                  max={1800}
+                  step={10}
+                  className="w-40"
+                  aria-label="로고 위아래 위치"
+                  value={style.logoOffsetY ?? 0}
+                  onChange={(e) => setStyle({ logoOffsetY: Number(e.target.value) })}
+                />
+              </label>
+              {style.logoOffsetX || style.logoOffsetY ? (
+                <button
+                  type="button"
+                  className="text-xs text-accent underline"
+                  onClick={() => setStyle({ logoOffsetX: 0, logoOffsetY: 0 })}
+                >
+                  처음 자리로
+                </button>
+              ) : null}
+              {style.logoPosition === "gemini" && (style.logoOffsetX || style.logoOffsetY) ? (
+                <p className="text-xs text-faint">옮기면 Flow 워터마크가 다시 보일 수 있어요.</p>
+              ) : null}
             </div>
           </div>
         ) : (
