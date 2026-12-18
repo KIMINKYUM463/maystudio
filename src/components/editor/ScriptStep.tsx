@@ -1,7 +1,7 @@
 "use client";
 
 import { openSettings } from "@/components/settings/SettingsDialog";
-import { useState } from "react";
+import { useState, type DragEvent } from "react";
 import { toast } from "@/components/toast";
 import { Badge, Button, Card, Field, inputClass, SectionTitle, cx } from "@/components/ui";
 import { api, errorMessage, projectFileUrl } from "@/lib/client/api";
@@ -85,6 +85,42 @@ export function ScriptStep({ project, editor, settings, part = "text" }: StepPro
 
   const updateScene = (id: string, patch: Partial<Scene>) =>
     editor.change("scenes", (list) => list.map((s) => (s.id === id ? { ...s, ...patch } : s)));
+
+  /**
+   * 장면 사진 끌어 놓기 (메이 12/18 수강생 「이미지 순서를 바꾸거나 교체할 때 드래그로도」):
+   * 같은 장면 안 = 그 자리로 옮기기(맨 앞 = 장면 첫 화면), 다른 장면 = 두 사진 서로 바꾸기.
+   */
+  const moveShot = (from: ShotRef, to: ShotRef) =>
+    editor.change("scenes", (list) => {
+      const shotsOf = (s: Scene) => [s.assetId, ...s.extraAssetIds].filter((x): x is string => Boolean(x));
+      const write = (s: Scene, shots: string[]): Scene => ({ ...s, assetId: shots[0] ?? null, extraAssetIds: shots.slice(1) });
+      const src = list.find((s) => s.id === from.sceneId);
+      const dst = list.find((s) => s.id === to.sceneId);
+      if (!src || !dst) return list;
+      const a = shotsOf(src);
+      if (from.sceneId === to.sceneId) {
+        if (from.index === to.index || !a[from.index]) return list;
+        const [moved] = a.splice(from.index, 1);
+        a.splice(Math.min(to.index, a.length), 0, moved);
+        return list.map((s) => (s.id === src.id ? write(s, a) : s));
+      }
+      const b = shotsOf(dst);
+      const x = a[from.index];
+      const y = b[to.index];
+      if (!x) return list;
+      if (b.includes(x) || (y && a.includes(y))) {
+        toast.info("두 장면에 같은 사진이 있어서 바꾸지 않았어요.");
+        return list;
+      }
+      if (y) {
+        a[from.index] = y;
+        b[to.index] = x;
+      } else {
+        a.splice(from.index, 1);
+        b.push(x);
+      }
+      return list.map((s) => (s.id === src.id ? write(s, a) : s.id === dst.id ? write(s, b) : s));
+    });
 
   const setKeyword = (commentKeyword: string) => editor.change("copy", (c) => ({ ...c, commentKeyword }));
 
@@ -329,6 +365,8 @@ export function ScriptStep({ project, editor, settings, part = "text" }: StepPro
                 <div className="grid gap-3 md:grid-cols-[96px_1fr]">
                   <AssetPicker
                     projectId={project.id}
+                    sceneId={scene.id}
+                    onMoveShot={moveShot}
                     assets={assets}
                     value={scene.assetId}
                     extras={scene.extraAssetIds}
@@ -479,8 +517,38 @@ function PhotoGrid({
   );
 }
 
+type ShotRef = { sceneId: string; index: number };
+const SHOT_MIME = "application/x-may-shot";
+
+/** Drag handlers for one shot slot (0 = 장면 첫 사진, 1.. = 이어지는 컷). */
+function shotDrag(sceneId: string, index: number, onMoveShot: (from: ShotRef, to: ShotRef) => void, setOver: (v: boolean) => void) {
+  return {
+    draggable: true,
+    onDragStart: (e: DragEvent) => {
+      e.dataTransfer.setData(SHOT_MIME, JSON.stringify({ sceneId, index }));
+      e.dataTransfer.effectAllowed = "move";
+    },
+    onDragOver: (e: DragEvent) => {
+      if (!e.dataTransfer.types.includes(SHOT_MIME)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+      setOver(true);
+    },
+    onDragLeave: () => setOver(false),
+    onDrop: (e: DragEvent) => {
+      setOver(false);
+      const raw = e.dataTransfer.getData(SHOT_MIME);
+      if (!raw) return;
+      e.preventDefault();
+      onMoveShot(JSON.parse(raw) as ShotRef, { sceneId, index });
+    },
+  };
+}
+
 function AssetPicker({
   projectId,
+  sceneId,
+  onMoveShot,
   assets,
   value,
   extras,
@@ -488,6 +556,8 @@ function AssetPicker({
   onExtrasChange,
 }: {
   projectId: string;
+  sceneId: string;
+  onMoveShot: (from: ShotRef, to: ShotRef) => void;
   assets: Project["assets"];
   value: string | null;
   extras: string[];
@@ -495,6 +565,8 @@ function AssetPicker({
   onExtrasChange: (extraAssetIds: string[]) => void;
 }) {
   const [open, setOpen] = useState<"main" | "add" | null>(null);
+  const [over, setOver] = useState<number | null>(null);
+  const slot = (index: number) => shotDrag(sceneId, index, onMoveShot, (v) => setOver(v ? index : null));
   const current = assets.find((a) => a.id === value);
   const used = new Set([value ?? "", ...extras]);
   const canAdd = value !== null && extras.length < MAX_SCENE_SHOTS - 1 && assets.some((a) => !used.has(a.id));
@@ -503,8 +575,13 @@ function AssetPicker({
       <button
         type="button"
         aria-label="장면 사진 바꾸기"
+        title="눌러서 바꾸거나, 다른 컷·다른 장면 사진을 끌어다 놓으세요"
         onClick={() => setOpen(open === "main" ? null : "main")}
-        className="group relative aspect-[9/16] w-24 overflow-hidden rounded-lg bg-surface-3 outline-none ring-accent focus-visible:ring-2"
+        {...(current ? slot(0) : { ...slot(0), draggable: false })}
+        className={cx(
+          "group relative aspect-[9/16] w-24 cursor-grab overflow-hidden rounded-lg bg-surface-3 outline-none ring-accent focus-visible:ring-2",
+          over === 0 && "ring-4",
+        )}
       >
         {current ? (
           <Thumb projectId={projectId} asset={current} />
@@ -523,11 +600,16 @@ function AssetPicker({
       </button>
       {extras.length ? (
         <ul className="flex w-24 flex-wrap gap-1" aria-label="이어지는 컷">
-          {extras.map((id) => {
+          {extras.map((id, k) => {
             const asset = assets.find((a) => a.id === id);
             if (!asset) return null;
             return (
-              <li key={id} className="relative size-[44px] overflow-hidden rounded bg-surface-3">
+              <li
+                key={id}
+                title="끌어서 순서 바꾸기"
+                {...slot(k + 1)}
+                className={cx("relative size-[44px] cursor-grab overflow-hidden rounded bg-surface-3 ring-accent", over === k + 1 && "ring-4")}
+              >
                 <Thumb projectId={projectId} asset={asset} />
                 <button
                   type="button"

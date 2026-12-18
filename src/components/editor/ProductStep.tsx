@@ -96,6 +96,9 @@ async function photoFocusX(projectId: string, asset: { id: string; focusX?: numb
   }
 }
 
+/** 사진 목록 안에서 끌어 옮길 때 쓰는 표시 (밖에서 끌어오는 파일과 구분). */
+const ASSET_MIME = "application/x-may-asset";
+
 export function ProductStep({ project, editor, settings, part = "info" }: StepProps & { part?: "info" | "photos" }) {
   const [url, setUrl] = useState(project.product.sourceUrl);
   const [withImages, setWithImages] = useState(true);
@@ -129,6 +132,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
   const [pickingOther, setPickingOther] = useState(false);
   const [classifying, setClassifying] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+  const [assetOver, setAssetOver] = useState<number | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const { product, assets } = project;
   const canReplicate = replicateReady(settings);
@@ -521,7 +525,20 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
     });
   }
 
+  /** 사진 목록 끌어 놓기 (메이 12/18 수강생 「드래그로도 순서 변경」): from 자리 사진을 to 자리로. */
+  function moveAssetTo(from: number, to: number) {
+    if (from === to) return;
+    editor.change("assets", (list) => {
+      if (from < 0 || from >= list.length || to < 0 || to >= list.length) return list;
+      const next = [...list];
+      const [moved] = next.splice(from, 1);
+      next.splice(to, 0, moved);
+      return next;
+    });
+  }
+
   function onDrop(event: DragEvent) {
+    if (!event.dataTransfer.types.includes("Files")) return;
     event.preventDefault();
     setDragOver(false);
     void upload(event.dataTransfer.files);
@@ -1050,6 +1067,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
         ) : null}
         <div
           onDragOver={(e) => {
+            if (!e.dataTransfer.types.includes("Files")) return;
             e.preventDefault();
             setDragOver(true);
           }}
@@ -1074,7 +1092,33 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
               {assets.map((asset, i) => (
                 <li
                   key={asset.id}
-                  className={cx("min-w-0 overflow-hidden rounded-xl border bg-surface-2", picked.has(asset.id) ? "border-accent ring-2 ring-accent" : "border-line")}
+                  draggable
+                  title="끌어서 순서 바꾸기"
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData(ASSET_MIME, String(i));
+                    e.dataTransfer.effectAllowed = "move";
+                  }}
+                  onDragOver={(e) => {
+                    if (!e.dataTransfer.types.includes(ASSET_MIME)) return;
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = "move";
+                    setAssetOver(i);
+                  }}
+                  onDragLeave={() => setAssetOver((v) => (v === i ? null : v))}
+                  onDrop={(e) => {
+                    const raw = e.dataTransfer.getData(ASSET_MIME);
+                    setAssetOver(null);
+                    if (!raw) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    moveAssetTo(Number(raw), i);
+                  }}
+                  onDragEnd={() => setAssetOver(null)}
+                  className={cx(
+                    "min-w-0 overflow-hidden rounded-xl border bg-surface-2",
+                    picked.has(asset.id) ? "border-accent ring-2 ring-accent" : "border-line",
+                    assetOver === i && "ring-4 ring-accent",
+                  )}
                 >
                   {/* 메이 12/13: 휴대폰도 한 줄에 2개. 카드 안 버튼·선택 칸은 카드 폭을 넘지 않게(min-w-0) 줄였다. */}
                   {/* 메이 12/14: 사진 아무 데나 눌러도 선택 (확대·선택·멈추기 버튼은 그대로) */}
