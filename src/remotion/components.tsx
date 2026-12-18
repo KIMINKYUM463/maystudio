@@ -381,8 +381,14 @@ export const GeminiSpotLogo: React.FC<{ src: string | null; height?: number; sca
     />
   ) : null;
 
-const ChannelLogo: React.FC<{ style: Style; src: string | null; corner: React.ReactNode }> = ({ style, src, corner }) =>
-  style.logoPosition === "gemini" ? <GeminiSpotLogo src={src} scale={style.logoScale} /> : <>{corner}</>;
+const ChannelLogo: React.FC<{ style: Style; src: string | null; corner: React.ReactNode }> = ({ style, src, corner }) => {
+  const logo = style.logoPosition === "gemini" ? <GeminiSpotLogo src={src} scale={style.logoScale} /> : <>{corner}</>;
+  // 메이 12/18 「위아래·좌우 슬라이더」: 고른 자리(상단·하단)에서 슬라이더만큼 옮긴다.
+  const x = style.logoOffsetX ?? 0;
+  const y = style.logoOffsetY ?? 0;
+  if (!x && !y) return logo;
+  return <div style={{ position: "absolute", inset: 0, transform: `translate(${x}px, ${y}px)` }}>{logo}</div>;
+};
 
 /** 메이 스타일 "[광고]": Pretendard Light 53px, 50% white, centred at (980, 87); never on the cover frame. */
 export const MayAdLabel: React.FC<{ left?: boolean }> = ({ left }) => (

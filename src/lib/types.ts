@@ -360,6 +360,9 @@ export const styleSchema = z.object({
   logoPosition: z.enum(["top-left", "gemini"]).default("top-left"),
   /** 채널 로고 크기 배율 (메이 12/17 수강생 「로고가 너무 크게 나와요 · 크기 조정」): 1 = 기본(영상 높이 180px). */
   logoScale: z.number().min(0.3).max(1.5).default(1),
+  /** 채널 로고 위치 옮기기 (메이 12/18 「위아래·좌우 슬라이더」): 기본 자리에서 px(1080×1920 기준), 오른쪽·아래가 +. 영상 안 로고만. */
+  logoOffsetX: z.number().min(-1080).max(1080).default(0),
+  logoOffsetY: z.number().min(-1920).max(1920).default(0),
   /** Channel logo drawn top-left on the reel, cover and carousel; server-managed like bgmFile. */
   logoFile: z.string().optional(),
   bgmVolume: z.number().min(0).max(1).default(0.25),
