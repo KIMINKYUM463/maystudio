@@ -3,7 +3,7 @@
  * 도우미를 고칠 때마다 manifest 버전은 올리지만, 이 값은 여러 수정을 모아 수강생에게 받게 할 때만 올린다.
  * 설치된 도우미가 이 버전보다 낮으면 사이트 위쪽에 알림이 뜬다.
  */
-export const HELPER_NOTICE_VERSION = "0.6.27"; // 12/17 메이 「배포해」 (오래된 순 정렬 계정 사진 확인 고침)
+export const HELPER_NOTICE_VERSION = "0.6.28"; // 12/20 메이 「업데이트 알림 0.6.28로」 (윈도우 첫 화면 새 프로젝트·중지·×)
 
 /** "0.6.10" > "0.6.4": compares dotted numbers. */
 export function olderVersion(installed: string, wanted: string): boolean {
