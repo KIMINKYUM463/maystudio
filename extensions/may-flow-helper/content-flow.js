@@ -19,6 +19,8 @@
   const MIN_IMAGE_BYTES = 20 * 1024
 
   const log = (text) => chrome.runtime.sendMessage({ type: "log", text }).catch(() => {})
+  // 멈출 때 알림: 패널 맨 위 빨간 상자로 (메이 12/19: 「진행 기록」 맨 아래 한 줄은 아무도 안 본다)
+  const alertUser = (text) => chrome.runtime.sendMessage({ type: "alert", text }).catch(() => {})
   const send = (msg) => chrome.runtime.sendMessage(msg).catch(() => null)
   // 탭이 안 보일 땐 이 탭의 타이머가 절전으로 느려진다 → 도우미 본체(서비스 워커)가 대신 잰다 (메이 12/15). 연결이 안 되면 원래대로.
   const pageSleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -271,6 +273,50 @@
     }
   }
   // 새 Flow(12/17): 대화창 '+' → 사진 고르기 창 → '미디어 업로드'를 눌러야 파일 입력칸이 생긴다. 올린 뒤 창에 그 이름이 뜨면 성공
+  // 메이 12/19 수강생 3명(윈도우) 「0/12 전부 입력칸에 못 붙임」: 사진이 Flow에 안 올라갔는데 끌어다 놓기가 「올라간 것 같다」고
+  // 넘어갔고, 왜 안 올라갔는지 기록이 없어 원인을 못 찾았다 → 올리기 단계마다 기록해 진단에 담는다
+  let uploadTrace = []
+  const trace = (s) => {
+    uploadTrace.push(`${new Date().toTimeString().slice(0, 8)} ${s}`)
+    if (uploadTrace.length > 60) uploadTrace.shift()
+  }
+  // Flow가 띄운 알림 문구(업로드 실패 등)
+  const flowToasts = () =>
+    [...new Set([...document.querySelectorAll('[role="alert"], [role="status"], mat-snack-bar-container, .mat-mdc-snack-bar-label, .toast, [class*="snackbar"], [class*="toast"]')]
+      .filter(isVisible).map((e) => (e.innerText || "").trim().replace(/\s+/g, " ").slice(0, 160)).filter(Boolean))].slice(0, 6)
+  // 사진 고르기 창(대화창 +)을 연다
+  async function openAssetPicker() {
+    if (assetSearch()) return true
+    const box = chatBox()
+    let root = box?.parentElement
+    for (let i = 0; root && i < 6; i++, root = root.parentElement) {
+      const plus = findButtons(/소재 추가|add media|^(add|\+|add_2|add_circle)$/i, root).find(isVisible)
+      if (plus) {
+        plus.click()
+        for (let k = 0; k < 10; k++) { await sleep(300); if (assetSearch()) return true }
+        return false
+      }
+    }
+    return false
+  }
+  // 올린 사진이 Flow 사진 목록에 진짜 생겼는가 (화면에 그림이 늘었다는 것만으로는 믿지 않는다)
+  async function confirmInAssets(name, waitSec = 20) {
+    if (!(await openAssetPicker())) { trace(`확인: 사진 고르기 창을 못 열었어요`); return false }
+    const s = assetSearch()
+    if (s) {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(s, baseName(name))
+      s.dispatchEvent(new Event("input", { bubbles: true }))
+    }
+    for (let k = 0; k < waitSec; k++) {
+      await sleep(1000)
+      if (findAssetOption(name)) { await closePicker(); return true }
+    }
+    const listText = ([...document.querySelectorAll('[role="listbox"], [role="dialog"]')].filter(isVisible).map((e) => e.innerText).join(" ") || "").replace(/\s+/g, " ").slice(0, 200)
+    trace(`확인: Flow 사진 목록에 ${name} 없음 | 목록: ${listText} | 알림: ${flowToasts().join(" / ")}`)
+    await closePicker()
+    return false
+  }
+
   async function uploadViaPicker(file) {
     let btn = findButtons(/미디어 업로드|upload media/i).find(isVisible)
     if (!btn) {
@@ -284,9 +330,13 @@
         }
       }
     }
-    if (!btn) return false
+    if (!btn) { trace("1) 미디어 업로드 버튼 없음"); return false }
     // 도우미를 새로 깔거나 ↻ 한 뒤 Flow 탭을 새로고침하지 않으면 파일 칸 잡기가 없다 → 탭을 새로고침하고 이어서 (메이 12/17 may 계정)
+    // 잡기가 있으면 신호를 받고 표시를 다시 붙인다 (Flow가 처음 뜰 때 표시를 지움, 메이 12/19)
+    document.dispatchEvent(new CustomEvent("may-hook-ping"))
+    await sleep(50)
     const lastReload = Number(sessionStorage.getItem("mayHookReload") || 0)
+    if (document.documentElement.dataset.mayFileHook !== "1") trace("1) 파일 칸 잡기가 연결 안 됨")
     if (document.documentElement.dataset.mayFileHook !== "1" && Date.now() - lastReload > 5 * 60 * 1000) {
       sessionStorage.setItem("mayHookReload", String(Date.now()))
       log("Flow 탭에 도우미가 아직 연결되지 않아 새로고침하고 이어서 할게요")
@@ -296,13 +346,24 @@
       return false
     }
     document.querySelectorAll("input[data-may-caught]").forEach((i) => i.removeAttribute("data-may-caught"))
+    delete document.documentElement.dataset.mayCaughtHow
     document.documentElement.dataset.mayCatchFile = "1"
+    document.dispatchEvent(new CustomEvent("may-catch", { detail: "on" }))
+    // 윈도우 「열기」 파일 창이 뜨면 이 탭이 초점을 잃는다 → 가로채지 못했다는 표시
+    let blurred = false
+    const onBlur = () => { blurred = true }
+    window.addEventListener("blur", onBlur)
     btn.click()
     let input = null
     for (let k = 0; k < 10 && !(input = document.querySelector("input[data-may-caught]") || imageInputs().pop()); k++) await sleep(300)
+    window.removeEventListener("blur", onBlur)
     delete document.documentElement.dataset.mayCatchFile
+    document.dispatchEvent(new CustomEvent("may-catch", { detail: "off" }))
+    trace(`1) 업로드 칸 ${input ? (input.getAttribute("data-may-caught") ? "잡음" : "화면에서 찾음") : "못 잡음"} (방법 ${document.documentElement.dataset.mayCaughtHow || "-"}, 잡기 표시 ${document.documentElement.dataset.mayFileHook || "없음"}, 파일 칸 ${imageInputs().length}개${blurred ? ", 파일 창이 열린 것 같음" : ""})`)
+    if (blurred && !input) log("컴퓨터의 '열기' 파일 창이 떴다면 '취소'로 닫아 주세요. 도우미가 다른 방법으로 올려 볼게요.")
     if (!input) { await closePicker(); return false }
     setInputFile(input, file)
+    trace(`1) 파일 넣음 ${file.name} ${file.type} ${Math.round(file.size / 1024)}KB`)
     // 사진이 많은 계정은 「오래된 순」 목록 맨 아래라 안 보인다 → 검색칸에 이름을 넣어 걸러서 확인 (메이 12/17 may 계정)
     const filter = () => {
       const s = assetSearch()
@@ -313,8 +374,9 @@
     for (let k = 0; k < 60; k++) {
       await sleep(1000)
       if (k % 5 === 2) filter()
-      if (findAssetOption(file.name)) { await closePicker(); return true }
+      if (findAssetOption(file.name)) { await closePicker(); trace("1) Flow 목록에 생김 → 성공"); return true }
     }
+    trace(`1) 60초 지나도 Flow 목록에 없음 | 알림: ${flowToasts().join(" / ")}`)
     await closePicker()
     return false
   }
@@ -416,7 +478,14 @@
   // 방법을 차례로 시도: ① 이미 있는 파일 입력칸 ② 왼쪽 '업로드' 메뉴 ③ 화면에 끌어다 놓기 ④ 대화창 '+'
   async function uploadImage(job, name) {
     const file = await jobImageFile(job, name)
+    trace(`올리기 시작 ${name}`)
     if (await uploadViaPicker(file)) return true
+    // 다른 방법은 「화면에 뭔가 늘었다」로 성공을 짐작한다 → Flow 사진 목록에서 꼭 다시 확인 (메이 12/19)
+    const verified = async (how) => {
+      if (await confirmInAssets(name)) { trace(`${how} → Flow 목록에서 확인, 성공`); return true }
+      trace(`${how} → 올라간 것 같았지만 Flow 목록에 없음`)
+      return false
+    }
     const viaInput = async () => {
       const inputs = imageInputs()
       if (!inputs.length) return false
@@ -424,18 +493,18 @@
       setInputFile(inputs[inputs.length - 1], file)
       return uploadSettled(before)
     }
-    if (await viaInput()) return true
+    if ((await viaInput()) && (await verified("2) 파일 칸"))) return true
     const opener = findButtons(UPLOAD_RE)[0]
     if (opener) {
       opener.click()
       await sleep(1200)
-      if (await viaInput()) return true
+      if ((await viaInput()) && (await verified("3) 업로드 메뉴"))) return true
     }
     const target = dropTarget()
     if (target) {
       const before = visibleImages()
       dropOn(target, file)
-      if (await uploadSettled(before)) {
+      if ((await uploadSettled(before)) && (await verified("4) 화면에 끌어다 놓기"))) {
         log("사진을 화면에 끌어다 놓아 올렸어요.")
         return true
       }
@@ -445,7 +514,7 @@
     if (box) {
       const before = visibleImages()
       dropOn(box.parentElement || box, file)
-      if (await uploadSettled(before)) {
+      if ((await uploadSettled(before)) && (await verified("5) 입력칸에 끌어다 놓기"))) {
         log("사진을 입력칸에 끌어다 놓아 올렸어요.")
         return true
       }
@@ -456,11 +525,12 @@
       if (plus) {
         plus.click()
         await sleep(1000)
-        if (await viaInput()) return true
+        if ((await viaInput()) && (await verified("6) 입력칸 +"))) return true
         document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
         break
       }
     }
+    trace(`모든 방법 실패 ${name}`)
     return false
   }
 
@@ -777,6 +847,12 @@
     const box = chatBox()
     const diag = {
       reason,
+      version: chrome.runtime.getManifest?.().version || "?",
+      platform: navigator.userAgentData?.platform || navigator.platform || "?",
+      browser: (navigator.userAgent.match(/(Whale|Edg|Chrome)\/[\d.]+/g) || []).join(" "),
+      uploadTrace: uploadTrace.slice(-30),
+      toasts: flowToasts(),
+      fileHook: document.documentElement.dataset.mayFileHook || "없음",
       at: new Date().toISOString(),
       url: location.href,
       chatBox: box ? { tag: box.tagName, label: labelOf(box).slice(0, 80) } : null,
@@ -917,6 +993,11 @@
     }
     // 한 장씩: 이 사진만 올리고 → 바로 그 사진으로 요청 → 영상이 나오면 메이로 → 다음 사진
     if (job.status === "queued") {
+      if (!/\/project\//.test(location.pathname)) {
+        alertUser("Flow 첫 화면이에요. Flow에서 프로젝트를 연 뒤 다시 '만들기 시작'을 눌러 주세요.")
+        await send({ type: "generation-finished" })
+        return "stop"
+      }
       if (openedViewer || chatCovered()) {
         openedViewer = false
         await closeViewer()
@@ -944,7 +1025,8 @@
       }
       if (!up) {
         diagnose("upload")
-        await update(job, { status: "failed", error: "Flow에 사진을 올리지 못했어요." })
+        await update(job, { status: "failed", error: "Flow에 사진을 올리지 못했어요. 패널 아래 '진단 복사'를 눌러 보내 주세요." })
+        alertUser(`${index + 1}번 사진이 Flow에 안 올라가서 멈췄어요. 아래 '진단 복사'를 눌러 메이에게 보내 주세요.`)
         await send({ type: "generation-finished" })
         return "stop"
       }
@@ -991,9 +1073,21 @@
           diagnose("attach")
           const b = chatBox()
           if (b) { b.focus(); document.execCommand("selectAll"); document.execCommand("delete") }
-          await update(job, { status: "failed", error: "사진을 Flow 입력칸에 붙이지 못해 보내지 않았어요. '영상 만들기 시작'을 다시 누르면 이 사진부터 다시 해요." })
+          await update(job, { status: "failed", error: "사진을 Flow 입력칸에 붙이지 못해 보내지 않았어요. '만들기 시작'을 다시 누르면 이 사진부터 다시 해요." })
           log(`${index + 1}번: 사진을 입력칸에 붙이지 못해 보내지 않았어요 (엉뚱한 장소가 나오는 걸 막으려고). 다음 사진으로 가요.`)
           return
+        }
+      }
+      // 「중지」를 눌렀으면 보내기 직전에 멈춘다 (크레딧 안 씀). 이 사진은 「대기」로 남아 다시 시작하면 이어서 한다
+      {
+        const st = await state()
+        if (st.batch && !st.batch.jobs.some((j) => j.jobId === job.jobId)) {
+          log(`「${job.label}」은(는) 목록에서 빠져서 보내지 않았어요.`)
+          return
+        }
+        if (!st.batch?.generating) {
+          await update(job, { status: "queued", fileName: "", refName: "" })
+          return "stop"
         }
       }
       if (!filled || !(await submitChat())) {
@@ -1008,7 +1102,7 @@
         }
       }
       await update(job, { status: "running", sentAt: Date.now(), baseline, thumbBaseline: thumbBefore, errCards: chatErrorCards().length, error: "" })
-      log(`${index + 1}번 "${job.label}" 영상을 만드는 중`)
+      log(`${index + 1}번 "${job.label}" ${job.kind === "image" ? "이미지" : "영상"}를 만드는 중`)
     }
 
     while (true) {
@@ -1017,7 +1111,15 @@
         await sleep(10000)
         continue
       }
-      if (!(await state()).batch?.generating) return // 초기화·멈추기
+      {
+        const st = await state()
+        if (!st.batch?.generating) return // 초기화·멈추기
+        // 메이 12/19: 만드는 중에 「×」로 이 사진을 뺐으면 결과를 기다리지 않고 다음 사진으로
+        if (!st.batch.jobs.some((j) => j.jobId === job.jobId)) {
+          log(`「${job.label}」은(는) 목록에서 빠져서 결과를 기다리지 않고 다음으로 가요.`)
+          return
+        }
+      }
       if (await clickApproval()) {
         job.approvedAt = Date.now()
         await sleep(3000)
@@ -1048,7 +1150,7 @@
       }
       // 크레딧이 모자라면 Flow 는 질문처럼 답하고 영상을 안 만든다 → 기다리지 말고 멈추고 알린다 (메이 12/10: 개인 계정 2크레딧에서 멈춰 있었음)
       if (/need \d+ credits|only have \d+ credits|not enough credits|get more credits|크레딧이 (부족|모자)/i.test(lastChatReply())) {
-        const msg = "Flow 크레딧이 모자라요. 크레딧이 있는 계정(울트라)으로 바꾸고 새 프로젝트에서 '영상 만들기 시작'을 다시 눌러 주세요."
+        const msg = "Flow 크레딧이 모자라요. 크레딧이 있는 계정(울트라)으로 바꾸고 새 프로젝트에서 '만들기 시작'을 다시 눌러 주세요."
         log(msg)
         for (const j of ((await state()).batch?.jobs || []).filter((x) => ["queued", "uploaded", "running"].includes(x.status))) {
           await update(j, { status: "failed", error: msg })
@@ -1121,7 +1223,7 @@
           // 영상은 이미 만들어졌다 → 다음 사진으로 넘어가 크레딧을 더 쓰지 않고 멈춘다. 다시 누르면 가져오기만 다시 한다
           await update(job, { error: `영상은 만들어졌는데 메이로 못 가져왔어요: ${err?.message || err}` })
           await send({ type: "generation-finished" })
-          log("영상을 가져오지 못해 멈췄어요. '진단 복사'를 보내 주세요. '영상 만들기 시작'을 다시 누르면 새로 만들지 않고 가져오기만 다시 해요.")
+          log("영상을 가져오지 못해 멈췄어요. '진단 복사'를 보내 주세요. '만들기 시작'을 다시 누르면 새로 만들지 않고 가져오기만 다시 해요.")
           return "stop"
         }
       }
@@ -1159,21 +1261,52 @@
       rememberApprovals()
       // 12/17: 새로고침 직후엔 입력칸이 늦게 생긴다 → 20초까지 기다리고, 그래도 없으면 「만드는 중」 표시를 풀어 다시 누를 수 있게
       // 메이 12/17: Flow 첫 화면(프로젝트 목록)에서 눌렀거나, 「문제가 발생했습니다」로 새 프로젝트가 필요해 첫 화면으로 왔으면 도우미가 새 프로젝트를 만든다
-      if (!/\/project\//.test(location.pathname)) {
-        for (let i = 0; i < 15; i++) {
-          const btn = findButtons(/새 프로젝트|New project/i).pop()
-          if (btn) {
-            log("Flow 새 프로젝트를 만들어요.")
-            if (!(await trustedClick(btn))) btn.click()
-            break
+      // 메이 12/19 윈도우 영상: 첫 화면 가운데에도 입력칸(「무엇을 만들까요?」)이 있다. 화면이 작으면 「새 프로젝트」 버튼이 화면 아래로
+      // 밀려 있어 진짜 클릭이 빈 곳을 눌렀고, 도우미가 첫 화면 입력칸에 사진·글을 넣었다 → 첫 화면 입력칸에는 「@」로 고를 사진이 없어
+      // 「입력칸에 붙이지 못해」로 전부 실패. → 버튼을 화면 안으로 끌어온 뒤 누르고, 프로젝트 화면으로 넘어간 것을 확인한 뒤에만 시작한다
+      const onProject = () => /\/project\//.test(location.pathname)
+      for (let attempt = 0; attempt < 3 && !onProject(); attempt++) {
+        let btn = null
+        let tabTries = 0
+        for (let i = 0; i < 15 && !btn && !onProject(); i++) {
+          btn = findButtons(/새 프로젝트|New project/i).pop()
+          if (!btn) {
+            // 윈도우 테스트(12/19): 탭 이름이 「grid_view프로젝트」처럼 아이콘 글자와 붙어 있고,
+            // 어떤 계정은 「프로젝트」 탭만 눌러도 새 프로젝트(/project/…/chat/new)가 바로 열린다
+            const tab = [...document.querySelectorAll('[role="tab"], button')].find((t) => {
+              if (!isVisible(t) || t.getAttribute("aria-selected") === "true") return false
+              const names = [t.getAttribute("aria-label") || "", t.innerText || "", labelOf(t)].map((x) => x.trim().replace(/^[a-z_]+/, "").trim())
+              return names.some((n) => /^(프로젝트|Projects?)$/i.test(n))
+            })
+            if (tab && tabTries < 3) {
+              tabTries++
+              tab.scrollIntoView({ block: "center" })
+              await sleep(500)
+              if (!(await trustedClick(tab))) tab.click()
+            }
+            await sleep(1000)
           }
-          await sleep(1000)
         }
+        if (onProject()) break
+        if (!btn) {
+          diagnose(`no-new-project-btn | tabs: ${[...document.querySelectorAll('[role="tab"]')].map((t) => labelOf(t).slice(0, 30)).join(", ")}`)
+          break
+        }
+        log("Flow 새 프로젝트를 만들어요.")
+        btn.scrollIntoView({ block: "center" })
+        await sleep(800)
+        if (attempt === 0) { if (!(await trustedClick(btn))) btn.click() }
+        else btn.click()
+        for (let i = 0; i < 15 && !onProject(); i++) await sleep(1000)
+      }
+      if (!onProject()) {
+        await send({ type: "generation-finished" })
+        return alertUser("Flow 첫 화면에서 새 프로젝트를 못 열었어요. Flow 화면 아래 '프로젝트' → '새 프로젝트'를 눌러 프로젝트를 연 뒤, 여기서 다시 '만들기 시작'을 눌러 주세요.")
       }
       for (let i = 0; i < 20 && !chatBox(); i++) await sleep(1000)
       if (!chatBox()) {
         await send({ type: "generation-finished" })
-        return log("Flow 프로젝트 화면에서 다시 눌러 주세요.")
+        return alertUser("Flow 프로젝트 화면에서 다시 '만들기 시작'을 눌러 주세요.")
       }
       while (true) {
         const st = await state()

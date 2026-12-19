@@ -71,3 +71,33 @@ textarea {
 .steps li { margin: 8px 0; color: var(--muted); }
 .steps .btn { display: flex; width: 100%; margin-bottom: 4px; padding: 11px 12px; font-size: 13px; }
 .btn.small { padding: 6px 10px; font-size: 12px; }
+
+.alert {
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border: 2px solid #e11d48;
+  border-radius: 12px;
+  background: #fff1f2;
+  color: #9f1239;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.alert[hidden] { display: none; }
+.alert p { margin: 0 0 6px; }
+
+.job { position: relative; padding-right: 30px; }
+.job-del {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+.job-del:hover { color: #e11d48; border-color: #e11d48; }

@@ -46,7 +46,7 @@ function renderBatch(batch) {
         again.addEventListener("click", async () => {
           again.disabled = true
           const res = await chrome.runtime.sendMessage({ type: "resend", jobId: j.jobId }).catch((e) => ({ ok: false, error: e.message }))
-          if (res && res.ok === false && res.error) await chrome.runtime.sendMessage({ type: "log", text: res.error })
+          if (res && res.ok === false && res.error) await chrome.runtime.sendMessage({ type: "alert", text: res.error })
           again.disabled = false
         })
         text.append(again)
@@ -60,24 +60,49 @@ function renderBatch(batch) {
         remake.addEventListener("click", async () => {
           remake.disabled = true
           const res = await chrome.runtime.sendMessage({ type: "remake", jobId: j.jobId }).catch((e) => ({ ok: false, error: e.message }))
-          if (res && res.ok === false && res.error) await chrome.runtime.sendMessage({ type: "log", text: res.error })
+          if (res && res.ok === false && res.error) await chrome.runtime.sendMessage({ type: "alert", text: res.error })
           const { batch } = await chrome.storage.local.get("batch")
           renderBatch(batch)
         })
         text.append(remake)
       }
-      li.append(img, text)
+      // 메이 12/19 「목록 개별로 삭제 · 만드는 중에도」: 언제든 한 장씩 뺀다. 지금 Flow에서 만드는 사진이면 결과를 안 가져온다고 한 번 더 묻는다
+      {
+        const del = document.createElement("button")
+        del.type = "button"
+        del.className = "job-del"
+        del.title = "목록에서 빼기"
+        del.setAttribute("aria-label", `${i + 1}번 목록에서 빼기`)
+        del.textContent = "×"
+        del.addEventListener("click", async () => {
+          const busy = batch?.generating && (j.status === "uploaded" || j.status === "running")
+          const ask = busy
+            ? `${i + 1}번 「${j.label}」은(는) 지금 만드는 중이에요. 빼면 이 사진은 결과를 가져오지 않아요. 뺄까요?`
+            : `${i + 1}번 「${j.label}」을(를) 목록에서 뺄까요?`
+          if (!confirm(ask)) return
+          del.disabled = true
+          const res = await chrome.runtime.sendMessage({ type: "remove-job", jobId: j.jobId }).catch((e) => ({ ok: false, error: e.message }))
+          if (res && res.ok === false && res.error) await chrome.runtime.sendMessage({ type: "alert", text: res.error })
+        })
+        li.append(img, text, del)
+      }
       return li
     })
   )
   $("generate").disabled = !!batch?.generating || !jobs.some((j) => j.status !== "done")
-  $("generate").textContent = batch?.generating ? "영상 만드는 중…" : "영상 만들기 시작"
+  // 메이 12/19: 이미지만 보냈는데 「영상 만들기 시작 / 영상 만드는 중」이라 수강생이 헷갈렸다 → 보낸 종류대로
+  const kinds = new Set(jobs.filter((j) => j.status !== "done").map((j) => (j.kind === "image" ? "image" : "video")))
+  if (kinds.size === 0) jobs.forEach((j) => kinds.add(j.kind === "image" ? "image" : "video"))
+  const what = kinds.size === 1 ? (kinds.has("image") ? "이미지" : "영상") : "이미지·영상"
+  $("generate").textContent = batch?.generating ? `${what} 만드는 중…` : `${what} 만들기 시작`
+  $("stop").hidden = !batch?.generating
+  $("generate-what").textContent = what === "이미지" ? "이미지를" : `${what}을`
 }
 
 async function call(type, button) {
   button.disabled = true
   const res = await chrome.runtime.sendMessage({ type }).catch((e) => ({ ok: false, error: e.message }))
-  if (res && res.ok === false && res.error) await chrome.runtime.sendMessage({ type: "log", text: res.error })
+  if (res && res.ok === false && res.error) await chrome.runtime.sendMessage({ type: "alert", text: res.error })
   const { batch } = await chrome.storage.local.get("batch")
   renderBatch(batch)
 }
@@ -86,7 +111,7 @@ $("generate").addEventListener("click", () => call("generate", $("generate")))
 $("openFlow").addEventListener("click", () => chrome.runtime.sendMessage({ type: "open-flow" }))
 $("reset").addEventListener("click", async () => {
   const { batch } = await chrome.storage.local.get("batch")
-  if (batch?.generating && !confirm("영상을 만드는 중이에요. 멈추고 목록을 비울까요?")) return
+  if (batch?.generating && !confirm("만드는 중이에요. 멈추고 목록을 모두 비울까요?\n(목록은 두고 멈추기만 하려면 '중지'를 누르세요)")) return
   await chrome.storage.local.remove("batch") // 생성 중이던 Flow 탭은 목록이 없어진 걸 보고 멈춘다
   await chrome.runtime.sendMessage({ type: "clear-results" }).catch(() => {})
   await chrome.runtime.sendMessage({ type: "log", text: "목록을 비웠어요. 메이 스튜디오에서 다시 보내 주세요." })
@@ -108,4 +133,22 @@ chrome.storage.session.get("logs").then(({ logs }) => renderLogs(logs))
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && changes.batch) renderBatch(changes.batch.newValue)
   if (area === "session" && changes.logs) renderLogs(changes.logs.newValue)
+})
+
+// 멈춘 이유는 패널 맨 위 빨간 상자로 (메이 12/19)
+function renderAlert(text) {
+  $("alert").hidden = !text
+  $("alert-text").textContent = text || ""
+}
+chrome.storage.session.get("alert").then(({ alert }) => renderAlert(alert))
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "session" && changes.alert) renderAlert(changes.alert.newValue)
+})
+$("alert-close").addEventListener("click", () => chrome.storage.session.remove("alert"))
+
+// 메이 12/19 「중지 버튼」: 목록과 사진 상태는 그대로 두고 만들기만 멈춘다. 다시 '만들기 시작'을 누르면 이어서
+$("stop").addEventListener("click", async () => {
+  $("stop").disabled = true
+  await chrome.runtime.sendMessage({ type: "stop-generating" }).catch(() => {})
+  $("stop").disabled = false
 })
