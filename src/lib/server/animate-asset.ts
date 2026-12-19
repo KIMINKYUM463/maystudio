@@ -1,5 +1,6 @@
 import { fillMissingVideoPrompts } from "./photo-prompts";
 import { crop916 } from "./season-asset";
+import sharp from "sharp";
 import { ensureFocusX } from "./photo-focus";
 import { promises as fs } from "node:fs";
 import { buildVideoPrompt, detectPromptType, finalVideoPrompt, labelHasPeople, labelHints, type PromptTypeId, type VideoPeople } from "../script/video-prompts";
@@ -171,14 +172,11 @@ export async function startAssetAnimate(
   const bytes = await fs.readFile(projectFilePath(id, fromDraft ? asset.draftFile! : asset.file));
   // Seedance follows the photo's own shape and ignores aspect_ratio: a 4:3 listing photo came back as a 1664×1248 landscape
   // clip (메이 2026-12-11). Every model gets a 9:16 still, so every clip is vertical.
-  // 메이 12/19 웹 버전 수강생 「모든 컷 cannot identify image file」: 자르기가 실패하면 원본을 그대로 보냈고 Replicate도 못 읽었다
-  // → 보내지 않고(요금 없음) 실패 이유를 보여 준다
-  const vertical = await crop916(bytes, fromDraft ? 0.5 : await ensureFocusX(id, assetId, bytes).catch(() => 0.5)).catch((err: unknown) => {
-    const why = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
-    const head = Array.from(bytes.subarray(0, 4), (b) => b.toString(16).padStart(2, "0")).join(" ");
-    throw new BadRequestError(`사진을 세로로 자르지 못해서 영상을 만들지 않았어요(요금 없음). 이 화면을 캡처해 보내 주세요. [${why} · ${bytes.length}B · ${head}]`);
-  });
-  const still = imageDataUri(vertical, "still.jpg");
+  const cropped = await crop916(bytes, fromDraft ? 0.5 : await ensureFocusX(id, assetId, bytes).catch(() => 0.5)).catch(() => bytes);
+  // 메이 12/19 웹 수강생 「모든 컷 cannot identify image file」: 홈페이지 큰 사진은 자른 뒤에도 몇 MB → 시작·끝 프레임 두 번 실려
+  // Replicate가 못 읽었다. 영상은 720p라 세로 1920px이면 충분 → 그 이하로 줄여서 보낸다
+  const vertical = await shrinkStill(cropped).catch(() => cropped);
+  const still = imageDataUri(vertical, vertical === bytes ? asset.file : "still.jpg");
   // 사람 없는 장소 컷: 마지막 장면도 원본 사진 → 차·사람이 들어와 머무는 영상이 안 나온다 (메이 12/13 자갈 마당 트럭)
   const prediction = await createI2vPrediction(settings, still, prompt, people === "none" ? still : undefined, {
     durationSec: clipSecondsFor(project, assetId),
@@ -248,4 +246,14 @@ export async function pollAssetAnimate(id: string, assetId: string): Promise<Ani
     };
   }
   return { project, status: "processing" };
+}
+
+/** 영상 시작 사진: 긴 변이 1920px을 넘으면 줄여서 JPG로 (Replicate에 보내는 크기를 작게). */
+async function shrinkStill(buf: Buffer): Promise<Buffer> {
+  const meta = await sharp(buf).metadata();
+  const w = meta.width ?? 0;
+  const h = meta.height ?? 0;
+  if (!w || !h || Math.max(w, h) <= 1920) return buf;
+  const s = 1920 / Math.max(w, h);
+  return sharp(buf).resize(Math.round(w * s), Math.round(h * s), { fit: "fill" }).jpeg({ quality: 90 }).toBuffer();
 }
