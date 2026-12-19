@@ -171,8 +171,14 @@ export async function startAssetAnimate(
   const bytes = await fs.readFile(projectFilePath(id, fromDraft ? asset.draftFile! : asset.file));
   // Seedance follows the photo's own shape and ignores aspect_ratio: a 4:3 listing photo came back as a 1664×1248 landscape
   // clip (메이 2026-12-11). Every model gets a 9:16 still, so every clip is vertical.
-  const vertical = await crop916(bytes, fromDraft ? 0.5 : await ensureFocusX(id, assetId, bytes).catch(() => 0.5)).catch(() => bytes);
-  const still = imageDataUri(vertical, vertical === bytes ? asset.file : "still.jpg");
+  // 메이 12/19 웹 버전 수강생 「모든 컷 cannot identify image file」: 자르기가 실패하면 원본을 그대로 보냈고 Replicate도 못 읽었다
+  // → 보내지 않고(요금 없음) 실패 이유를 보여 준다
+  const vertical = await crop916(bytes, fromDraft ? 0.5 : await ensureFocusX(id, assetId, bytes).catch(() => 0.5)).catch((err: unknown) => {
+    const why = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+    const head = Array.from(bytes.subarray(0, 4), (b) => b.toString(16).padStart(2, "0")).join(" ");
+    throw new BadRequestError(`사진을 세로로 자르지 못해서 영상을 만들지 않았어요(요금 없음). 이 화면을 캡처해 보내 주세요. [${why} · ${bytes.length}B · ${head}]`);
+  });
+  const still = imageDataUri(vertical, "still.jpg");
   // 사람 없는 장소 컷: 마지막 장면도 원본 사진 → 차·사람이 들어와 머무는 영상이 안 나온다 (메이 12/13 자갈 마당 트럭)
   const prediction = await createI2vPrediction(settings, still, prompt, people === "none" ? still : undefined, {
     durationSec: clipSecondsFor(project, assetId),
