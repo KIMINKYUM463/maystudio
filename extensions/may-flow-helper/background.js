@@ -131,8 +131,17 @@ async function handleBatch(jobs, sender) {
     kind: j.kind === "image" ? "image" : "video",
     imageModel: typeof j.imageModel === "string" ? j.imageModel.slice(0, 40) : "",
     status: "queued",
+    queuedAt: Date.now(),
   }))
   let batch = await getBatch()
+  // 메이 12/19: 예전에 보냈다가 남은 사진(실패·대기)이 새로 보낸 사진보다 먼저 만들어졌다
+  // → 만드는 중이 아니면 6시간 넘게 남아 있던 작업은 비우고 새로 받는다
+  if (batch && !batch.generating) {
+    const STALE_MS = 6 * 60 * 60 * 1000
+    const before = batch.jobs.length
+    batch.jobs = batch.jobs.filter((j) => !(PENDING.includes(j.status) || j.status === "failed") || Date.now() - (j.queuedAt || 0) < STALE_MS)
+    if (batch.jobs.length < before) await log(`예전에 남아 있던 사진 ${before - batch.jobs.length}장은 목록에서 비웠어요.`)
+  }
   // 같은 작업이 두 번 오면(앱 탭에 도우미 연결이 겹친 경우 등) 하나만 받는다 (메이 12/11: 4장인데 목록이 8개)
   // 같은 사진·같은 종류(이미지/영상)가 이미 대기 중이면 또 넣지 않는다. jobId = "<종류>:<사진 id>:<시각>"
   const key = (j) => String(j.jobId).split(":").slice(0, 2).join(":")
@@ -149,7 +158,7 @@ async function handleBatch(jobs, sender) {
   }
   batch.appTabId = sender.tab?.id ?? batch.appTabId ?? null
   await setBatch(batch)
-  await log(`사진 ${fresh.length}장을 받았어요. Flow에서 새 프로젝트를 만든 뒤 도우미의 '영상 만들기 시작'을 눌러 주세요.`)
+  await log(`사진 ${fresh.length}장을 받았어요. Flow에서 새 프로젝트를 만든 뒤 도우미의 '만들기 시작'을 눌러 주세요.`)
   await openOrFocusFlow()
   return { ok: true }
 }
@@ -172,7 +181,10 @@ async function panelAction(action) {
     return { ok: false, error: "Flow 탭을 열었어요. 새 프로젝트를 만든 뒤 다시 눌러 주세요." }
   }
   batch.flowTabId = tab.id
-  if (action === "generate") batch.generating = true
+  if (action === "generate") {
+    batch.generating = true
+    await chrome.storage.session.remove("alert")
+  }
   await setBatch(batch)
   await chrome.tabs.update(tab.id, { active: true })
   try {
@@ -619,6 +631,15 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       }
       case "generate":
         return panelAction(msg.type)
+      case "stop-generating": {
+        const batch = await getBatch()
+        if (batch) {
+          batch.generating = false
+          await setBatch(batch)
+        }
+        await log("멈췄어요. 목록은 그대로예요. '만들기 시작'을 다시 누르면 이어서 해요(이미 Flow에 보낸 사진은 새로 만들지 않고 결과만 찾아요).")
+        return { ok: true }
+      }
       case "trusted-hover":
       case "hook-download":
         // 페이지 쪽(MAIN)에서 Flow가 만드는 다운로드 파일을 가로채 content script로 넘긴다. 실제 다운로드는 막는다.
@@ -736,6 +757,17 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         return { ok: true }
       case "resend":
         return resendResult(msg.jobId)
+      case "remove-job": {
+        const batch = await getBatch()
+        if (!batch) return { ok: false, error: "목록이 비어 있어요." }
+        const job = batch.jobs.find((j) => j.jobId === msg.jobId)
+        if (!job) return { ok: false, error: "그 사진을 목록에서 찾지 못했어요." }
+        batch.jobs = batch.jobs.filter((j) => j.jobId !== msg.jobId)
+        if (batch.jobs.length === 0) await chrome.storage.local.remove("batch")
+        else await setBatch(batch)
+        await log(`「${job.label}」을(를) 목록에서 뺐어요.`)
+        return { ok: true }
+      }
       case "remake": {
         // 실패한 사진 하나를 처음부터 다시: 올린 파일·요청 기록을 지우고 대기로 → 돌고 있으면 그 줄에 끼고, 아니면 시작
         const batch = await getBatch()
@@ -754,6 +786,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         return fetchVideo(msg.jobId, msg.url, sender.tab.id)
       case "log":
         await log(String(msg.text || ""))
+        return { ok: true }
+      case "alert":
+        await log(String(msg.text || ""))
+        await chrome.storage.session.set({ alert: String(msg.text || "") })
         return { ok: true }
       case "page-fetch":
         return fetchPage(msg.url)
@@ -779,7 +815,7 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
   const batch = await getBatch()
   if (batch?.generating && batch.flowTabId === tabId) {
     await setBatch({ ...batch, generating: false })
-    await log("Flow 탭이 닫혀서 멈췄어요. Flow 프로젝트를 다시 열고 '영상 만들기 시작'을 누르면 이어서 합니다.")
+    await log("Flow 탭이 닫혀서 멈췄어요. Flow 프로젝트를 다시 열고 '만들기 시작'을 누르면 이어서 합니다.")
   }
 })
 
