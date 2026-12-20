@@ -51,6 +51,18 @@ export function projectFileUrl(projectId: string, file: string, version?: string
   return `/api/files/projects/${projectId}/${encoded}${query}`;
 }
 
+/**
+ * 메이 12/20: 웹 버전은 프로젝트가 수강생 브라우저에만 있어 서버의 /go/[id]가 404 → 클릭 추적 링크를 숨기고
+ * DM·문구의 {링크} 자리엔 제휴 링크 원본을 쓴다.
+ */
+export const TRACKED_LINKS = process.env.NEXT_PUBLIC_MAYSTUDIO_WEB !== "1";
+
+/** DM·업로드 문구에 넣을 링크: 추적 링크(설치판) 또는 제휴 링크 원본(웹 버전). */
+export function shareLinkUrl(projectId: string, affiliateUrl: string): string {
+  if (!affiliateUrl) return "";
+  return TRACKED_LINKS ? shortLinkUrl(projectId) : affiliateUrl;
+}
+
 /** Click-tracked redirect (/go/[id]) to the project's affiliate link. */
 export function shortLinkUrl(projectId: string): string {
   const origin = typeof window === "undefined" ? "" : window.location.origin;

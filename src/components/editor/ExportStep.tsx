@@ -3,7 +3,7 @@
 import { CopyButton } from "@/components/CopyButton";
 import { useState } from "react";
 import { Button, buttonClass, Card, ProgressBar, SectionTitle, cx } from "@/components/ui";
-import { errorMessage, projectFileUrl, shortLinkUrl } from "@/lib/client/api";
+import { errorMessage, projectFileUrl, shortLinkUrl, TRACKED_LINKS } from "@/lib/client/api";
 import { joinNarration, saveBlob, saveFromUrl } from "@/lib/client/save-file";
 import { toast } from "@/components/toast";
 import { hasDisclosure } from "@/lib/script/copy";
@@ -219,6 +219,7 @@ export function ExportStep({ project, renderer, goVoice }: StepProps & { rendere
         </Card>
       ) : null}
 
+      {TRACKED_LINKS ? (
       <Card>
         <SectionTitle
           title="클릭 추적 링크"
@@ -233,6 +234,7 @@ export function ExportStep({ project, renderer, goVoice }: StepProps & { rendere
           <p className="text-sm text-faint">숙소 정보 단계에서 제휴 링크를 넣으면 만들어져요.</p>
         )}
       </Card>
+      ) : null}
 
       <Card>
         <SectionTitle title="업로드 체크리스트" />

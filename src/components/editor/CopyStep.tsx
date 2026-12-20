@@ -5,7 +5,7 @@ import { useState } from "react";
 import { CopyButton } from "@/components/CopyButton";
 import { toast } from "@/components/toast";
 import { Button, Card, inputClass, SectionTitle } from "@/components/ui";
-import { api, errorMessage, shortLinkUrl } from "@/lib/client/api";
+import { api, errorMessage, shareLinkUrl, TRACKED_LINKS } from "@/lib/client/api";
 import type { Project } from "@/lib/types";
 import {
   buildCopy,
@@ -49,7 +49,7 @@ function HashtagInput({ value, onChange }: { value: string[]; onChange: (tags: s
 
 export function CopyStep({ project, editor }: StepProps) {
   const { copy, product } = project;
-  const link = product.affiliateUrl ? shortLinkUrl(project.id) : "";
+  const link = shareLinkUrl(project.id, product.affiliateUrl);
   const dmWithLink = link ? fillDmLink(copy.dmTemplate, link) : copy.dmTemplate;
 
   const setCopy = (patch: Partial<Copy>) => editor.change("copy", (c) => ({ ...c, ...patch }));
@@ -148,10 +148,10 @@ export function CopyStep({ project, editor }: StepProps) {
           <p className="mt-2 text-xs text-faint">
             {link ? (
               <>
-                {"{링크}"} 자리에 클릭 추적 링크 <span className="text-muted">{link}</span> 가 들어가요.
+                {"{링크}"} 자리에 {TRACKED_LINKS ? "클릭 추적 링크" : "제휴 링크"} <span className="text-muted">{link}</span> 가 들어가요.
               </>
             ) : (
-              "상품 정보에 제휴 링크를 넣으면 {링크} 자리에 클릭 추적 링크가 들어가요."
+              `상품 정보에 제휴 링크를 넣으면 {링크} 자리에 ${TRACKED_LINKS ? "클릭 추적 링크" : "제휴 링크"}가 들어가요.`
             )}
           </p>
         </Card>
@@ -183,9 +183,11 @@ export function CopyStep({ project, editor }: StepProps) {
             릴스 공개 직후 <b className="text-fg">고정 댓글</b>을 달고 고정해요.
           </li>
         </ol>
-        <p className="mt-3 text-xs text-faint">
-          클릭 추적 링크는 이 프로그램이 인터넷에 공개(배포)되어 있어야 팔로워가 열 수 있어요. 로컬에서만 쓸 때는 제휴 링크 원본을 쓰세요.
-        </p>
+        {TRACKED_LINKS ? (
+          <p className="mt-3 text-xs text-faint">
+            클릭 추적 링크는 이 프로그램이 인터넷에 공개(배포)되어 있어야 팔로워가 열 수 있어요. 로컬에서만 쓸 때는 제휴 링크 원본을 쓰세요.
+          </p>
+        ) : null}
       </Card>
     </div>
   );
