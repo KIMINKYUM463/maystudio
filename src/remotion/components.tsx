@@ -338,9 +338,12 @@ export const Logo: React.FC<{ src: string | null; height?: number; top?: number;
         left: left ?? (onRight ? undefined : 48),
         right,
         height: h,
-        width: Math.round(h * 2.5),
+        // 메이 12/20 수강생 「렌더링하니까 로고 위치가 달라졌대」: 가로 2.5h 칸에 objectPosition 「왼쪽 위」로 붙였는데,
+        // 웹 버전 렌더러(@remotion/web-renderer)는 objectPosition을 무시하고 칸 가운데에 그린다 → 네모난 로고가 0.75h만큼
+        // 오른쪽으로 밀렸다. 칸을 로고 크기 그대로(width auto) 두면 가운데·왼쪽 위가 같은 자리라 미리보기와 결과가 같다.
+        width: "auto",
+        maxWidth: Math.round(h * 2.5),
         objectFit: "contain",
-        objectPosition: onRight ? "right top" : "left top",
         opacity,
         filter: "drop-shadow(0 2px 8px rgba(0,0,0,0.35))",
       }}
