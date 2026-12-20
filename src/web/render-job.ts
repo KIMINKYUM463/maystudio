@@ -44,9 +44,14 @@ async function save(id: string, file: string, blob: Blob) {
 }
 
 async function run(id: string) {
+  let release = () => {};
   try {
     const project = await getProject(id);
-    const props = buildVideoProps(project, (f) => projectFileUrl(id, f));
+    // 메이 12/20 수강생 「받은 mp4에 첫 문장 목소리가 없어」(미리보기엔 있음): 렌더러가 장면 목소리 파일을 못 읽으면
+    // 조용히 빼고 만든다. 목소리를 먼저 메모리로 읽어 PCM(wav)으로 넘겨, 파일 읽기·디코딩 실패로 빠지는 일을 막는다.
+    const inlined = await inlineNarration(buildVideoProps(project, (f) => projectFileUrl(id, f)));
+    release = inlined.release;
+    const props = inlined.props;
     await setRender(id, { status: "rendering", progress: 0.02 });
     let last = 0;
     // 메이 12/14 수강생 「Encoding error. (Unexpected frame format.)」: 일부 윈도우 PC의 그래픽카드 영상 인코더가 화면
@@ -118,8 +123,69 @@ async function run(id: string) {
     console.error("[render] failed", error);
     await setRender(id, { status: "error", error: message.slice(0, 500), finishedAt: new Date().toISOString() }, "error").catch(() => undefined);
   } finally {
+    release();
     running.delete(id);
   }
+}
+
+type Props = ReturnType<typeof buildVideoProps>;
+
+/** Scene voices → in-memory 16-bit wav blob URLs (decoded by the browser up front). A voice that fails keeps its URL. */
+async function inlineNarration(props: Props): Promise<{ props: Props; release: () => void }> {
+  const urls: string[] = [];
+  const cache = new Map<string, string>();
+  const scenes = await Promise.all(
+    props.scenes.map(async (scene) => {
+      if (!scene.audioSrc) return scene;
+      try {
+        let url = cache.get(scene.audioSrc);
+        if (!url) {
+          const res = await fetch(scene.audioSrc);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const audio = await new OfflineAudioContext(1, 1, 48000).decodeAudioData(await res.arrayBuffer());
+          url = URL.createObjectURL(toWav(audio));
+          urls.push(url);
+          cache.set(scene.audioSrc, url);
+        }
+        return { ...scene, audioSrc: url };
+      } catch (error) {
+        console.warn("[render] narration preload failed, using the file directly", scene.audioSrc, error);
+        return scene;
+      }
+    }),
+  );
+  return { props: { ...props, scenes }, release: () => urls.forEach((u) => URL.revokeObjectURL(u)) };
+}
+
+function toWav(audio: AudioBuffer): Blob {
+  const channels = Math.min(2, audio.numberOfChannels);
+  const frames = audio.length;
+  const buf = new ArrayBuffer(44 + frames * channels * 2);
+  const v = new DataView(buf);
+  const text = (o: number, t: string) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  text(0, "RIFF");
+  v.setUint32(4, 36 + frames * channels * 2, true);
+  text(8, "WAVE");
+  text(12, "fmt ");
+  v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true);
+  v.setUint16(22, channels, true);
+  v.setUint32(24, audio.sampleRate, true);
+  v.setUint32(28, audio.sampleRate * channels * 2, true);
+  v.setUint16(32, channels * 2, true);
+  v.setUint16(34, 16, true);
+  text(36, "data");
+  v.setUint32(40, frames * channels * 2, true);
+  const data = Array.from({ length: channels }, (_, c) => audio.getChannelData(c));
+  let o = 44;
+  for (let i = 0; i < frames; i++) {
+    for (let c = 0; c < channels; c++) {
+      const x = Math.max(-1, Math.min(1, data[c][i]));
+      v.setInt16(o, x < 0 ? x * 0x8000 : x * 0x7fff, true);
+      o += 2;
+    }
+  }
+  return new Blob([buf], { type: "audio/wav" });
 }
 
 export async function startRender(id: string): Promise<Project> {
