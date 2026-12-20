@@ -148,6 +148,8 @@ export function Timeline({
           <span className="tabular ml-2 text-xs font-semibold text-muted">
             {props.scenes.length}개 장면 · {(total / FPS).toFixed(1)}초
           </span>
+          {/* 메이 12/20: 수강생이 나누기·합치기 칸을 못 찾음 → 안내 글만 */}
+          {onSplits ? <span className="ml-2 text-xs font-medium text-accent">✂️ 자막 칸을 누르면 나누기·합치기</span> : null}
         </p>
         <div className="flex items-center gap-1.5">
           {onTogglePlay ? (
