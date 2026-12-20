@@ -77,9 +77,26 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
       // 메이 12/11: a failed AI call used to replace the script with the template ("최대 4인 객실이 방안에 있어요"). Now nothing
       // is saved — the old script stays — and the reason is said plainly.
       const message = error instanceof Error ? error.message : "알 수 없는 오류";
-      if (/402|prepayment credits|RESOURCE_EXHAUSTED|quota|billing/i.test(message)) {
+      // 메이 12/20 수강생 「크레딧이 다 있는데도 크레딧이 다 떨어졌대」: 429(RESOURCE_EXHAUSTED·quota)는 크레딧 소진만이 아니다.
+      // 무료 등급 키(결제 안 붙은 프로젝트의 키)·1분 한도·하루 한도도 같은 429라서 나눠서 알린다.
+      if (/\(402\)|prepayment credits|credits are depleted/i.test(message)) {
         throw new BadRequestError(
           "AI 크레딧이 다 떨어졌어요. Google AI Studio(aistudio.google.com)의 결제 화면에서 선불 크레딧을 충전하거나, 설정에서 다른 AI 키를 넣어 주세요. 지금 대본은 그대로 뒀어요.",
+        );
+      }
+      if (/free_tier|limit: 0\b/i.test(message)) {
+        throw new BadRequestError(
+          "지금 넣은 AI 키가 무료 등급 키라서 대본용 AI를 쓸 수 없어요. 크레딧이 있는데도 이렇게 나오면, 키가 크레딧을 넣은 프로젝트가 아닌 다른 프로젝트에서 만들어진 거예요. Google AI Studio의 API 키 화면에서 결제(크레딧)가 연결된 프로젝트를 골라 키를 새로 만들어 설정에 넣어 주세요. 지금 대본은 그대로 뒀어요.",
+        );
+      }
+      if (/\(429\)|RESOURCE_EXHAUSTED|quota/i.test(message)) {
+        throw new BadRequestError(
+          "AI를 짧은 시간에 너무 많이 불러서 구글이 잠깐 막았어요. 1분쯤 기다렸다가 다시 눌러 주세요. 계속 나오면 오늘 쓸 수 있는 양을 다 쓴 거라 내일 다시 하거나 다른 AI 키를 넣어 주세요. 지금 대본은 그대로 뒀어요.",
+        );
+      }
+      if (/billing/i.test(message)) {
+        throw new BadRequestError(
+          "AI 키의 구글 프로젝트에 결제가 연결돼 있지 않아요. Google AI Studio에서 결제(크레딧)를 연결하거나, 설정에서 다른 AI 키를 넣어 주세요. 지금 대본은 그대로 뒀어요.",
         );
       }
       throw new BadRequestError(aiScriptFailMessage(message));

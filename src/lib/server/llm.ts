@@ -95,7 +95,9 @@ async function postJson(url: string, body: unknown, headers: Record<string, stri
     signal: AbortSignal.timeout(120_000),
   });
   if (!res.ok) {
-    const detail = (await res.text()).slice(0, 300);
+    const body = await res.text();
+    // 429 원인(free_tier·limit: 0)은 300자 뒤에 나와서 잘린다 → 표시만 붙여 둔다 (메이 12/20)
+    const detail = body.slice(0, 300) + (/free_tier|limit: 0\b/i.test(body) ? " [free_tier]" : "");
     throw new Error(`AI 호출 실패 (${res.status}): ${detail}`);
   }
   return res.json();
