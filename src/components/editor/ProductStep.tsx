@@ -96,6 +96,9 @@ async function photoFocusX(projectId: string, asset: { id: string; focusX?: numb
   }
 }
 
+/** 사진 목록 안에서 끌어 옮길 때 쓰는 표시 (밖에서 끌어오는 파일과 구분). */
+const ASSET_MIME = "application/x-may-asset";
+
 export function ProductStep({ project, editor, settings, part = "info" }: StepProps & { part?: "info" | "photos" }) {
   const [url, setUrl] = useState(project.product.sourceUrl);
   const [withImages, setWithImages] = useState(true);
@@ -129,6 +132,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
   const [pickingOther, setPickingOther] = useState(false);
   const [classifying, setClassifying] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+  const [assetOver, setAssetOver] = useState<number | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const { product, assets } = project;
   const canReplicate = replicateReady(settings);
@@ -521,7 +525,54 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
     });
   }
 
+  /** 사진 목록 끌어 놓기 (메이 12/18 수강생 「드래그로도 순서 변경」): from 자리 사진을 to 자리로. */
+  function moveAssetTo(from: number, to: number) {
+    if (from === to) return;
+    editor.change("assets", (list) => {
+      if (from < 0 || from >= list.length || to < 0 || to >= list.length) return list;
+      const next = [...list];
+      const [moved] = next.splice(from, 1);
+      next.splice(to, 0, moved);
+      return next;
+    });
+  }
+
+  /** 「대본 순서로 정렬」 (메이 12/20): 대본 장면에 쓴 사진을 장면 순서대로 앞에, 안 쓴 사진은 원래 순서대로 뒤에. 끌어서 옮기기와 같이 쓴다 */
+  function sortByScript(quiet = false) {
+    const order = new Map<string, number>();
+    project.scenes.forEach((sc, si) =>
+      [sc.assetId, ...(sc.extraAssetIds ?? [])].forEach((aid) => {
+        if (aid && !order.has(aid)) order.set(aid, si * 100 + order.size);
+      }),
+    );
+    const sorted = assets
+      .map((a, k) => ({ a, k }))
+      .sort((x, y) => (order.get(x.a.id) ?? Infinity) - (order.get(y.a.id) ?? Infinity) || x.k - y.k)
+      .map(({ a }) => a);
+    if (sorted.some((a, k) => a.id !== assets[k]?.id)) {
+      const ids = sorted.map((a) => a.id);
+      editor.change("assets", (list) => ids.map((id) => list.find((a) => a.id === id)).filter((a): a is (typeof list)[number] => Boolean(a)).concat(list.filter((a) => !ids.includes(a.id))));
+    }
+    if (!quiet) toast.success("대본 장면 순서대로 정렬했어요.");
+  }
+
+  // 메이 12/20 「처음엔 대본 장면 순서대로 정렬」: 이 프로젝트의 장면 사진 화면을 처음 열 때 한 번만 자동 정렬.
+  // 그 뒤 끌어서 바꾼 순서는 장면 사진을 바꿔도 그대로 둔다(다시 맞추려면 「대본 순서로 정렬」 버튼).
+  useEffect(() => {
+    if (part !== "photos" || scriptPhotoIds.length < 2) return;
+    const key = `may-photo-sorted-${project.id}`;
+    try {
+      if (localStorage.getItem(key)) return;
+      localStorage.setItem(key, "1");
+    } catch {
+      return;
+    }
+    sortByScript(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [part, project.id, scriptPhotoIds.length >= 2]);
+
   function onDrop(event: DragEvent) {
+    if (!event.dataTransfer.types.includes("Files")) return;
     event.preventDefault();
     setDragOver(false);
     void upload(event.dataTransfer.files);
@@ -1048,8 +1099,24 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
             ⚠️ {REPLICATE_KEEP_NOTICE}
           </p>
         ) : null}
+        {/* 메이 12/20: 「대본 순서로 정렬」은 리플리케이트 안내 아래, 사진 바로 위 줄에. 끌어서 바꾼 순서를 대본 순서로 되돌릴 때 */}
+        {scriptPhotoIds.length > 1 ? (
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <p className="text-xs text-faint">사진을 끌어서 순서를 바꿀 수 있어요.</p>
+            <button
+              type="button"
+              disabled={busy}
+              title="대본 장면에 쓴 사진을 장면 순서대로 앞에 두고, 안 쓴 사진은 뒤로 보내요."
+              onClick={() => sortByScript()}
+              className="shrink-0 rounded-full border border-line bg-surface px-3 py-1 text-xs font-semibold text-fg transition hover:border-faint disabled:opacity-50"
+            >
+              ↕ 대본 순서로 정렬
+            </button>
+          </div>
+        ) : null}
         <div
           onDragOver={(e) => {
+            if (!e.dataTransfer.types.includes("Files")) return;
             e.preventDefault();
             setDragOver(true);
           }}
@@ -1074,7 +1141,33 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
               {assets.map((asset, i) => (
                 <li
                   key={asset.id}
-                  className={cx("min-w-0 overflow-hidden rounded-xl border bg-surface-2", picked.has(asset.id) ? "border-accent ring-2 ring-accent" : "border-line")}
+                  draggable
+                  title="끌어서 순서 바꾸기"
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData(ASSET_MIME, String(i));
+                    e.dataTransfer.effectAllowed = "move";
+                  }}
+                  onDragOver={(e) => {
+                    if (!e.dataTransfer.types.includes(ASSET_MIME)) return;
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = "move";
+                    setAssetOver(i);
+                  }}
+                  onDragLeave={() => setAssetOver((v) => (v === i ? null : v))}
+                  onDrop={(e) => {
+                    const raw = e.dataTransfer.getData(ASSET_MIME);
+                    setAssetOver(null);
+                    if (!raw) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    moveAssetTo(Number(raw), i);
+                  }}
+                  onDragEnd={() => setAssetOver(null)}
+                  className={cx(
+                    "min-w-0 overflow-hidden rounded-xl border bg-surface-2",
+                    picked.has(asset.id) ? "border-accent ring-2 ring-accent" : "border-line",
+                    assetOver === i && "ring-4 ring-accent",
+                  )}
                 >
                   {/* 메이 12/13: 휴대폰도 한 줄에 2개. 카드 안 버튼·선택 칸은 카드 폭을 넘지 않게(min-w-0) 줄였다. */}
                   {/* 메이 12/14: 사진 아무 데나 눌러도 선택 (확대·선택·멈추기 버튼은 그대로) */}
