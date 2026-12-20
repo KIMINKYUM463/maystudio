@@ -89,9 +89,14 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
           "지금 넣은 AI 키가 무료 등급 키라서 대본용 AI를 쓸 수 없어요. 크레딧이 있는데도 이렇게 나오면, 키가 크레딧을 넣은 프로젝트가 아닌 다른 프로젝트에서 만들어진 거예요. Google AI Studio의 API 키 화면에서 결제(크레딧)가 연결된 프로젝트를 골라 키를 새로 만들어 설정에 넣어 주세요. 지금 대본은 그대로 뒀어요.",
         );
       }
+      if (/spending cap|spend cap|spending limit/i.test(message)) {
+        throw new BadRequestError(
+          "AI 키 프로젝트의 지출 한도에 닿았어요(크레딧이 남아 있어도 막혀요). Google AI Studio의 결제·지출 화면에서 그 프로젝트의 지출 한도를 올리거나 없애 주세요. 지금 대본은 그대로 뒀어요.",
+        );
+      }
       if (/\(429\)|RESOURCE_EXHAUSTED|quota/i.test(message)) {
         throw new BadRequestError(
-          "AI를 짧은 시간에 너무 많이 불러서 구글이 잠깐 막았어요. 1분쯤 기다렸다가 다시 눌러 주세요. 계속 나오면 오늘 쓸 수 있는 양을 다 쓴 거라 내일 다시 하거나 다른 AI 키를 넣어 주세요. 지금 대본은 그대로 뒀어요.",
+          `구글이 AI 사용을 잠깐 막았어요(사용 한도). 1분쯤 기다렸다가 다시 눌러 주세요. 계속 나오면 AI Studio에서 그 프로젝트의 지출 한도·하루 사용량(ai.dev/rate-limit)을 확인하거나 다른 AI 키를 넣어 주세요. 지금 대본은 그대로 뒀어요.${googleSays(message)}`,
         );
       }
       if (/billing/i.test(message)) {
@@ -181,3 +186,9 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
   }
   return Response.json({ project: saved, source, warning });
 });
+
+/** 구글 오류의 첫 문장 (원인 확인용, 메이 12/20 「그동안 되다가 저렇게 됐어」). */
+function googleSays(message: string): string {
+  const m = message.match(/"message":\s*"([^"]{1,160})/);
+  return m ? ` (구글 안내: ${m[1].split(/\\n|\. /)[0]})` : "";
+}
