@@ -50,7 +50,7 @@ export function isIndoorLabel(label = ""): boolean {
  * The scene line only sets the mood; it must never add buildings, signs or objects the stay does not have.
  */
 export type PeopleMode = "none" | "pov" | "family" | "photo";
-export type PeopleOptions = { label?: string; place?: "indoor" | "outdoor"; people?: PeopleMode; hasPeople?: boolean; familyMembers?: string; momSleeves?: string; hasFamilyPhoto?: boolean; season?: ConcreteSeason; look?: "dusk" | "night" };
+export type PeopleOptions = { door?: "hinged" | "sliding"; hand?: boolean; action?: string; label?: string; place?: "indoor" | "outdoor"; people?: PeopleMode; hasPeople?: boolean; familyMembers?: string; momSleeves?: string; hasFamilyPhoto?: boolean; season?: ConcreteSeason; look?: "dusk" | "night" };
 
 /** Mother's sleeves when the setting is blank: follows the reel's season (메이 12/10 「계절에 맞아야 하니깐」). */
 export const SEASON_SLEEVES: Record<ConcreteSeason, string> = {
@@ -68,6 +68,15 @@ export function peopleLines(opts: PeopleOptions = {}): string[] {
     return [
       "Make it look like an ordinary smartphone photo the traveler took themselves: eye level, slightly imperfect casual framing. The phone itself is never in the picture: no phone, no camera, no screen.",
       ...peopleLines({ ...opts, people: "photo" }),
+      indoor,
+    ];
+  // 메이 12/21 「사람 넣는 기준은 우리 클로드코드와 같게」: 손은 무언가를 들거나 쓸 때만(숟가락·컵·낚싯대·집게), 그 밖의 폰 촬영은 손 없이.
+  const doing = opts.action?.trim() ? `What is happening in the picture: ${opts.action.trim()}.` : "";
+  if (opts.people === "pov" && (opts.hand ?? isHoldLabel(opts.label)))
+    return [
+      doing,
+      "Make it look like an ordinary smartphone photo the mother took herself: first-person POV at eye level, handheld, slightly imperfect casual framing, an action in progress. The phone itself is never in the picture: no phone, no camera, no screen.",
+      `Only the mother's own hand appears, naturally holding or using the main thing in this place in progress (for example chopsticks or a spoon lifting food, a cup, a fishing rod, tongs on the grill) — at most one hand, real size, never reaching into empty air. Her sleeve: ${opts.momSleeves?.trim() || SEASON_SLEEVES[opts.season ?? "winter"]}. No other people, no faces.`,
       indoor,
     ];
   if (opts.people === "pov")
@@ -94,13 +103,39 @@ export function peopleLines(opts: PeopleOptions = {}): string[] {
       ...(isSwimLabel(opts.label)
         ? ["This is a swimming/bathing place: everyone wears swimwear — fitted long-sleeve rash guards with swim shorts or leggings (children too), wet hair if in the water. Change only their clothes; faces and hair stay the same. No knitwear, sweaters or everyday clothes."]
         : []),
-      "Like a phone photo their travel companion took of them: candid, mid-action. They may look at the camera and smile. Real body proportions, the place stays exactly the same around them.",
+      // 메이 12/21 「우리 클로드코드와 같게」: 포즈·카메라 보고 웃기 금지 — 무언가를 하는 중인 자연스러운 장면 (12/10 「카메라 보고 웃어도 됨」 대체)
+      doing,
+      "Like an ordinary phone photo the mother took of her family: candid, an action in progress (eating, playing, walking, fishing, relaxing) — nobody poses and nobody looks at the camera. Real body proportions, the place stays exactly the same around them.",
+      // 메이 12/21 「계속 뒷모습으로 나오지 않게 — 부자연스럽고 AI 같아」
+      "Show their faces naturally from the front or side (three-quarter view) as they do it — never everyone turned away with their backs to the camera.",
       indoor,
     ];
   return ["NO people, NO hands. Do not add any person, even far away."];
 }
 
+/** 메이 12/22 「문여는거 우리가 다 프롬프트 잡았었는데」: Claude Code 11/30 확정 — 닫힌 문 초근접, 문이 화면 거의 가득, 손잡이는 아래 가운데,
+ *  보통 크기 손(문 폭의 1/4) 하나가 오른쪽 아래에서 올라와 손잡이를 쥠. 영상에서 문이 열리며 대본 속 장소가 보인다. */
+export function doorPrompt(season: ConcreteSeason, opts: PeopleOptions = {}): string {
+  const view = opts.action?.trim() || "the place right outside";
+  // 메이 12/22 「미닫이를 어떻게 저렇게 잡고 있고 원근감도 무시」: 먼 구도에 손만 얹으면 팔이 2m로 뻗는다 → 새 카메라 위치를 먼저 정한다.
+  // 기본은 레퍼런스 1번 컷처럼 「이미 열린 문틀 바로 안쪽에서 밖을 보는」 손 없는 1인칭. 블로그 사진도 같은 구도로 두지 않는다(메이 11/12 참고만).
+  return [
+    "Use this photo only as a reference for what this stay's real door and the view outside look like (door frame, glass, curtains, deck, water, buildings across). Do NOT keep its framing.",
+    "Make a NEW vertical 9:16 first-person smartphone photo from a different camera position: standing just inside the doorway at eye level, the door already",
+    opts.door === "sliding" ? "slid fully open to one side along its track" : "swung fully open",
+    `, the door frame edges at the left and right sides of the picture, looking straight out at ${view}. The outside fills most of the frame and is sharp and close; the room floor shows only at the bottom edge.`,
+    "Correct perspective: the door frame is large and close, the far shore small. NO hands, NO arms, NO people.",
+    ...seasonLines(season, opts.label, "outdoor").slice(0, 1),
+    season === "winter" ? "In winter any lake or pond outside is frozen white ice with a light snow cover." : "",
+    "Natural, sharp detail like a real photo. Do not write any words, letters, captions or subtitles anywhere in the image. No text, no logos, no watermarks, no borders or blank bands.",
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .replace(" , ", ", ");
+}
+
 export function buildSeasonPrompt(season: ConcreteSeason, sceneLine = "", opts: PeopleOptions = {}): string {
+  if (opts.door) return doorPrompt(season, opts);
   // The Korean reel line is no longer sent: the model drew it into the picture as a caption (메이 12/12).
   void sceneLine;
   // 메이 12/14 「클로드에서 할 때는 김이 잘 생성되는데 왜 여긴 안 돼」: a separate steam sentence lost to the long
@@ -156,6 +191,11 @@ export function isHotWaterLabel(label = ""): boolean {
   return /온천|노천|탕|스파|자쿠지|히노끼|욕조|사우나|spa|onsen|jacuzzi/i.test(label);
 }
 
+/** Photos where the mother's hand naturally holds or uses something (food, drink, fishing, grill) — 우리 규칙 「손은 들거나 쓸 때만」. */
+export function isHoldLabel(label = ""): boolean {
+  return /음식|조식|식사|요리|바베큐|바비큐|그릴|고기|라면|커피|컵|맥주|와인|낚시|마시멜로|빙수|과일|디저트|케이크|간식|밥상|한상|등불/.test(label);
+}
+
 /** Starting choice per photo: scenery shots stay empty, everything else is the mother's first-person phone shot. */
 export function defaultPeople(label = ""): PeopleMode {
   return /전경|외관|야경|항공|풍경|주변|입구|로비|주차|관광|공사/.test(label) ? "none" : "pov";
@@ -191,8 +231,11 @@ export function assetShowsPeople(asset: { label?: string; hasPeople?: boolean })
 }
 
 /** The clip's people line for a photo: 등장인물 → the family photo (or keep), photo people → keep, else nobody. */
-export function assetVideoPeople(asset: { people?: PeopleMode; label?: string; hasPeople?: boolean }, hasFamilyPhoto = false): "none" | "same" | "family" {
+export function assetVideoPeople(asset: { people?: PeopleMode; label?: string; hasPeople?: boolean; preSeasonFile?: string; sceneHand?: boolean }, hasFamilyPhoto = false): "none" | "same" | "family" {
   const mode = assetPeople(asset);
-  if (mode === "family") return hasFamilyPhoto ? "family" : "same";
+  // 메이 12/21: 가족을 이미 그려 넣은 사진(새 이미지)은 영상에서 그 가족 그대로 — 새 사람을 또 걸어 들어오게 하지 않는다.
+  if (mode === "family") return asset.preSeasonFile ? "same" : hasFamilyPhoto ? "family" : "same";
+  // 손이 나오는 폰 촬영(음식·낚시 등): 영상에서도 그 손을 지우지 않는다.
+  if (mode === "pov" && (asset.sceneHand ?? isHoldLabel(asset.label))) return "same";
   return mode === "photo" || (mode === "pov" && assetShowsPeople(asset)) ? "same" : "none";
 }
