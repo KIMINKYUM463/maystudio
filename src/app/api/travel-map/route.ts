@@ -53,7 +53,7 @@ export async function GET(): Promise<Response> {
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
 }
 
-const PICK_SCRIPT = `<style>.may-pick{margin-left:auto;}.may-pick-hot{margin-left:6px;}.may-pick{border:0;border-radius:999px;background:#2563eb;color:#fff;font-weight:700;font-size:12px;padding:5px 12px;cursor:pointer}</style><script>
+const PICK_SCRIPT = `<style>.may-pick{margin-left:auto;border:0;border-radius:999px;background:#2563eb;color:#fff;font-weight:700;font-size:12px;padding:5px 12px;cursor:pointer}</style><script>
 (function(){
   if (window.parent === window) return;
   function add(){
@@ -68,17 +68,6 @@ const PICK_SCRIPT = `<style>.may-pick{margin-left:auto;}.may-pick-hot{margin-lef
         window.parent.postMessage({ source: "may-map", type: "pick-stay", name: nm.textContent.trim(), url: cp ? cp.href : "" }, location.origin);
       });
       meta.insertBefore(b, meta.firstChild);
-    });
-    // 오늘 터진 릴스 탭: 숙소가 확인된(쿠팡 링크 있는) 릴스에도 같은 버튼 (수강생 제안 2026-12-21)
-    document.querySelectorAll("#hotList li a.cp[data-n]").forEach(function(cp){
-      var box = cp.parentNode;
-      if (box.querySelector(".may-pick")) return;
-      var b = document.createElement("button");
-      b.type = "button"; b.className = "may-pick may-pick-hot"; b.textContent = "이 숙소로 만들기";
-      b.addEventListener("click", function(e){ e.stopPropagation(); e.preventDefault();
-        window.parent.postMessage({ source: "may-map", type: "pick-stay", name: cp.getAttribute("data-n"), url: cp.href }, location.origin);
-      });
-      box.appendChild(b);
     });
   }
   new MutationObserver(add).observe(document.body, { childList: true, subtree: true });
