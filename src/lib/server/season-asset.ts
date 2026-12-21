@@ -2,7 +2,8 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { ensureFocusX } from "./photo-focus";
 import sharp from "sharp";
-import { isHotWaterLabel, isPoolLabel, buildSeasonPrompt, defaultPeople, effectivePeople, resolveSeason } from "../script/season-prompts";
+import { isHotWaterLabel, isPoolLabel, buildSeasonPrompt, assetPeople, assetShowsPeople, resolveSeason } from "../script/season-prompts";
+import { ensurePeopleChecked } from "./photo-prompts";
 import type { Asset, Project } from "../types";
 import { deleteProjectFile, inspectImage } from "./assets";
 import { BadRequestError } from "./http";
@@ -138,13 +139,16 @@ export async function startSeasonImage(id: string, assetId: string): Promise<Sea
   const source = asset.preSeasonFile ?? asset.file;
   const raw = await fs.readFile(projectFilePath(id, source));
   const bytes = await crop916(raw, source === asset.file ? await ensureFocusX(id, assetId, raw) : 0.5);
-  const people = effectivePeople(asset.people ?? defaultPeople(asset.label), asset.label);
+  // 메이 12/21: 사람이 있는 사진(수강생이 올린 것 등)은 사람을 지우지 않고 그대로 둔다 — 아직 안 본 사진은 AI가 한 번 본다
+  const checked = asset.people || asset.hasPeople !== undefined ? asset : (await ensurePeopleChecked(id, [assetId]).catch(() => project)).assets.find((a) => a.id === assetId) ?? asset;
+  const people = assetPeople(checked);
   const familyPhoto =
     people === "family" && settings.familyPhotoFile ? await fs.readFile(resolveDataPath(settings.familyPhotoFile)).catch(() => null) : null;
   const base = buildSeasonPrompt(season, sceneLineFor(project, assetId), {
     label: asset.label,
     place: asset.place,
     people,
+    hasPeople: assetShowsPeople(checked),
     familyMembers: settings.familyMembers,
     momSleeves: settings.momSleeves,
     hasFamilyPhoto: Boolean(familyPhoto),

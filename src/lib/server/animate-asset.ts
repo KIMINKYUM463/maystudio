@@ -1,13 +1,13 @@
-import { fillMissingVideoPrompts } from "./photo-prompts";
+import { ensurePeopleChecked, fillMissingVideoPrompts } from "./photo-prompts";
 import { crop916 } from "./season-asset";
 import sharp from "sharp";
 import { ensureFocusX } from "./photo-focus";
 import { promises as fs } from "node:fs";
-import { buildVideoPrompt, detectPromptType, finalVideoPrompt, labelHasPeople, labelHints, type PromptTypeId, type VideoPeople } from "../script/video-prompts";
+import { buildVideoPrompt, detectPromptType, finalVideoPrompt, labelHints, type PromptTypeId, type VideoPeople } from "../script/video-prompts";
 import type { Project } from "../types";
 import { NARRATION_TAIL_SEC, sceneDurationSec } from "../video/props";
 import { deleteProjectFile, inspectImage, saveVideoClip } from "./assets";
-import { resolveSeason } from "../script/season-prompts";
+import { assetVideoPeople, resolveSeason } from "../script/season-prompts";
 import { smoothClip } from "./video-smooth";
 import { fixText } from "../script/review-fixes";
 import { callProvider } from "./llm";
@@ -133,14 +133,17 @@ export async function startAssetAnimate(
 ): Promise<AnimateResult> {
   const [loaded, settings] = await Promise.all([getProject(id), getSettings()]);
   // 메이 12/16: 장면에 손으로 넣은 사진은 AI 영상 프롬프트가 없다 → 만들기 전에 AI가 사진을 보고 써 둔다
-  const project = options.promptType ? loaded : await fillMissingVideoPrompts(id, [assetId]).catch(() => loaded);
+  const prompted = options.promptType ? loaded : await fillMissingVideoPrompts(id, [assetId]).catch(() => loaded);
+  // 메이 12/21: 사람이 있는 사진은 「사람 없음」 대신 사진 속 사람 그대로 (아직 안 본 사진은 AI가 한 번 본다)
+  const project = options.peopleMode ? prompted : await ensurePeopleChecked(id, [assetId]).catch(() => prompted);
   const asset = project.assets.find((a) => a.id === assetId);
   if (!asset) throw new BadRequestError("사진을 찾을 수 없습니다.");
   if (asset.animateJobId) return { project, status: "processing" };
   const type = PROMPT_TYPE_IDS.has(options.promptType ?? "") ? (options.promptType as PromptTypeId) : detectPromptType(asset.label, asset.group);
-  // A photo set to 「우리 가족」 has people in it now, so the clip must not be told "no people" (메이 12/10).
+  // A photo set to 「우리 가족」 has people in it now, so the clip must not be told "no people" (메이 12/10);
+  // a photo that already shows people keeps them (메이 12/21).
   const people: VideoPeople =
-    options.peopleMode ?? ((options.withPeople ?? (asset.people === "family" || labelHasPeople(asset.label))) ? "same" : "none");
+    options.peopleMode ?? (options.withPeople !== undefined ? (options.withPeople ? "same" : "none") : assetVideoPeople(asset));
   // The AI's per-photo line wins unless the user picked a template type by hand.
   // 수강생이 한국어로 직접 쓴 영상 프롬프트가 있으면 그걸 영어로 바꿔 쓴다 (안전 문장은 finalVideoPrompt가 붙인다).
   const ownKo = asset.videoPromptKo?.trim();

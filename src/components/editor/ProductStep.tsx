@@ -5,7 +5,7 @@ import { fixText, REVIEW_FIXES } from "@/lib/script/review-fixes";
 import { openSettings } from "@/components/settings/SettingsDialog";
 import { fetchPageWithHelper, helperFetchFailMessage, helperOlderThan, helperPresent, helperVersion, lastHelperFetchError, staleHelperConnection, photoDataUrl, sendFlowBatch, verticalPhotoDataUrl, type FlowJob } from "@/lib/client/flow-helper";
 import { useEffect, useRef, useState, type DragEvent } from "react";
-import { labelHints, buildVideoPrompt, detectPromptType, finalVideoPrompt, labelHasPeople } from "@/lib/script/video-prompts";
+import { labelHints, buildVideoPrompt, detectPromptType, finalVideoPrompt } from "@/lib/script/video-prompts";
 import { toast } from "@/components/toast";
 import { Button, Card, Field, inputClass, SectionTitle, cx } from "@/components/ui";
 import { api, errorMessage, projectFileUrl } from "@/lib/client/api";
@@ -16,7 +16,7 @@ import { animateTargets, type PhotoGroup } from "@/lib/photo-groups";
 import { quoteFromNotes } from "@/lib/review-quote";
 import { refLook, refReelFor } from "@/lib/stay-ref";
 import { CLIP_COST_USD, DEFAULT_REPLICATE_MODEL, KRW_PER_USD, RETIRED_REPLICATE_MODELS, SEASON_IMAGE_COST_USD, STEAM_COVER_COST_USD } from "@/lib/replicate-models";
-import { isHotWaterLabel, isPoolLabel, buildSeasonPrompt, defaultPeople, effectivePeople, isSharedBath, resolveSeason, SEASON_LABELS, type PeopleMode } from "@/lib/script/season-prompts";
+import { isHotWaterLabel, isPoolLabel, buildSeasonPrompt, assetPeople, assetShowsPeople, assetVideoPeople, isSharedBath, resolveSeason, SEASON_LABELS, type PeopleMode } from "@/lib/script/season-prompts";
 import { replicateReady, visionReady } from "@/lib/settings-view";
 import { CATEGORIES, MAX_ASSETS, SEASONS, type Category, type Product, type Project, type Season } from "@/lib/types";
 import { animatePath, AssetVideoClip, keepPolling, REPLICATE_KEEP_NOTICE, stopAnimate, VIDEO_ACCEPT, waitForAnimate, type AnimateResult } from "./AssetVideoClip";
@@ -327,20 +327,21 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
       const season = resolveSeason(project.style.season);
       const jobs: FlowJob[] = [];
       const familyRef =
-        kind === "image" && settings?.familyPhotoFile && targets.some((a) => effectivePeople(a.people ?? defaultPeople(a.label), a.label) === "family")
+        kind === "image" && settings?.familyPhotoFile && targets.some((a) => assetPeople(a) === "family")
           ? await photoDataUrl(`/api/settings/family?v=${encodeURIComponent(settings.familyPhotoFile)}`)
           : undefined;
       setFlowPrep({ done: 0, total: targets.length });
       for (const asset of targets) {
         setFlowPrep({ done: jobs.length, total: targets.length });
-        const people = labelHasPeople(asset.label);
-        const peopleMode = effectivePeople(asset.people ?? defaultPeople(asset.label), asset.label);
+        const people = assetVideoPeople(asset);
+        const peopleMode = assetPeople(asset);
         const prompt =
           kind === "image"
             ? buildSeasonPrompt(season, lineOf(asset.id), {
                 label: asset.label,
                 place: asset.place,
                 people: peopleMode,
+                hasPeople: assetShowsPeople(asset),
                 familyMembers: settings?.familyMembers,
                 momSleeves: settings?.momSleeves,
                 hasFamilyPhoto: peopleMode === "family" && Boolean(familyRef),
@@ -674,7 +675,8 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
     setDraftAnimating(asset.id);
     try {
       // 폰 촬영 images have nobody in them, so only 등장인물 or a photo that already shows people keeps people.
-      const peopleMode = asset.people === "family" || labelHasPeople(asset.label) ? "same" : "none";
+      // Nothing picked and the photo not looked at yet → the server checks it for people (메이 12/21).
+      const peopleMode = asset.people || asset.hasPeople !== undefined ? assetVideoPeople(asset) : undefined;
       await editor.run(() => api<AnimateResult>(animatePath(project.id, asset.id), { method: "POST", json: { fromDraft: true, peopleMode } }));
       await waitForAnimate(editor, project.id, asset.id);
       toast.success("새 이미지로 영상을 다시 만들었어요.");
@@ -1437,11 +1439,12 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                     사람 (이미지·영상 같이 적용)
                     <select
                       className="rounded-md border border-line bg-surface px-2 py-1.5 text-sm text-fg"
-                      value={effectivePeople(asset.people ?? defaultPeople(asset.label), asset.label)}
+                      value={assetPeople(asset)}
                       onChange={(e) => editor.change("assets", (list) => list.map((a) => (a.id === asset.id ? { ...a, people: e.target.value as PeopleMode } : a)))}
                     >
                       <option value="none">없음 (장소만)</option>
-                      <option value="pov">폰 촬영</option>
+                      <option value="pov">폰 촬영{assetShowsPeople(asset) ? " (사진 속 사람은 그대로)" : ""}</option>
+                      {assetPeople(asset) === "photo" ? <option value="photo">사진 속 사람 그대로</option> : null}
                       {isSharedBath(asset.label) ? (
                         <option value="family" disabled>
                           등장인물 (남녀 따로 쓰는 탕이라 안 돼요)

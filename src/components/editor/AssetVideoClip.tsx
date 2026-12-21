@@ -6,7 +6,8 @@ import { CopyButton } from "@/components/CopyButton";
 import { toast } from "@/components/toast";
 import { Badge, Button, inputClass, cx } from "@/components/ui";
 import { api, errorMessage } from "@/lib/client/api";
-import { buildVideoPrompt, detectPromptType, finalVideoPrompt, labelHasPeople, PROMPT_TYPES, VIDEO_PEOPLE_OPTIONS, type PromptTypeId, type VideoPeople } from "@/lib/script/video-prompts";
+import { buildVideoPrompt, detectPromptType, finalVideoPrompt, PROMPT_TYPES, VIDEO_PEOPLE_OPTIONS, type PromptTypeId, type VideoPeople } from "@/lib/script/video-prompts";
+import { assetVideoPeople } from "@/lib/script/season-prompts";
 import type { Asset, Project } from "@/lib/types";
 import type { StepProps } from "./useProjectEditor";
 
@@ -98,9 +99,9 @@ export function AssetVideoClip({
   const promptType = type ?? detectPromptType(asset.label, asset.group);
   // In the edit window the one 「사람」 choice above drives the video too (메이 12/14 「영상 속 사람도 따로 있고」):
   // 등장인물 → the people photo; a photo that already shows people → keep them; 폰 촬영 / 없음 → nobody (폰 촬영 images have no hands or people).
-  const fromPhoto: VideoPeople =
-    asset.people === "family" ? (hasFamilyPhoto ? "family" : "same") : labelHasPeople(asset.label) ? "same" : "none";
-  const people: VideoPeople = alwaysOpen ? fromPhoto : (peopleMode ?? (asset.people === "family" && hasFamilyPhoto ? "family" : labelHasPeople(asset.label) ? "same" : "none"));
+  // A photo that already shows people (AI saw them, 메이 12/21) keeps them — 「사진 속 사람 그대로」.
+  const fromPhoto: VideoPeople = assetVideoPeople(asset, hasFamilyPhoto);
+  const people: VideoPeople = alwaysOpen ? fromPhoto : (peopleMode ?? fromPhoto);
   const clipUrl = `/api/projects/${projectId}/assets/${encodeURIComponent(asset.id)}/clip`;
   const working = busy || Boolean(asset.animateJobId) || locked;
 
@@ -177,7 +178,8 @@ export function AssetVideoClip({
       await editor.run(() =>
         api<AnimateResult>(animatePath(projectId, asset.id), {
           method: "POST",
-          json: { promptType, peopleMode: useFamilyPhoto ? "same" : people },
+          // Nothing picked and the photo not looked at yet → the server checks the photo for people first.
+          json: { promptType, peopleMode: useFamilyPhoto ? "same" : peopleMode || asset.people || asset.hasPeople !== undefined ? people : undefined },
         }),
       );
     } catch (error) {

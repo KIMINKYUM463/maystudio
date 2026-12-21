@@ -49,8 +49,8 @@ export function isIndoorLabel(label = ""): boolean {
  * Instruction for an image-edit model (nano-banana): repaint the season, keep the place exactly as it is.
  * The scene line only sets the mood; it must never add buildings, signs or objects the stay does not have.
  */
-export type PeopleMode = "none" | "pov" | "family";
-export type PeopleOptions = { label?: string; place?: "indoor" | "outdoor"; people?: PeopleMode; familyMembers?: string; momSleeves?: string; hasFamilyPhoto?: boolean; season?: ConcreteSeason; look?: "dusk" | "night" };
+export type PeopleMode = "none" | "pov" | "family" | "photo";
+export type PeopleOptions = { label?: string; place?: "indoor" | "outdoor"; people?: PeopleMode; hasPeople?: boolean; familyMembers?: string; momSleeves?: string; hasFamilyPhoto?: boolean; season?: ConcreteSeason; look?: "dusk" | "night" };
 
 /** Mother's sleeves when the setting is blank: follows the reel's season (메이 12/10 「계절에 맞아야 하니깐」). */
 export const SEASON_SLEEVES: Record<ConcreteSeason, string> = {
@@ -63,12 +63,25 @@ export const SEASON_SLEEVES: Record<ConcreteSeason, string> = {
 /** 우리 방식(1인칭 폰 촬영·가족): who appears in the picture and how (메이 2026-12-10, 가족은 카메라 보고 웃어도 됨). */
 export function peopleLines(opts: PeopleOptions = {}): string[] {
   const indoor = "If this is indoors, everyone is barefoot or in socks or slippers, never shoes.";
+  // 메이 12/21 「폰 촬영은 사람이 있으면 사람이 들어가게」: 폰 느낌은 그대로, 사진 속 사람은 지우지 않는다
+  if (opts.people === "pov" && opts.hasPeople)
+    return [
+      "Make it look like an ordinary smartphone photo the traveler took themselves: eye level, slightly imperfect casual framing. The phone itself is never in the picture: no phone, no camera, no screen.",
+      ...peopleLines({ ...opts, people: "photo" }),
+      indoor,
+    ];
   if (opts.people === "pov")
     return [
       "Make it look like an ordinary smartphone photo the traveler took themselves: first-person POV at eye level, slightly imperfect casual framing. The phone itself is never in the picture: no phone, no camera, no screen, no hand holding a device.",
       // 메이 12/12 「손은 구지 넣지 않아도」: a hand resting on nothing looked staged, so the image never adds one.
       "NO people, NO hands, NO arms, NO sleeves anywhere in the picture. Do not add a hand even if the scene invites one.",
       indoor,
+    ];
+  // 메이 12/21: 수강생이 사람 있는 사진을 넣으면 「사람 없음」으로 지우지 말고 그 사람 그대로
+  if (opts.people === "photo")
+    return [
+      "Keep every person already in the photo exactly as they are: same faces, hair, body, clothes, pose and position. Do not remove anyone and do not add anyone new.",
+      "Every person in the picture is Korean (East Asian) — never Western or other-looking people.",
     ];
   if (opts.people === "family")
     return [
@@ -161,4 +174,25 @@ export function isSharedBath(label = ""): boolean {
 /** The people mode actually used: 「우리 가족」 in a shared bath falls back to the empty place. */
 export function effectivePeople(people: PeopleMode, label = ""): PeopleMode {
   return people === "family" && isSharedBath(label) ? "none" : people;
+}
+
+/** Who is in this photo's AI image and clip: the user's pick, else the people the photo already shows, else by its name. */
+export function assetPeople(asset: { people?: PeopleMode; label?: string; hasPeople?: boolean }): PeopleMode {
+  const label = asset.label ?? "";
+  const shows = assetShowsPeople(asset);
+  // 사람 있는 사진: 기본이 폰 촬영이면 폰 촬영 그대로(사람은 살림), 장소만 컷(전경·외관 등)이면 사진 속 사람 그대로
+  const fallback = defaultPeople(label);
+  return effectivePeople(asset.people ?? (shows && fallback === "none" ? "photo" : fallback), label);
+}
+
+/** The photo already shows people (AI saw them, or its name says so). */
+export function assetShowsPeople(asset: { label?: string; hasPeople?: boolean }): boolean {
+  return Boolean(asset.hasPeople || /사람|인물|가족|커플|아이|부모|친구|모델/.test(asset.label ?? ""));
+}
+
+/** The clip's people line for a photo: 등장인물 → the family photo (or keep), photo people → keep, else nobody. */
+export function assetVideoPeople(asset: { people?: PeopleMode; label?: string; hasPeople?: boolean }, hasFamilyPhoto = false): "none" | "same" | "family" {
+  const mode = assetPeople(asset);
+  if (mode === "family") return hasFamilyPhoto ? "family" : "same";
+  return mode === "photo" || (mode === "pov" && assetShowsPeople(asset)) ? "same" : "none";
 }

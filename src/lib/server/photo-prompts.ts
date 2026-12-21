@@ -37,10 +37,11 @@ Rules:
 - If a person or hand is already in the photo, write that they are Korean (East Asian) (메이 12/14 「인물 나올 때 꼭 한국인」).
 - Never write the words "truck", "car", "vehicle", "drone", "sunset" or "sunrise" (메이 12/14: Seedance drew a real truck for "truck sideways"); say "glides sideways" for that move, and describe the light only as it is in the photo.
 - Keep each sentence under 35 words. Describe only what is visible in the photo.
-Output JSON only: {"prompts":[{"index":0,"move":"slow glide sideways","prompt":"..."}]}`;
+- "people": true if any person (even far away) or a hand is visible in the photo, else false.
+Output JSON only: {"prompts":[{"index":0,"move":"slow glide sideways","people":false,"prompt":"..."}]}`;
 
 const answerSchema = z.object({
-  prompts: z.array(z.object({ index: z.number().int().min(0), move: z.string().optional(), prompt: z.string().min(5).max(600) })),
+  prompts: z.array(z.object({ index: z.number().int().min(0), move: z.string().optional(), people: z.boolean().optional(), prompt: z.string().min(5).max(600) })),
 });
 
 
@@ -82,11 +83,17 @@ export async function writePhotoPrompts(project: Project, scenes: Scene[], setti
     : "";
   const answer = answerSchema.parse(extractJson(await askVision(settings, photos, PROMPT(lines) + ref)));
   const byAsset = new Map<string, string>();
+  const seen = new Map<string, boolean>();
   for (const p of answer.prompts) {
     const u = used[p.index];
     if (u) byAsset.set(u.asset.id, p.prompt.trim());
+    if (u && typeof p.people === "boolean") seen.set(u.asset.id, p.people);
   }
-  return project.assets.map((a) => (byAsset.has(a.id) ? { ...a, videoPrompt: byAsset.get(a.id) } : a));
+  return project.assets.map((a) => {
+    const people = a.hasPeople ?? seen.get(a.id);
+    const withPeople = people === undefined ? a : { ...a, hasPeople: people };
+    return byAsset.has(a.id) ? { ...withPeople, videoPrompt: byAsset.get(a.id) } : withPeople;
+  });
 }
 
 /**
@@ -104,9 +111,54 @@ export async function fillMissingVideoPrompts(projectId: string, assetIds: strin
   if (!scenes.length) return project;
   const written = await writePhotoPrompts(project, scenes, settings).catch(() => project.assets);
   const got = new Map(written.filter((a) => want.has(a.id) && a.videoPrompt).map((a) => [a.id, a.videoPrompt!]));
-  if (!got.size) return project;
+  const people = new Map(written.filter((a) => want.has(a.id) && a.hasPeople !== undefined).map((a) => [a.id, a.hasPeople!]));
+  if (!got.size && !people.size) return project;
   return updateProject(projectId, (p) => ({
     ...p,
-    assets: p.assets.map((a) => (got.has(a.id) && !a.videoPrompt?.trim() ? { ...a, videoPrompt: got.get(a.id) } : a)),
+    assets: p.assets.map((a) => {
+      const b = people.has(a.id) && a.hasPeople === undefined ? { ...a, hasPeople: people.get(a.id) } : a;
+      return got.has(a.id) && !b.videoPrompt?.trim() ? { ...b, videoPrompt: got.get(a.id) } : b;
+    }),
+  }));
+}
+
+
+const PEOPLE_CHECK = `Each photo is labelled "index N". For each photo say whether any person (even far away, or only a hand or arm) is visible.
+Output JSON only: {"photos":[{"index":0,"people":false}]}`;
+const peopleSchema = z.object({ photos: z.array(z.object({ index: z.number().int().min(0), people: z.boolean() })) });
+
+/**
+ * 메이 12/21 「수강생이 사람이 있는 이미지를 넣을 때는 사람 없음으로 넣지 말고 이미지의 사람으로」: photos nobody has looked at for
+ * people yet get one small vision call before an image or clip is made, and keep the answer (hasPeople). No key or a
+ * failure → unchanged (the name-based default stays).
+ */
+export async function ensurePeopleChecked(projectId: string, assetIds: string[]): Promise<Project> {
+  const [project, settings] = await Promise.all([getProject(projectId), getSettings()]);
+  const todo = project.assets.filter((a) => assetIds.includes(a.id) && a.hasPeople === undefined && !a.people);
+  if (!todo.length || !visionReady(settings)) return project;
+  const photos: Photo[] = [];
+  for (const [index, asset] of todo.entries()) {
+    try {
+      const bytes = await fs.readFile(projectFilePath(project.id, asset.file));
+      const small = await sharp(bytes).rotate().resize(512, 512, { fit: "inside" }).jpeg({ quality: 70 }).toBuffer();
+      photos.push({ index, mime: "image/jpeg", data: small.toString("base64") });
+    } catch {
+      // unreadable photo: stays unchecked
+    }
+  }
+  if (!photos.length) return project;
+  let raw: unknown = null;
+  try {
+    raw = extractJson(await askVision(settings, photos, PEOPLE_CHECK));
+  } catch {
+    return project;
+  }
+  const answer = peopleSchema.safeParse(raw);
+  if (!answer.success) return project;
+  const found = new Map(answer.data.photos.filter((p) => todo[p.index]).map((p) => [todo[p.index].id, p.people]));
+  if (!found.size) return project;
+  return updateProject(projectId, (p) => ({
+    ...p,
+    assets: p.assets.map((a) => (found.has(a.id) && a.hasPeople === undefined ? { ...a, hasPeople: found.get(a.id) } : a)),
   }));
 }

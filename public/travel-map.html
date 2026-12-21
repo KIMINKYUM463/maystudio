@@ -610,7 +610,7 @@ if (!(OWN && HOT && HOT.items)) return;
       const hotel = r.h ? (hh && hh.c ? `<a href="https://trip.coupang.com/tp/products/${hh.c}" target="_blank" rel="noopener">${esc(r.h)} ↗</a>` : esc(r.h)) : (r.n ? `링크 ${r.n}번` : "");
       const who = STUDENT && !r.ch ? `<span class="who"></span>` : `<span class="who">@${esc(r.ch)}</span>`;
       const btns = `<a class="cp" href="https://www.instagram.com/reel/${r.c}/" target="_blank" rel="noopener">릴스 보기</a> ${hh && hh.c
-        ? `<a class="cp" href="https://trip.coupang.com/tp/products/${hh.c}" target="_blank" rel="noopener">쿠팡에서 보기</a>`
+        ? `<a class="cp" data-n="${esc(hh.n)}" href="https://trip.coupang.com/tp/products/${hh.c}" target="_blank" rel="noopener">쿠팡에서 보기</a>`
         : `<span class="cp wait" title="숙소를 확인하는 중이에요. 확인되면 쿠팡 링크로 바뀌어요">숙소 확인 중</span>`}`;
       const th = r.t ? `<a class="th" href="https://www.instagram.com/reel/${r.c}/" target="_blank" rel="noopener"><img src="${r.t}" alt="" loading="lazy"></a>` : `<span class="th"></span>`;
       return `<li class="hc"><span class="rk">${i + 1}</span>${th}<div class="g"><span>${who}${tierTag(r)}</span><span class="x">${r.x != null ? r.x + "배" : ""}</span>
