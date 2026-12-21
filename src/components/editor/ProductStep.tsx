@@ -16,7 +16,7 @@ import { animateTargets, type PhotoGroup } from "@/lib/photo-groups";
 import { quoteFromNotes } from "@/lib/review-quote";
 import { refLook, refReelFor } from "@/lib/stay-ref";
 import { CLIP_COST_USD, DEFAULT_REPLICATE_MODEL, KRW_PER_USD, RETIRED_REPLICATE_MODELS, SEASON_IMAGE_COST_USD, STEAM_COVER_COST_USD } from "@/lib/replicate-models";
-import { isHotWaterLabel, isPoolLabel, buildSeasonPrompt, assetPeople, assetVideoPeople, isSharedBath, resolveSeason, SEASON_LABELS, type PeopleMode } from "@/lib/script/season-prompts";
+import { isHotWaterLabel, isPoolLabel, buildSeasonPrompt, assetPeople, assetShowsPeople, assetVideoPeople, isSharedBath, resolveSeason, SEASON_LABELS, type PeopleMode } from "@/lib/script/season-prompts";
 import { replicateReady, visionReady } from "@/lib/settings-view";
 import { CATEGORIES, MAX_ASSETS, SEASONS, type Category, type Product, type Project, type Season } from "@/lib/types";
 import { animatePath, AssetVideoClip, keepPolling, REPLICATE_KEEP_NOTICE, stopAnimate, VIDEO_ACCEPT, waitForAnimate, type AnimateResult } from "./AssetVideoClip";
@@ -341,6 +341,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                 label: asset.label,
                 place: asset.place,
                 people: peopleMode,
+                hasPeople: assetShowsPeople(asset),
                 familyMembers: settings?.familyMembers,
                 momSleeves: settings?.momSleeves,
                 hasFamilyPhoto: peopleMode === "family" && Boolean(familyRef),
@@ -1442,8 +1443,8 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                       onChange={(e) => editor.change("assets", (list) => list.map((a) => (a.id === asset.id ? { ...a, people: e.target.value as PeopleMode } : a)))}
                     >
                       <option value="none">없음 (장소만)</option>
-                      <option value="pov">폰 촬영</option>
-                      <option value="photo">사진 속 사람 그대로{asset.hasPeople ? " (사진에 사람 있음)" : ""}</option>
+                      <option value="pov">폰 촬영{assetShowsPeople(asset) ? " (사진 속 사람은 그대로)" : ""}</option>
+                      {assetPeople(asset) === "photo" ? <option value="photo">사진 속 사람 그대로</option> : null}
                       {isSharedBath(asset.label) ? (
                         <option value="family" disabled>
                           등장인물 (남녀 따로 쓰는 탕이라 안 돼요)

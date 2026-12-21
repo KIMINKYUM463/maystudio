@@ -2,7 +2,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { ensureFocusX } from "./photo-focus";
 import sharp from "sharp";
-import { isHotWaterLabel, isPoolLabel, buildSeasonPrompt, assetPeople, resolveSeason } from "../script/season-prompts";
+import { isHotWaterLabel, isPoolLabel, buildSeasonPrompt, assetPeople, assetShowsPeople, resolveSeason } from "../script/season-prompts";
 import { ensurePeopleChecked } from "./photo-prompts";
 import type { Asset, Project } from "../types";
 import { deleteProjectFile, inspectImage } from "./assets";
@@ -148,6 +148,7 @@ export async function startSeasonImage(id: string, assetId: string): Promise<Sea
     label: asset.label,
     place: asset.place,
     people,
+    hasPeople: assetShowsPeople(checked),
     familyMembers: settings.familyMembers,
     momSleeves: settings.momSleeves,
     hasFamilyPhoto: Boolean(familyPhoto),
