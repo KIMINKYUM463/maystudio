@@ -96,7 +96,7 @@ type CopySource = {
   style: Pick<Style, "template" | "showName" | "watermark"> & Partial<Pick<Style, "showPlace">>;
   copy?: Pick<Copy, "linkNumber">;
   /** Photo names (AI-labelled) fill the ✔️ list when the listing has fewer than four features. */
-  assets?: (Pick<Asset, "label" | "group"> & Partial<Pick<Asset, "id" | "credit">>)[];
+  assets?: (Pick<Asset, "label" | "group"> & Partial<Pick<Asset, "id" | "credit" | "scenery">>)[];
   /** The reel's script: the caption retells its middle beats instead of template sentences. */
   scenes?: (Pick<Scene, "id" | "narration"> & Partial<Pick<Scene, "assetId" | "extraAssetIds">>)[];
 };
@@ -107,8 +107,10 @@ export function creditLine({ assets = [], scenes = [] }: Pick<CopySource, "asset
   const credits = assets.filter((a) => a.credit && a.id && shown.has(a.id)).map((a) => `${a.credit!.author} (${a.credit!.license})`);
   if (!credits.length) return "";
   // 관광공사 사진(공공누리 제1유형)은 출처만, CC 사진은 Openverse 표시까지
-  const cc = assets.some((a) => a.credit && a.id && shown.has(a.id) && !a.credit.license.startsWith("공공누리"));
-  return `📷 풍경 사진: ${[...new Set(credits)].join(", ")}${cc ? " · Openverse" : ""}`;
+  const cc = assets.some((a) => a.scenery !== false && a.credit && a.id && shown.has(a.id) && !a.credit.license.startsWith("공공누리"));
+  // 미리 넣어 둔 숙소 장면 사진(족욕 등, 메이 12/22, scenery:false)이 있으면 「사진 출처」
+  const onlyScenery = assets.every((a) => !(a.credit && a.id && shown.has(a.id)) || a.scenery !== false);
+  return `📷 ${onlyScenery ? "풍경 사진" : "사진 출처"}: ${[...new Set(credits)].join(", ")}${cc ? " · Openverse" : ""}`;
 }
 
 /** Spoken beats end mid-sentence ("…숨어 있었어요,", "…있으니까"); the caption needs whole sentences. */

@@ -9,6 +9,7 @@ import { applyRoomChoice } from "@/lib/import-parser";
 import { MAX_ASSETS, MAX_SPARE_ASSETS } from "@/lib/types";
 import { z } from "zod";
 import { findStayForListing, sameStayName } from "@/lib/server/stay-map-live";
+import { extraPhotosFor, saveExtraPhotos } from "@/lib/server/stay-extra";
 
 type Ctx = { params: Promise<{ id: string }> };
 const bodySchema = z.object({
@@ -32,7 +33,10 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
   } catch (error) {
     throw new BadRequestError(error instanceof Error ? error.message : "페이지를 가져오지 못했습니다.");
   }
-  const slots = Math.max(0, MAX_ASSETS - project.assets.length);
+  const link0 = String(result.product.sourceUrl || htmlUrl || url || "");
+  // 쿠팡에 없는 레퍼런스 핵심 장면(족욕 등)을 미리 넣어 둔 숙소: 그 자리는 먼저 비워 둔다 (메이 12/22)
+  const extraWanted = withImages ? Math.min(extraPhotosFor(link0)?.photos.length ?? 0, Math.max(0, MAX_ASSETS - project.assets.length)) : 0;
+  const slots = Math.max(0, MAX_ASSETS - project.assets.length - extraWanted);
   // Review photos are few (≤6) and the point of asking for them, so their slots are kept first.
   const reviewWanted = withImages && withReviewPhotos ? Math.min(result.reviewImages?.length ?? 0, slots) : 0;
   const listingSlots = slots - reviewWanted;
@@ -57,7 +61,8 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
   const reviews = reviewWanted
     ? (await downloadImages(id, result.reviewImages!, slots - listing.length, fails)).map((a) => ({ ...a, fromReview: true }))
     : [];
-  const assets = [...listing, ...reviews];
+  const extras = extraWanted ? await saveExtraPhotos(id, link0, extraWanted).catch(() => []) : [];
+  const assets = [...extras, ...listing, ...reviews];
 
   // Only fill fields the user hasn't typed yet.
   const filled = Object.fromEntries(
