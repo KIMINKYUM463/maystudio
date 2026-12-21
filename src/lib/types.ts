@@ -227,6 +227,13 @@ export const assetSchema = z.object({
   people: z.enum(["none", "pov", "family", "photo"]).optional(),
   /** AI looked at the photo and saw people in it (수강생이 올린 사람 사진 등) → default 「사진 속 사람 그대로」 (메이 12/21); server-managed. */
   hasPeople: z.boolean().optional(),
+  /** 메이 12/21 「대본에 따라 사람 모습이 들어가게 · 기본으로 다 적용」: AI가 대본 문장+사진으로 정한 장면 (server-managed).
+   *  sceneAction = 사람·손이 하는 일(영어 한 문장), sceneHand = 엄마 손이 무언가를 들거나 씀, sceneFor = 정할 때의 대본 문장. */
+  sceneAction: z.string().max(300).optional(),
+  sceneHand: z.boolean().optional(),
+  /** 문 여는 장면 (우리 규칙 11/30: 닫힌 문 초근접 + 손잡이 쥔 손 하나 → 영상에서 열리며 대본 속 장소). */
+  sceneDoor: z.enum(["hinged", "sliding"]).optional(),
+  sceneFor: z.string().max(400).optional(),
   /** Indoors or outdoors (AI photo sort, changeable on the card): indoor season images only change the view outside. */
   place: z.enum(["indoor", "outdoor"]).optional(),
   /** 검수 (메이 12/10, 우리 검수 페이지 방식): ok 좋음 · image 이미지부터 다시 · video 영상만 다시 · drop 빼기. */
@@ -420,6 +427,8 @@ export const projectSchema = z.object({
   copy: copySchema,
   render: renderStateSchema,
   stats: statsSchema.default({ views: 0 }),
+  /** 메이 12/22: 레퍼런스의 핵심 장면 중 우리 사진에 없는 것 (AI가 레퍼런스 컷 모음과 사진을 비교해 남김, server-managed). */
+  refMissing: z.array(z.string().max(120)).max(6).optional(),
 });
 
 /**

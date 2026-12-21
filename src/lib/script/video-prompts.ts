@@ -29,9 +29,9 @@ export const VIDEO_PEOPLE_OPTIONS: Array<{ id: VideoPeople; label: string }> = [
 ];
 const NEW_PEOPLE: Record<"family" | "couple", string> = {
   family:
-    "A few young Korean (East Asian) travelers calmly walk into the scene and enjoys the place, natural and unposed, not looking at the camera, small in the frame; they stay the same people the whole clip. No other people and no vehicles appear.",
+    "A few young Korean (East Asian) travelers calmly walk into the scene and enjoys the place, natural and unposed, not looking at the camera, faces seen from the front or side (not only their backs), small in the frame; they stay the same people the whole clip. No other people and no vehicles appear.",
   couple:
-    "A young Korean (East Asian) couple calmly walks into the scene and enjoys the place together, natural and unposed, not looking at the camera, small in the frame; they stay the same two people the whole clip. No other people and no vehicles appear.",
+    "A young Korean (East Asian) couple calmly walks into the scene and enjoys the place together, natural and unposed, not looking at the camera, faces seen from the front or side (not only their backs), small in the frame; they stay the same two people the whole clip. No other people and no vehicles appear.",
 };
 function peopleLine(people: boolean | VideoPeople): string {
   const mode: VideoPeople = people === true ? "same" : people === false ? "none" : people;

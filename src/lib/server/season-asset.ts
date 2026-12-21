@@ -3,7 +3,7 @@ import path from "node:path";
 import { ensureFocusX } from "./photo-focus";
 import sharp from "sharp";
 import { isHotWaterLabel, isPoolLabel, buildSeasonPrompt, assetPeople, assetShowsPeople, resolveSeason } from "../script/season-prompts";
-import { ensurePeopleChecked } from "./photo-prompts";
+import { ensurePeopleChecked, planScenePeople } from "./photo-prompts";
 import type { Asset, Project } from "../types";
 import { deleteProjectFile, inspectImage } from "./assets";
 import { BadRequestError } from "./http";
@@ -140,7 +140,9 @@ export async function startSeasonImage(id: string, assetId: string): Promise<Sea
   const raw = await fs.readFile(projectFilePath(id, source));
   const bytes = await crop916(raw, source === asset.file ? await ensureFocusX(id, assetId, raw) : 0.5);
   // 메이 12/21: 사람이 있는 사진(수강생이 올린 것 등)은 사람을 지우지 않고 그대로 둔다 — 아직 안 본 사진은 AI가 한 번 본다
-  const checked = asset.people || asset.hasPeople !== undefined ? asset : (await ensurePeopleChecked(id, [assetId]).catch(() => project)).assets.find((a) => a.id === assetId) ?? asset;
+  // 메이 12/21 「대본에 따라 사람 모습 · 기본으로 다 적용」: 대본 문장으로 누가 무엇을 하는지 먼저 정한다
+  const planned = (await planScenePeople(id, [assetId]).catch(() => project)).assets.find((a) => a.id === assetId) ?? asset;
+  const checked = planned.people || planned.hasPeople !== undefined ? planned : (await ensurePeopleChecked(id, [assetId]).catch(() => project)).assets.find((a) => a.id === assetId) ?? planned;
   const people = assetPeople(checked);
   const familyPhoto =
     people === "family" && settings.familyPhotoFile ? await fs.readFile(resolveDataPath(settings.familyPhotoFile)).catch(() => null) : null;
@@ -148,6 +150,9 @@ export async function startSeasonImage(id: string, assetId: string): Promise<Sea
     label: asset.label,
     place: asset.place,
     people,
+    hand: checked.sceneHand,
+    door: checked.sceneDoor,
+    action: checked.sceneAction,
     hasPeople: assetShowsPeople(checked),
     familyMembers: settings.familyMembers,
     momSleeves: settings.momSleeves,

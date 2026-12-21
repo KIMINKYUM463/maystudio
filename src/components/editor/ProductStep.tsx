@@ -326,6 +326,18 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
           .catch(() => null);
         if (res) targets = targets.map((a) => res.project.assets.find((x) => x.id === a.id) ?? a);
       }
+      // 메이 12/21 「대본에 따라 사람 모습이 들어가게 · 기본으로 다 적용」: 이미지 보내기 전에 AI가 대본 문장으로 사람·손·행동을 정한다
+      if (kind === "image") {
+        const res = await editor
+          .run(() => api<{ project: Project }>(`/api/projects/${project.id}/scene-plan`, { method: "POST", json: { assetIds: targets.map((a) => a.id) } }))
+          .catch(() => null);
+        if (res) {
+          targets = targets.map((a) => res.project.assets.find((x) => x.id === a.id) ?? a);
+          // 메이 12/22: 「문 열고 나가면」 문장에 새로 만든 문 컷(실내 사진에서 잘라 낸 문)도 같이 보낸다
+          const added = res.project.assets.filter((a) => a.sceneDoor && !assets.some((x) => x.id === a.id));
+          targets = [...added, ...targets];
+        }
+      }
       const season = resolveSeason(project.style.season);
       const jobs: FlowJob[] = [];
       const familyRef =
@@ -343,6 +355,9 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                 label: asset.label,
                 place: asset.place,
                 people: peopleMode,
+                hand: asset.sceneHand,
+                door: asset.sceneDoor,
+                action: asset.sceneAction,
                 hasPeople: assetShowsPeople(asset),
                 familyMembers: settings?.familyMembers,
                 momSleeves: settings?.momSleeves,
@@ -1356,6 +1371,29 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
             </ul>
           )}
         </div>
+        {blogTest && project.refMissing?.length ? (
+          // 메이 12/22: 레퍼런스 핵심 장면 중 우리 사진에 없는 것 — 블로그에서 그 장면 사진을 찾아 넣게
+          <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+            <p className="font-semibold">레퍼런스 영상의 이 장면은 지금 사진에 없어요</p>
+            <ul className="mt-1 list-disc pl-5">
+              {project.refMissing.map((m) => (
+                <li key={m}>{m}</li>
+              ))}
+            </ul>
+            <RefBlogFinder
+              projectId={project.id}
+              busy={busy || uploading}
+              onUse={async (pick) => {
+                try {
+                  await editor.run(() => api<{ project: Project }>(`/api/projects/${project.id}/ref-blog`, { method: "POST", json: pick }));
+                  toast.success("장면 맨 앞에 넣었어요. 사진을 선택하고 이미지를 만들어 주세요.");
+                } catch (error) {
+                  toast.error(errorMessage(error));
+                }
+              }}
+            />
+          </div>
+        ) : null}
         {blogTest ? (
           <BlogPhotoTray
             query={project.product.name}
@@ -1487,9 +1525,12 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                     <select
                       className="rounded-md border border-line bg-surface px-2 py-1.5 text-sm text-fg"
                       value={assetPeople(asset)}
-                      onChange={(e) => editor.change("assets", (list) => list.map((a) => (a.id === asset.id ? { ...a, people: e.target.value as PeopleMode } : a)))}
+                      onChange={(e) => {
+                        const next = e.target.value as PeopleMode;
+                        editor.change("assets", (list) => list.map((a) => (a.id === asset.id ? { ...a, people: next } : a)));
+                      }}
                     >
-                      <option value="none">없음 (장소만)</option>
+                      <option value="none">장소만 (사람 없음)</option>
                       <option value="pov">폰 촬영{assetShowsPeople(asset) ? " (사진 속 사람은 그대로)" : ""}</option>
                       {assetPeople(asset) === "photo" ? <option value="photo">사진 속 사람 그대로</option> : null}
                       {isSharedBath(asset.label) ? (
@@ -1905,3 +1946,48 @@ function AssetEditWindow({ title, onClose, children }: { title: string; onClose:
   );
 }
 
+
+type RefBlogPick = { missing: string; url: string; door?: "sliding" | "hinged"; x?: number; y?: number };
+
+/** 메이 12/22: 레퍼런스 핵심 장면이 우리 사진에 없을 때 — AI가 블로그 사진 중 그 장면에 맞는 사진을 골라 보여 준다. */
+function RefBlogFinder({ projectId, busy, onUse }: { projectId: string; busy: boolean; onUse: (pick: RefBlogPick) => Promise<void> }) {
+  const [loading, setLoading] = useState(false);
+  const [matches, setMatches] = useState<RefBlogPick[] | null>(null);
+  return (
+    <div className="mt-2">
+      <Button
+        size="sm"
+        loading={loading}
+        disabled={busy}
+        onClick={async () => {
+          setLoading(true);
+          try {
+            const res = await api<{ matches: RefBlogPick[] }>(`/api/projects/${projectId}/ref-blog`);
+            setMatches(res.matches);
+            if (!res.matches.length) toast.error("블로그에서도 이 장면에 맞는 사진을 찾지 못했어요.");
+          } catch (error) {
+            toast.error(errorMessage(error));
+          } finally {
+            setLoading(false);
+          }
+        }}
+      >
+        블로그에서 이 장면 사진 찾기
+      </Button>
+      {matches?.length ? (
+        <ul className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+          {matches.map((m) => (
+            <li key={m.url} className="rounded-lg border border-amber-200 bg-white p-2">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={`/api/blog-photo?u=${encodeURIComponent(m.url)}`} alt="" className="aspect-[4/5] w-full rounded object-cover" />
+              <p className="mt-1 text-xs">{m.missing}</p>
+              <Button size="sm" className="mt-1 w-full" disabled={busy} onClick={() => void onUse(m)}>
+                {m.door ? "문 여는 장면으로 넣기" : "이 장면으로 넣기"}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}

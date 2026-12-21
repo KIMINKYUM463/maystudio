@@ -15,6 +15,8 @@ export type RefReel = {
   hookAction: string;
   heroFeature: string;
   shots: RefShot[];
+  /** Instagram code of the reel (ref-sheets/<code>.jpg = 컷 모음 한 장). */
+  code?: string;
 };
 
 const REELS = data as unknown as Record<string, RefReel>;
@@ -25,7 +27,7 @@ export function refReelFor(product: Pick<Product, "name"> & { refReel?: RefReel 
   if (product.refReel?.shots.length) return product.refReel;
   const stay = findMapStay(product.name.trim());
   const code = stay?.topReel.url.replace(/\/+$/, "").split("/").pop();
-  return code ? REELS[code] : undefined;
+  return code && REELS[code] ? { ...REELS[code], code } : undefined;
 }
 
 /** dusk/night reels are filmed in blue hour + warm lamps; the season image follows that look. */
