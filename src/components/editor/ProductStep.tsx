@@ -98,6 +98,8 @@ async function photoFocusX(projectId: string, asset: { id: string; focusX?: numb
 
 /** 사진 목록 안에서 끌어 옮길 때 쓰는 표시 (밖에서 끌어오는 파일과 구분). */
 const ASSET_MIME = "application/x-may-asset";
+/** 메이 12/21: 「안 고른 사진」을 위 사진 칸으로 끌어 넣기 (사진 위 = 그 사진과 바꾸기, 빈 곳 = 빈 자리에 넣기). */
+const SPARE_MIME = "application/x-may-spare";
 
 export function ProductStep({ project, editor, settings, part = "info" }: StepProps & { part?: "info" | "photos" }) {
   const [url, setUrl] = useState(project.product.sourceUrl);
@@ -572,7 +574,24 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [part, project.id, scriptPhotoIds.length >= 2]);
 
+  async function swapSpare(spareId: string, replaceId?: string) {
+    try {
+      await editor.run(() => api<{ project: Project }>(`/api/projects/${project.id}/spare`, { method: "POST", json: { spareId, replaceId } }));
+      toast.success(replaceId ? "사진을 바꿨어요. 그 사진을 쓰던 장면에도 새 사진이 들어가요." : "사진을 넣었어요.");
+    } catch (error) {
+      toast.error(errorMessage(error));
+    }
+  }
+
   function onDrop(event: DragEvent) {
+    const spareId = event.dataTransfer.getData(SPARE_MIME);
+    if (spareId) {
+      event.preventDefault();
+      setDragOver(false);
+      if (assets.length >= MAX_ASSETS) toast.error("빈 자리가 없어요. 바꿀 사진 위에 놓아 주세요.");
+      else if (!busy) void swapSpare(spareId);
+      return;
+    }
     if (!event.dataTransfer.types.includes("Files")) return;
     event.preventDefault();
     setDragOver(false);
@@ -1118,7 +1137,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
         ) : null}
         <div
           onDragOver={(e) => {
-            if (!e.dataTransfer.types.includes("Files")) return;
+            if (!e.dataTransfer.types.includes("Files") && !e.dataTransfer.types.includes(SPARE_MIME)) return;
             e.preventDefault();
             setDragOver(true);
           }}
@@ -1150,13 +1169,22 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                     e.dataTransfer.effectAllowed = "move";
                   }}
                   onDragOver={(e) => {
-                    if (!e.dataTransfer.types.includes(ASSET_MIME)) return;
+                    if (!e.dataTransfer.types.includes(ASSET_MIME) && !e.dataTransfer.types.includes(SPARE_MIME)) return;
                     e.preventDefault();
                     e.dataTransfer.dropEffect = "move";
                     setAssetOver(i);
                   }}
                   onDragLeave={() => setAssetOver((v) => (v === i ? null : v))}
                   onDrop={(e) => {
+                    const spareId = e.dataTransfer.getData(SPARE_MIME);
+                    if (spareId) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setAssetOver(null);
+                      setDragOver(false);
+                      if (!busy) void swapSpare(spareId, asset.id);
+                      return;
+                    }
                     const raw = e.dataTransfer.getData(ASSET_MIME);
                     setAssetOver(null);
                     if (!raw) return;
@@ -1329,14 +1357,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
             project={project}
             busy={busy}
             onZoom={setZoom}
-            onSwap={async (spareId, replaceId) => {
-              try {
-                await editor.run(() => api<{ project: Project }>(`/api/projects/${project.id}/spare`, { method: "POST", json: { spareId, replaceId } }));
-                toast.success(replaceId ? "사진을 바꿨어요. 그 사진을 쓰던 장면에도 새 사진이 들어가요." : "사진을 넣었어요.");
-              } catch (error) {
-                toast.error(errorMessage(error));
-              }
-            }}
+            onSwap={swapSpare}
           />
         ) : null}
         <p className="mt-3 text-xs text-faint">
@@ -1650,14 +1671,23 @@ function SpareTray({
     <details className="mt-4 rounded-2xl border border-line bg-surface-2 p-4">
       <summary className="cursor-pointer text-sm font-bold">
         안 고른 사진 <span className="text-accent">{spare.length}</span>장
-        <span className="ml-2 text-xs font-normal text-muted">AI가 20장에서 뺀 쿠팡 사진이에요. 마음에 드는 사진으로 바꿔 넣을 수 있어요.</span>
+        <span className="ml-2 text-xs font-normal text-muted">AI가 20장에서 뺀 쿠팡 사진이에요. 위 사진 칸으로 끌어다 놓거나 ‘넣기’로 바꿔 넣을 수 있어요.</span>
       </summary>
       <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-6">
         {spare.map((asset) => {
           const src = projectFileUrl(project.id, asset.file);
           const choice = target[asset.id] ?? (full ? "" : "add");
           return (
-            <li key={asset.id} className="overflow-hidden rounded-xl border border-line bg-surface">
+            <li
+              key={asset.id}
+              draggable={!busy}
+              title="위 사진 칸으로 끌어다 놓기 (사진 위에 놓으면 그 사진과 바꿔요)"
+              onDragStart={(e) => {
+                e.dataTransfer.setData(SPARE_MIME, asset.id);
+                e.dataTransfer.effectAllowed = "move";
+              }}
+              className="cursor-grab overflow-hidden rounded-xl border border-line bg-surface"
+            >
               <button
                 type="button"
                 onClick={() => onZoom({ label: asset.label || "사진", image: src })}
