@@ -45,8 +45,12 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
     if (!poster) throw new BadRequestError("영상의 대표 사진(poster)이 필요합니다.");
     saved.push(await saveVideoAsset(id, video, poster));
   }
+  // 블로그 사진 가족 콘셉트 (메이 12/21 시험 중): 올리면서 「가족 등장」과 새로 그릴 설명을 같이 붙인다.
+  const people = form.get("people") === "family" ? ("family" as const) : undefined;
+  const imagePromptKo = typeof form.get("imagePromptKo") === "string" ? String(form.get("imagePromptKo")).slice(0, 400) : "";
   for (const file of files) {
-    saved.push(await saveImageAsset(id, Buffer.from(await file.arrayBuffer()), labelFromFilename(file.name)));
+    const asset = await saveImageAsset(id, Buffer.from(await file.arrayBuffer()), labelFromFilename(file.name));
+    saved.push({ ...asset, ...(people ? { people } : {}), ...(imagePromptKo ? { imagePromptKo } : {}) });
   }
   const updated = await updateProject(id, (p) => ({ ...p, assets: [...p.assets, ...saved] }));
   return Response.json({ project: updated }, { status: 201 });

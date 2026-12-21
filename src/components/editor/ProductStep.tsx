@@ -574,6 +574,10 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [part, project.id, scriptPhotoIds.length >= 2]);
 
+  // 블로그 사진 찾기 (메이 12/21 시험 중): 주소에 ?blogtest=1 이 있을 때만 보인다 — 메이 확인 전이라 수강생에겐 숨김.
+  const [blogTest, setBlogTest] = useState(false);
+  useEffect(() => setBlogTest(new URLSearchParams(window.location.search).has("blogtest")), []);
+
   async function swapSpare(spareId: string, replaceId?: string) {
     try {
       await editor.run(() => api<{ project: Project }>(`/api/projects/${project.id}/spare`, { method: "POST", json: { spareId, replaceId } }));
@@ -1352,6 +1356,28 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
             </ul>
           )}
         </div>
+        {blogTest ? (
+          <BlogPhotoTray
+            query={project.product.name}
+            busy={busy || uploading}
+            onPick={async (url) => {
+              try {
+                const res = await fetch(`/api/blog-photo?u=${encodeURIComponent(url)}`);
+                if (!res.ok) throw new Error("블로그 사진을 받지 못했어요.");
+                const blob = await res.blob();
+                const form = new FormData();
+                form.append("files", new File([blob], "블로그 사진.jpg", { type: blob.type || "image/jpeg" }));
+                form.append("people", "family");
+                form.append("imagePromptKo", BLOG_PROMPT_KO);
+                const { project: next } = await editor.run(() => api<{ project: Project }>(`/api/projects/${project.id}/assets`, { method: "POST", body: form }));
+                const added = next.assets[next.assets.length - 1];
+                if (added) await seasonImages([added], `blog-${added.id}`);
+              } catch (error) {
+                toast.error(errorMessage(error));
+              }
+            }}
+          />
+        ) : null}
         {(project.spareAssets ?? []).length > 0 ? (
           <SpareTray
             project={project}
@@ -1644,6 +1670,62 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
         );
       })()}
       <MediaZoom item={zoom} onClose={() => setZoom(null)} />
+    </div>
+  );
+}
+
+/** 블로그 사진은 블로거 것이라 그대로 쓰지 않는다(메이 규칙) — 같은 곳을 다른 각도로, 가족이 무언가를 하는 새 장면으로. */
+const BLOG_PROMPT_KO =
+  "다른 사람 블로그 사진이라 그대로 쓰면 안 된다. 같은 숙소의 같은 장소를 조금 다른 각도와 거리에서 새로 찍은 사진처럼 다시 그린다(구도와 사람·물건 배치는 원본과 다르게). 가족이 카메라를 보지 않고 이 장소에서 자연스럽게 무언가를 하고 있다(예: 얼음낚시, 썰매, 산책, 음식 먹기). 포즈와 카메라 정면 응시 금지. 원본에 있던 다른 사람은 넣지 않는다.";
+
+/** 블로그 사진 찾기 (메이 12/21 수강생 제안, 시험 중): 숙소 이름으로 네이버 블로그 후기 사진을 보여 주고, 고른 사진을 가족 콘셉트로 새로 그려 넣는다. */
+function BlogPhotoTray({ query, busy, onPick }: { query: string; busy: boolean; onPick: (url: string) => Promise<void> }) {
+  const [photos, setPhotos] = useState<{ url: string; post: string }[] | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [working, setWorking] = useState<string | null>(null);
+  async function search() {
+    setLoading(true);
+    try {
+      const res = await api<{ photos: { url: string; post: string }[] }>(`/api/blog-photos?q=${encodeURIComponent(query)}`);
+      setPhotos(res.photos);
+      if (res.photos.length === 0) toast.error("블로그 사진을 찾지 못했어요. 숙소 이름을 확인해 주세요.");
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setLoading(false);
+    }
+  }
+  return (
+    <div className="mt-4 rounded-2xl border border-dashed border-accent/50 bg-accent/[0.03] p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-sm font-bold">블로그 사진으로 가족 사진 만들기 <span className="text-xs font-normal text-muted">(시험 중)</span></p>
+        <button type="button" disabled={loading || !query.trim()} onClick={search} className="ml-auto rounded-lg bg-accent px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40">
+          {loading ? "찾는 중…" : "블로그 사진 찾기"}
+        </button>
+      </div>
+      <p className="mt-1 text-xs text-muted">블로그 사진은 블로거 것이라 그대로 넣지 않아요. 고른 사진을 참고해 가족이 등장하는 새 장면으로 그려서 넣어요(제미나이 이미지 1장 약 48원).</p>
+      {photos && photos.length > 0 ? (
+        <ul className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-6">
+          {photos.map((p) => (
+            <li key={p.url} className="overflow-hidden rounded-lg border border-line bg-surface">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={`/api/blog-photo?u=${encodeURIComponent(p.url)}`} alt="" loading="lazy" className="aspect-square w-full object-cover" />
+              <button
+                type="button"
+                disabled={busy || working !== null}
+                onClick={async () => {
+                  setWorking(p.url);
+                  await onPick(p.url);
+                  setWorking(null);
+                }}
+                className="w-full bg-accent/10 px-1 py-1 text-[11px] font-bold text-accent disabled:opacity-40"
+              >
+                {working === p.url ? "만드는 중…" : "가족 사진으로"}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   );
 }
