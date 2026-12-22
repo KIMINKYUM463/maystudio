@@ -4,6 +4,8 @@ import { AUTO_KEYWORDS, pickKeyword } from "@/lib/script/keyword";
 import { useState } from "react";
 import { CopyButton } from "@/components/CopyButton";
 import { toast } from "@/components/toast";
+import { openSettings } from "@/components/settings/SettingsDialog";
+import { coupangReady } from "@/lib/settings-view";
 import { Button, Card, inputClass, SectionTitle } from "@/components/ui";
 import { api, errorMessage, shareLinkUrl, TRACKED_LINKS } from "@/lib/client/api";
 import type { Project } from "@/lib/types";
@@ -47,12 +49,32 @@ function HashtagInput({ value, onChange }: { value: string[]; onChange: (tags: s
   );
 }
 
-export function CopyStep({ project, editor }: StepProps) {
+export function CopyStep({ project, editor, settings }: StepProps) {
   const { copy, product } = project;
   const link = shareLinkUrl(project.id, product.affiliateUrl);
   const dmWithLink = link ? fillDmLink(copy.dmTemplate, link) : copy.dmTemplate;
 
   const setCopy = (patch: Partial<Copy>) => editor.change("copy", (c) => ({ ...c, ...patch }));
+
+  // 쿠팡 수익링크: 업로드하면서 바로 만들고 복사 (메이 12/22, 숙소 정보 단계에서 옮김)
+  const [makingLink, setMakingLink] = useState(false);
+  const sourceIsCoupang = /^https?:\/\/([a-z0-9-]+\.)*coupang\.com\//i.test(product.sourceUrl.trim());
+  async function makeAffiliateLink() {
+    if (!coupangReady(settings)) {
+      toast.error("설정에서 쿠팡 파트너스 Access Key와 Secret Key를 넣어 주세요.");
+      openSettings();
+      return;
+    }
+    setMakingLink(true);
+    try {
+      await editor.run(() => api<{ project: Project }>(`/api/projects/${project.id}/affiliate`, { method: "POST" }));
+      toast.success("내 쿠팡 수익링크를 넣었어요.");
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setMakingLink(false);
+    }
+  }
 
   const isReview = project.style.template === "review";
 
@@ -151,42 +173,31 @@ export function CopyStep({ project, editor }: StepProps) {
                 {"{링크}"} 자리에 {TRACKED_LINKS ? "클릭 추적 링크" : "제휴 링크"} <span className="text-muted">{link}</span> 가 들어가요.
               </>
             ) : (
-              `상품 정보에 제휴 링크를 넣으면 {링크} 자리에 ${TRACKED_LINKS ? "클릭 추적 링크" : "제휴 링크"}가 들어가요.`
+              `아래 수익링크 칸에 링크를 넣으면 {링크} 자리에 ${TRACKED_LINKS ? "클릭 추적 링크" : "제휴 링크"}가 들어가요.`
             )}
           </p>
         </Card>
       </div>
 
       <Card>
-        <SectionTitle title="댓글 → DM 자동화 설정 (ManyChat 등)" />
-        <ol className="list-decimal space-y-1.5 pl-5 text-sm text-muted">
-          <li>인스타그램을 프로페셔널(비즈니스/크리에이터) 계정으로 전환하고 ManyChat 같은 DM 자동화 도구에 연결해요.</li>
-          {isReview || !copy.commentKeyword ? (
-            <li>
-              트리거를 <b className="text-fg">특정 게시물 댓글</b>, 키워드 조건을 <b className="text-fg">모든 댓글(Any comment)</b>로
-              설정해요. 캡션이 &quot;아무 댓글이나 남겨주시면&quot;이라서 키워드를 걸면 DM이 안 가요.
-            </li>
-          ) : (
-            <li>
-              트리거를 <b className="text-fg">특정 게시물 댓글</b>, 키워드를 <b className="text-fg">&apos;{copy.commentKeyword}&apos;</b>로
-              설정해요.
-            </li>
-          )}
-          {isReview && copy.linkNumber ? (
-            <li>
-              프로필 링크 페이지(링크트리 등)에 이 숙소 링크를 <b className="text-fg">{copy.linkNumber}번</b>으로 올려요. 번호는 앱의
-              &apos;링크 모음&apos; 페이지와 같아요.
-            </li>
-          ) : null}
-          <li>응답 메시지에 위 DM 문구(링크 포함)를 붙여넣어요. 댓글에도 &quot;DM 보냈어요!&quot; 자동 답글을 달면 노출이 늘어요.</li>
-          <li>
-            릴스 공개 직후 <b className="text-fg">고정 댓글</b>을 달고 고정해요.
-          </li>
-        </ol>
-        {TRACKED_LINKS ? (
-          <p className="mt-3 text-xs text-faint">
-            클릭 추적 링크는 이 프로그램이 인터넷에 공개(배포)되어 있어야 팔로워가 열 수 있어요. 로컬에서만 쓸 때는 제휴 링크 원본을 쓰세요.
-          </p>
+        <SectionTitle title="쿠팡 파트너스 수익링크 만들기" action={product.affiliateUrl ? <CopyButton text={product.affiliateUrl} /> : null} />
+        <input
+          type="url"
+          maxLength={2000}
+          placeholder="https://link.coupang.com/..."
+          className={inputClass}
+          value={product.affiliateUrl}
+          onChange={(e) => editor.change("product", (p) => ({ ...p, affiliateUrl: e.target.value }))}
+        />
+        {sourceIsCoupang ? (
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Button type="button" variant="secondary" size="sm" onClick={makeAffiliateLink} loading={makingLink}>
+              {product.affiliateUrl ? "쿠팡 수익링크 다시 만들기" : "쿠팡 수익링크 만들기"}
+            </Button>
+            <span className="text-xs text-faint">
+              {coupangReady(settings) ? "숙소 쿠팡 주소를 내 파트너스 링크로 바꿔 넣어요." : "설정에 쿠팡 파트너스 키를 넣으면 쓸 수 있어요."}
+            </span>
+          </div>
         ) : null}
       </Card>
     </div>

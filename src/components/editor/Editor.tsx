@@ -17,6 +17,7 @@ import { buildVideoProps, formatDuration, videoDurationInFrames } from "@/lib/vi
 import { ProductStep } from "./ProductStep";
 import { StayPicker } from "./StayPicker";
 import { ScriptStep } from "./ScriptStep";
+import { CarouselStep } from "./CarouselStep";
 import { animatePath, waitForAnimate, type AnimateResult } from "./AssetVideoClip";
 import { AutoCreatePanel, type AutoStage } from "./AutoCreatePanel";
 import { BigPreview, ExpandIcon } from "./BigPreview";
@@ -39,6 +40,8 @@ const STEPS = [
   { id: "style", label: "스타일·음성" },
   // Copy and export live inside the video-editor popup (opened from this step).
   { id: "edit", label: "영상 편집" },
+  // 메이 12/22: 릴스와 따로 만드는 여러 장 게시물 (대본·사진·클립을 그대로 쓴다).
+  { id: "carousel", label: "캐러셀" },
 ] as const;
 type StepId = (typeof STEPS)[number]["id"];
 
@@ -60,6 +63,8 @@ function stepDone(step: StepId, p: Project): boolean {
       return p.scenes.length > 0;
     case "edit":
       return p.render.status === "done";
+    case "carousel":
+      return p.carousel.status === "done";
   }
 }
 
@@ -350,13 +355,13 @@ export function Editor({ id }: { id: string }) {
       </div>
 
       <nav ref={stepsRef} aria-label="만드는 단계" className="mt-6 scroll-mt-20 rounded-2xl border border-line bg-surface px-2 pt-4 pb-3 shadow-[var(--shadow-card)]">
-        <ol className="relative grid grid-cols-6">
+        <ol className="relative grid" style={{ gridTemplateColumns: `repeat(${STEPS.length}, minmax(0, 1fr))` }}>
           {/* Route line between the first and last stop; the coral part shows how far along we are. */}
-          <span aria-hidden className="absolute top-[18px] right-[8.33%] left-[8.33%] h-0.5 bg-line" />
+          <span aria-hidden className="absolute top-[18px] h-0.5 bg-line" style={{ left: `${50 / STEPS.length}%`, right: `${50 / STEPS.length}%` }} />
           <span
             aria-hidden
-            className="absolute top-[18px] left-[8.33%] h-0.5 bg-accent transition-[width] duration-500"
-            style={{ width: `${(stepIndex / (STEPS.length - 1)) * 83.33}%` }}
+            className="absolute top-[18px] h-0.5 bg-accent transition-[width] duration-500"
+            style={{ left: `${50 / STEPS.length}%`, width: `${(stepIndex / (STEPS.length - 1)) * (100 - 100 / STEPS.length)}%` }}
           />
           {STEPS.map((s, i) => {
             const done = stepDone(s.id, project);
@@ -396,7 +401,7 @@ export function Editor({ id }: { id: string }) {
         </ol>
       </nav>
 
-      <div className={cx("mt-5 grid gap-6", step !== "stay" && "lg:grid-cols-[minmax(0,1fr)_340px]")}>
+      <div className={cx("mt-5 grid gap-6", step !== "stay" && step !== "carousel" && "lg:grid-cols-[minmax(0,1fr)_340px]")}>
         <div className="min-w-0">
           {step === "stay" ? <StayPicker projectId={project.id} editor={editor} onDone={() => goTo("product")} /> : null}
           {step === "product" ? <ProductStep {...stepProps} part="info" /> : null}
@@ -408,6 +413,7 @@ export function Editor({ id }: { id: string }) {
             </div>
           ) : null}
           {step === "style" ? <StyleStep {...stepProps} /> : null}
+          {step === "carousel" ? <CarouselStep {...stepProps} /> : null}
           {step === "edit" ? (
             <div className="rounded-2xl border border-line bg-surface p-8 text-center shadow-[var(--shadow-card)]">
               <p className="font-display text-2xl font-extrabold tracking-[-0.02em]">영상 편집</p>
@@ -430,7 +436,7 @@ export function Editor({ id }: { id: string }) {
         </div>
 
         {/* The stay lookbook gets the full width; there is nothing to preview yet. */}
-        <aside className={cx("lg:sticky lg:top-20 lg:self-start", step === "stay" && "hidden")}>
+        <aside className={cx("lg:sticky lg:top-20 lg:self-start", (step === "stay" || step === "carousel") && "hidden")}>
           <div className="mx-auto flex max-w-[320px] items-baseline justify-between px-1">
             <span className="flex items-center gap-2 text-sm font-bold text-fg">
               실시간 미리보기

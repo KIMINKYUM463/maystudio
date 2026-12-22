@@ -45,6 +45,18 @@ const SECRETS: Array<{ key: SecretKey; label: string; hint: string; href: string
     hint: "숙소 사진을 영상으로 바꿀 때 써요. Google Flow 대신 프로그램 안에서 바로 만들어요.",
     href: "https://replicate.com/account/api-tokens",
   },
+  {
+    key: "coupangAccessKey",
+    label: "쿠팡 파트너스 Access Key",
+    hint: "넣으면 숙소 쿠팡 주소를 내 수익링크로 바꿔 줘요. 파트너스 최종 승인 뒤 \"추가 기능 › 파트너스 API\"에서 받아요.",
+    href: "https://partners.coupang.com/",
+  },
+  {
+    key: "coupangSecretKey",
+    label: "쿠팡 파트너스 Secret Key",
+    hint: "Access Key와 같은 화면에 있어요. 둘 다 넣어야 해요.",
+    href: "https://partners.coupang.com/",
+  },
 ];
 
 const META_SECRETS: typeof SECRETS = [

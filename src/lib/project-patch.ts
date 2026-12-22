@@ -49,6 +49,7 @@ export function applyProjectPatch(project: Project, patch: ProjectPatch): Projec
     voice: { ...project.voice, ...patch.voice },
     copy: { ...project.copy, ...patch.copy },
     stats: { ...project.stats, ...patch.stats },
+    carousel: { ...project.carousel, ...patch.carousel },
     assets,
     scenes,
     status: project.status === "draft" && scenes.length > 0 ? "scripted" : project.status,
