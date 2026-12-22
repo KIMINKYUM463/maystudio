@@ -66,6 +66,10 @@ export function visionReady(settings: MaskedSettings | null): boolean {
   return Boolean(settings?.configured.geminiKey || settings?.configured.openaiKey);
 }
 
+export function coupangReady(settings: MaskedSettings | null): boolean {
+  return Boolean(settings?.configured.coupangAccessKey && settings?.configured.coupangSecretKey);
+}
+
 export function replicateReady(settings: MaskedSettings | null): boolean {
   return Boolean(settings?.configured.replicateKey);
 }

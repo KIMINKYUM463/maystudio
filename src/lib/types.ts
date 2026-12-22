@@ -573,6 +573,9 @@ export const settingsSchema = z.object({
   /** Replicate token: turns still photos into clips (Wan / Kling), same role as Google Flow. */
   replicateKey: z.string().default(""),
   replicateModel: z.string().default(DEFAULT_REPLICATE_MODEL),
+  /** 쿠팡 파트너스 API (메이 12/19): 숙소 쿠팡 주소 → 내 수익링크(link.coupang.com/a/…). */
+  coupangAccessKey: z.string().default(""),
+  coupangSecretKey: z.string().default(""),
   instagramHandle: z.string().max(30).default(""),
   /** Unused since 2026-12-10: each reel picks its own keyword from the script (lib/script/keyword.ts). */
   defaultCommentKeyword: z.string().max(10).default(""),
@@ -626,6 +629,8 @@ export const SECRET_SETTING_KEYS = [
   "typecastKey",
   "fishaudioKey",
   "replicateKey",
+  "coupangAccessKey",
+  "coupangSecretKey",
   "metaToken",
   "metaAppSecret",
 ] as const satisfies readonly (keyof Settings)[];

@@ -231,7 +231,7 @@ export function ExportStep({ project, renderer, goVoice }: StepProps & { rendere
             <CopyButton text={link} />
           </div>
         ) : (
-          <p className="text-sm text-faint">숙소 정보 단계에서 제휴 링크를 넣으면 만들어져요.</p>
+          <p className="text-sm text-faint">업로드 문구 탭에서 수익링크를 넣으면 만들어져요.</p>
         )}
       </Card>
       ) : null}
