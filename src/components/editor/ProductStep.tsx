@@ -70,14 +70,7 @@ const TEXT_FIELDS: Array<{ key: TextKey; label: string; placeholder: string; hin
   { key: "priceText", label: "판매가", placeholder: "1박 89,000원~", maxLength: 40, hint: "훅에서 '1박 8만원대'처럼 축약돼요" },
   { key: "originalPriceText", label: "정가 (선택)", placeholder: "129,000원", maxLength: 40, hint: "있으면 할인율 배지가 표시돼요" },
   { key: "rating", label: "평점 (선택)", placeholder: "4.8", maxLength: 10 },
-  {
-    key: "affiliateUrl",
-    label: "제휴(파트너스) 링크",
-    placeholder: "https://...",
-    maxLength: 2000,
-    wide: true,
-    hint: "DM·링크 페이지에서는 클릭 수를 세는 단축 링크(/go/…)로 연결돼요.",
-  },
+  // 제휴 링크는 업로드 문구 탭으로 옮김 (메이 12/22: 업로드하면서 쓰게)
 ];
 
 const MEDIA_ACCEPT = `image/jpeg,image/png,image/webp,${VIDEO_ACCEPT}`;
