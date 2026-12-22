@@ -4,6 +4,8 @@ import { MAX_HASHTAGS, normalizeTag } from "../script/copy";
 import type { TextOverride } from "../script/generator";
 import {
   buildMayUserPrompt,
+  fixTourWords,
+  isTourProduct,
   cleanScript,
   distributeScript,
   MAY_MAX_CHARS,
@@ -263,6 +265,21 @@ async function writeMayScript(project: Project, scenes: Scene[], settings: Setti
 
 ${script}`).catch(() => "");
   if (polished) script = polished;
+  // 메이 12/22 「장소 섞이는 것까지 손봐」: 규칙만으론 「온돌에 앉아 족욕」처럼 칸이 섞여 나와서, 레퍼런스가 있으면 한 번 대조해 고친다.
+  const refText = (project.product.refScript ?? "").trim();
+  if (refText) {
+    const checked = await ask(`${MAY_PLACE_CHECK_PROMPT}${keepEnd}
+
+[레퍼런스 받아쓰기]
+${refText.slice(0, 1500)}
+
+[숙소 정보 메모]
+${project.product.notes.slice(0, 1500)}
+
+[대본]
+${script}`).catch(() => "");
+    if (checked && scriptChars(checked) >= scriptChars(script) * 0.7) script = checked;
+  }
   if (scriptChars(script) > MAY_MAX_CHARS) {
     const shorter = await ask(`${MAY_SHORTEN_PROMPT}${keepEnd}
 
@@ -272,6 +289,7 @@ ${script}`).catch(() => "");
   const name = project.style.showName ? "" : project.product.name.trim();
   if (name && script.includes(name)) throw new Error("AI 대본에 숙소 이름이 들어가서 쓰지 않았어요.");
   script = dropHonorific(script);
+  if (isTourProduct(project.product)) script = fixTourWords(script);
   const { lines, drop } = distributeScript(dropBanned(script) ?? script, scenes.map((s) => s.id));
   const overrides: Record<string, TextOverride> = {};
   for (const [id, line] of Object.entries(lines)) {
@@ -282,6 +300,12 @@ ${script}`).catch(() => "");
   }
   return { overrides, hashtags: [], drop };
 }
+
+const MAY_PLACE_CHECK_PROMPT =
+  "아래 대본을 레퍼런스 받아쓰기·숙소 정보 메모와 대조해 두 가지만 고쳐서 대본만 돌려줘. 설명·따옴표·제목 없이 대본 한 덩어리만.\n" +
+  "1) 장소 섞임: 서로 다른 장소·칸·층에 있는 시설을 한 장소에 있는 것처럼 합친 말을 고친다. 예: 족욕은 족욕 카페 칸에 있는데 「온돌에 앉아 족욕」「방에서 족욕」 → 「온돌 칸에서 쉬다가 족욕 칸에서 발 담그고」. 공용 시설을 객실 안 시설처럼 쓴 말도 고친다.\n" +
+  "2) 빠진 말한 사람: 레퍼런스가 「○○ 다니는 친구가·지인이 ~라고」처럼 남의 말로 소문·추천을 전했는데 대본에 그 사람이 빠졌으면, 둘째 문장에 그 사람을 넣는다(지명·상호는 빼고 「기차회사 다니는 친구가」처럼).\n" +
+  "그 밖의 단어·문장 순서·길이·훅·끝 문장은 바꾸지 않는다. 고칠 게 없으면 대본을 그대로 돌려준다.";
 
 /** 저장 권유로 끝낼 비율 (메이 12/18: 클로드 노트 6편 중 2편). Tests set it to 0 or 1. */
 export const scriptEnding = { saveRate: 1 / 3 };

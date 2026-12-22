@@ -28,3 +28,18 @@ describe("tour products and reference rules", () => {
     expect(seasonLine(new Date(2026, 11, 22))).toBe("겨울(12월)");
   });
 });
+
+describe("fixTourWords", () => {
+  it("removes 숙소 from tour scripts with the josa fixed", async () => {
+    const { fixTourWords } = await import("@/lib/script/may-prompt");
+    expect(fixTourWords("의자 대신 온돌 마루가 깔린 기차 숙소예요.")).toBe("의자 대신 온돌 마루가 깔린 기차예요.");
+    expect(fixTourWords("이 숙소가 좋아요. 숙소는 깔끔해요. 숙소를 찾았다면 숙소로 가요.")).toBe("이 여행이 좋아요. 여행은 깔끔해요. 여행을 찾았다면 여행으로 가요.");
+    expect(fixTourWords("겨울 여행 숙소라서 좋아요.")).toBe("겨울 여행이라서 좋아요.");
+  });
+  it("puts the no-숙소 rule first for tours", () => {
+    const train = productSchema.parse({ name: "서해금빛열차 온돌 기차여행", notes: "" });
+    const prompt = buildMayUserPrompt({ hookAngle: "contrast", product: train, style: { scriptFrame: "auto" } as never });
+    expect(prompt.startsWith("[가장 먼저 지킬 것]")).toBe(true);
+    expect(prompt).toContain("숙소 유형: 기차·투어 여행 상품(숙소 아님)");
+  });
+});
