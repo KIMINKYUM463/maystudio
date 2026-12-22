@@ -560,6 +560,22 @@ export const carouselLookSchema = z
   .partial();
 export type CarouselLook = z.infer<typeof carouselLookSchema>;
 
+/**
+ * 메이가 컴퓨터판에서 「설정 저장」한 캐러셀 모양 (메이 12/22 「웹판에도 이 설정이 기본으로」).
+ * 저장한 설정이 없을 때(웹판·새 수강생) 이 값으로 시작한다. 로고 켜기 여부는 넣지 않는다(로고 있는 사람만 켜짐).
+ */
+export const MAY_CAROUSEL_LOOK = {
+  ratio: "3:4",
+  accent: "#ffffff",
+  logoX: 80,
+  logoY: 100,
+  logoScale: 0.6,
+  coverTextY: 0.21,
+  bodyTextY: 0.18,
+  coverText: { font: "paperlogy", textScale: 1.05, textWidth: 1, tracking: -0.03, leading: 1.28, glow: 2.2, stroke: 4 },
+  bodyText: { font: "pretendard", textScale: 0.8, textWidth: 1, tracking: -0.03, leading: 1.2, glow: 0.25, stroke: 4 },
+} as const satisfies CarouselLook;
+
 export const settingsSchema = z.object({
   llmProvider: z.enum(LLM_PROVIDERS).default("gemini"),
   openaiKey: z.string().default(""),

@@ -12,7 +12,7 @@ import { themeFor } from "@/remotion/theme";
 import { blankSlide, videoSlideSec, carouselSig, CLIP_ASPECT, fitCharsFor, logoPlaceFor, coverBox, CAROUSEL_LINE_MAX, CAROUSEL_SIZES, slidesFromScript } from "@/lib/carousel";
 import { clipSecFromFile } from "@/lib/video/props";
 import { FONT_CHOICES } from "@/remotion/font-choices";
-import type { CarouselLook, CarouselSlideData, CarouselText, Project } from "@/lib/types";
+import { MAY_CAROUSEL_LOOK, type CarouselLook, type CarouselSlideData, type CarouselText, type Project } from "@/lib/types";
 import type { MaskedSettings } from "@/lib/settings-view";
 import { announceSettingsSaved } from "@/components/settings/SettingsDialog";
 import type { CarouselCardProps } from "@/remotion/CarouselCard";
@@ -77,11 +77,8 @@ export function CarouselStep({ project, editor }: StepProps) {
     setLookBusy("load");
     try {
       const { settings } = await api<{ settings: MaskedSettings }>("/api/settings");
-      const look = settings.carouselDefaults;
-      if (!look) {
-        toast.error("저장한 캐러셀 설정이 없어요. 먼저 「설정 저장」을 눌러 주세요.");
-        return;
-      }
+      // 저장한 설정이 없으면(웹판 처음 등) 메이 기본 설정을 불러온다 (메이 12/22)
+      const look: CarouselLook = settings.carouselDefaults ?? MAY_CAROUSEL_LOOK;
       editor.change("carousel", (c) => ({
         ...c,
         ...look,
@@ -169,8 +166,8 @@ export function CarouselStep({ project, editor }: StepProps) {
   async function start() {
     // 저장해 둔 캐러셀 설정(글자·로고·글자 높이)을 먼저 입힌 뒤 장을 채운다
     const look = await api<{ settings: MaskedSettings }>("/api/settings")
-      .then((r) => r.settings.carouselDefaults ?? null)
-      .catch(() => null);
+      .then((r) => r.settings.carouselDefaults ?? MAY_CAROUSEL_LOOK)
+      .catch(() => MAY_CAROUSEL_LOOK);
     editor.change("carousel", (c) => {
       const next = { ...c, ...(look ?? {}) };
       return { ...next, slides: slidesFromScript({ ...project, carousel: next }) };
@@ -327,7 +324,7 @@ export function CarouselStep({ project, editor }: StepProps) {
             <>
               {(
                 [
-                  ["logoScale", "로고 크기", 0.2, 1.5, 0.05, 1, (v: number) => `${Math.round(v * 100)}%`],
+                  ["logoScale", "로고 크기", 0.2, 1.5, 0.05, MAY_CAROUSEL_LOOK.logoScale, (v: number) => `${Math.round(v * 100)}%`],
                   ["logoX", "로고 좌우", 0, 1080, 5, 80, (v: number) => `${v}`],
                   ["logoY", "로고 상하", 0, size.height, 5, 100, (v: number) => `${v}`],
                 ] as const
@@ -395,8 +392,8 @@ export function CarouselStep({ project, editor }: StepProps) {
               ["stroke", "테두리", 0, 16, 0.5, 4, (v: number) => `${v}px`],
             ] as const
           ).map(([key, label, min, max, step, base, fmt]) => {
-            // 본문 글자 크기 기본은 80% (표지보다 작게)
-            const def = textTab === "bodyText" && key === "textScale" ? 0.8 : base;
+            // ↺ 는 메이 기본 설정 값으로 (메이 12/22 「웹판에도 이 설정이 기본으로」)
+            const def: number = MAY_CAROUSEL_LOOK[textTab][key] ?? base;
             const value = text[key] ?? def;
             return (
               <label key={key} className="flex items-center gap-2">
