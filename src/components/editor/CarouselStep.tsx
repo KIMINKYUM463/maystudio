@@ -284,7 +284,17 @@ export function CarouselStep({ project, editor }: StepProps) {
     <div className="flex flex-col gap-5">
       <Card>
         <SectionTitle
-          title="캐러셀"
+          title={
+            // 메이 12/22: 문구·자막 초기화로 헷갈리지 않게 「캐러셀」 제목 옆에 둔다
+            <span className="flex flex-wrap items-center gap-2">
+              캐러셀
+              {carousel.slides.length || carousel.files.length ? (
+                <Button size="sm" variant="danger" onClick={() => void resetAll()} loading={busy === "reset"} disabled={busy !== ""}>
+                  캐러셀 처음부터 다시
+                </Button>
+              ) : null}
+            </span>
+          }
           description="릴스 대본·사진·클립으로 여러 장 게시물을 따로 만들어요. 장마다 문구를 고르고 글자 높이를 맞춘 뒤 저장하세요."
           action={
             <div className="flex flex-wrap gap-2">
@@ -300,11 +310,6 @@ export function CarouselStep({ project, editor }: StepProps) {
               <Button variant="primary" onClick={() => void makeOptions()} loading={busy === "copy"} disabled={!carousel.slides.length}>
                 AI 문구 후보 A·B·C
               </Button>
-              {carousel.slides.length || carousel.files.length ? (
-                <Button variant="ghost" onClick={() => void resetAll()} loading={busy === "reset"} disabled={busy !== ""}>
-                  처음부터 다시
-                </Button>
-              ) : null}
             </div>
           }
         />

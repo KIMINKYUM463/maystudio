@@ -100,7 +100,7 @@ export function Card({ className, children }: { className?: string; children: Re
   return <section className={cx("rounded-2xl border border-line bg-surface p-6 shadow-[var(--shadow-card)]", className)}>{children}</section>;
 }
 
-export function SectionTitle({ title, description, action }: { title: string; description?: ReactNode; action?: ReactNode }) {
+export function SectionTitle({ title, description, action }: { title: ReactNode; description?: ReactNode; action?: ReactNode }) {
   return (
     // 휴대폰에서 오른쪽 버튼이 제목·설명을 좁은 세로줄로 눌렀다(메이 12/13) → 자리가 모자라면 버튼이 아래 줄로 내려간다.
     <div className="mb-4 flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
