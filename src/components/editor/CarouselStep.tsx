@@ -207,7 +207,8 @@ export function CarouselStep({ project, editor }: StepProps) {
     setBusy("zip");
     try {
       // 내 컴퓨터에서 연 메이스튜디오: 저장 창 없이 폴더 하나에 바로 (메이 12/22 「하나하나 받아지는 게 불편」)
-      if (["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname)) {
+      // 웹사이트판은 서버가 없어 폴더 바로 저장을 못 한다 → 아래 saveMany (폴더 한 번 고르기·휴대폰 공유)
+      if (process.env.NEXT_PUBLIC_MAYSTUDIO_WEB !== "1" && ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname)) {
         const r = await api<{ dir: string; count: number }>(`/api/projects/${project.id}/carousel/export`, { method: "POST" });
         toast.success(`${r.count}장 + 캡션을 저장하고 폴더를 열었어요: ${r.dir.replace(/^.*\/Downloads\//, "다운로드/")}`);
         return;
