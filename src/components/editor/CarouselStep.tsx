@@ -35,7 +35,7 @@ const TEXT_DEFAULTS: CarouselText = { font: "paperlogy", textScale: 1, textWidth
 export function CarouselStep({ project, editor }: StepProps) {
   const { carousel } = project;
   const size = CAROUSEL_SIZES[carousel.ratio];
-  const [busy, setBusy] = useState<"" | "copy" | "render" | "zip">("");
+  const [busy, setBusy] = useState<"" | "copy" | "render" | "zip" | "reset">("");
   const [picking, setPicking] = useState<string | null>(null);
   const [textTab, setTextTab] = useState<"coverText" | "bodyText">("coverText");
   const textOf = (cover: boolean): CarouselText => ({ ...TEXT_DEFAULTS, ...(cover ? carousel.coverText : carousel.bodyText) });
@@ -175,6 +175,20 @@ export function CarouselStep({ project, editor }: StepProps) {
     await makeOptions();
   }
 
+  // 메이 12/22 「생성된 캐러셀 내역을 없앨 수 있어? 처음 생성하는 것처럼」
+  async function resetAll() {
+    if (!window.confirm("만든 캐러셀 장·문구·캡션·저장 결과를 모두 지우고 처음 상태로 돌릴까요? (글자·로고 설정은 그대로예요)")) return;
+    setBusy("reset");
+    try {
+      await editor.run(() => api<{ project: Project }>(`/api/projects/${project.id}/carousel`, { method: "DELETE" }));
+      toast.success("캐러셀을 처음 상태로 돌렸어요. 「캐러셀 만들기 시작」을 누르면 새로 만들어요.");
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setBusy("");
+    }
+  }
+
   async function render() {
     setBusy("render");
     try {
@@ -286,6 +300,11 @@ export function CarouselStep({ project, editor }: StepProps) {
               <Button variant="primary" onClick={() => void makeOptions()} loading={busy === "copy"} disabled={!carousel.slides.length}>
                 AI 문구 후보 A·B·C
               </Button>
+              {carousel.slides.length || carousel.files.length ? (
+                <Button variant="ghost" onClick={() => void resetAll()} loading={busy === "reset"} disabled={busy !== ""}>
+                  처음부터 다시
+                </Button>
+              ) : null}
             </div>
           }
         />
