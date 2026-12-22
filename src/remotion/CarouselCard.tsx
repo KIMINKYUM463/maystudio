@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { AbsoluteFill, Img, OffthreadVideo, useDelayRender, useVideoConfig } from "remotion";
+import { Video } from "@remotion/media";
+import { AbsoluteFill, Img, useDelayRender, useVideoConfig } from "remotion";
 import { CHANNEL_LOGO_OPACITY, GeminiSpotLogo, Logo, MayAdLabel } from "./components";
 import { ensureFonts } from "./fonts";
 import { FONT } from "./theme";
@@ -141,7 +142,7 @@ export const CarouselCard: React.FC<CarouselCardProps> = (props) => {
     <AbsoluteFill style={{ backgroundColor: "#000" }}>
       <div style={placed ? { position: "absolute", inset: 0, overflow: "hidden" } : zoomWrap}>
         {useClip ? (
-          <OffthreadVideo src={videoSrc} trimBefore={Math.round(clipAt * CAROUSEL_CARD_FPS)} muted style={placed ?? fit} />
+          <Video src={videoSrc} trimBefore={Math.round(clipAt * CAROUSEL_CARD_FPS)} muted objectFit="cover" style={placed ?? fit} />
         ) : imageSrc ? (
           <Img src={imageSrc} style={placed ?? fit} />
         ) : null}
