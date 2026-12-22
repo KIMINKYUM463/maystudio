@@ -97,6 +97,13 @@ export function buildMayUserPrompt(
     "",
   ];
   return [
+    ...(tour
+      ? [
+          // 메이 12/22 2차: 규칙을 넣었는데도 「온돌 마루가 깔린 기차 숙소예요」 → 맨 앞에 두고 「숙소」라는 말 자체를 막는다.
+          "[가장 먼저 지킬 것] 이건 숙소가 아니라 기차·투어 여행 상품이다. 대본에 「숙소」라는 말을 한 번도 쓰지 않는다(「기차 숙소」 금지 → 「기차」, 「여행」, 「코스」). 아래 글에 「숙소」라고 적혀 있어도 이 상품을 말하는 것이다.",
+          "",
+        ]
+      : []),
     ...refBlock,
     ...styleBlock,
     ...(photoNames.length ? [`[사진에 보이는 것] ${photoNames.join(", ")}`, ""] : []),
@@ -110,7 +117,7 @@ export function buildMayUserPrompt(
     "[숙소 정보]",
     `오늘 계절: ${seasonLine(now)}`,
     `지역: ${p.region}`,
-    `숙소 유형: ${p.stayType}`,
+    `숙소 유형: ${tour ? "기차·투어 여행 상품(숙소 아님)" : p.stayType}`,
     `추천 대상: ${p.target}`,
     `거리: ${p.access}`,
     `여행 상황: ${p.occasion}`,
@@ -233,4 +240,24 @@ export function lowestPrice(priceText: string, notes: string): number {
 export function isTourProduct(p: Pick<Project["product"], "name" | "category" | "notes">): boolean {
   if (p.category === "package") return true;
   return /기차\s*여행|열차|투어|당일\s*치기|당일\s*여행|버스\s*여행|여행\s*상품|코스\s*여행/.test(`${p.name} ${p.notes.slice(0, 600)}`);
+}
+
+const TOUR_JOSA: [RegExp, string][] = [
+  [/여행예요/g, "여행이에요"],
+  [/여행였/g, "여행이었"],
+  [/여행가(?=\s|[.,!?]|$)/g, "여행이"],
+  [/여행는/g, "여행은"],
+  [/여행를/g, "여행을"],
+  [/여행로/g, "여행으로"],
+  [/여행라(?=서|고|\s)/g, "여행이라"],
+  [/여행지만/g, "여행이지만"],
+];
+
+/** Last guard for tour products: 「기차 숙소예요」 → 「기차예요」, other 「숙소」 → 「여행」 with the josa fixed. */
+export function fixTourWords(script: string): string {
+  let out = script.replace(/(기차|열차|투어|코스)\s*숙소/g, "$1");
+  out = out.replace(/숙소/g, "여행");
+  out = out.replace(/여행\s*여행/g, "여행");
+  for (const [re, to] of TOUR_JOSA) out = out.replace(re, to);
+  return out;
 }
