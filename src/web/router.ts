@@ -40,6 +40,8 @@ const ROUTES: [RegExp, string[], () => Promise<RouteModule>][] = [
   // 메이 12/22: 캐러셀 탭 (만들기는 브라우저에서 — src/web/carousel-job.ts, AI 문구 후보)
   [/^\/api\/projects\/([^/]+)\/carousel$/, ["id"], () => import("@/app/api/projects/[id]/carousel/route")],
   [/^\/api\/projects\/([^/]+)\/carousel\/copy$/, ["id"], () => import("@/app/api/projects/[id]/carousel/copy/route")],
+  // 메이 12/22: 업로드 문구 탭 "쿠팡 수익링크 만들기" (쿠팡 요청은 서버 중간 창구 /api/coupang-deeplink 로)
+  [/^\/api\/projects\/([^/]+)\/affiliate$/, ["id"], () => import("@/app/api/projects/[id]/affiliate/route")],
 ];
 
 export function matchRoute(pathname: string): { load: () => Promise<RouteModule>; params: Record<string, string | string[]> } | null {
