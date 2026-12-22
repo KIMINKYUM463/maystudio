@@ -62,12 +62,13 @@ function useFontsReady(font: string): boolean {
   const [ready, setReady] = useState(false);
   useEffect(() => {
     ensureFonts(font)
-      .then(() => {
-        setReady(true);
-        continueRender(handle);
-      })
+      .then(() => setReady(true))
       .catch((err) => cancelRender(err));
-  }, [handle, continueRender, cancelRender, font]);
+  }, [cancelRender, font]);
+  // 글자가 실제로 그려진 뒤에 「준비됨」을 알린다. 같이 부르면 웹판 브라우저 렌더가 글자 없는 화면을 찍었다(메이 12/22 웹판 표지 글자 빠짐).
+  useEffect(() => {
+    if (ready) continueRender(handle);
+  }, [ready, handle, continueRender]);
   return ready;
 }
 
