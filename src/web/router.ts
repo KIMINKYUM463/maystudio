@@ -37,6 +37,9 @@ const ROUTES: [RegExp, string[], () => Promise<RouteModule>][] = [
   [/^\/api\/projects\/([^/]+)\/video-prompts$/, ["id"], () => import("@/app/api/projects/[id]/video-prompts/route")],
   // 메이 12/22: 이미지 보내기 전 대본·레퍼런스 컷 모음으로 사람·손·행동 정하기
   [/^\/api\/projects\/([^/]+)\/scene-plan$/, ["id"], () => import("@/app/api/projects/[id]/scene-plan/route")],
+  // 메이 12/22: 캐러셀 탭 (만들기는 브라우저에서 — src/web/carousel-job.ts, AI 문구 후보)
+  [/^\/api\/projects\/([^/]+)\/carousel$/, ["id"], () => import("@/app/api/projects/[id]/carousel/route")],
+  [/^\/api\/projects\/([^/]+)\/carousel\/copy$/, ["id"], () => import("@/app/api/projects/[id]/carousel/copy/route")],
 ];
 
 export function matchRoute(pathname: string): { load: () => Promise<RouteModule>; params: Record<string, string | string[]> } | null {

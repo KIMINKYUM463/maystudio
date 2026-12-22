@@ -33,6 +33,7 @@ const nextConfig: NextConfig = {
           child_process: MISC,
           sharp: browser("./src/web/node/sharp.ts"),
           "@/lib/server/render-job": browser("./src/web/render-job.ts"),
+          "@/lib/server/carousel-job": browser("./src/web/carousel-job.ts"),
           "@/lib/server/audio-trim": browser("./src/web/audio-trim.ts"),
         }
       : {
