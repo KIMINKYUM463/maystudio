@@ -5,6 +5,7 @@ import { toast } from "@/components/toast";
 import { cx } from "@/components/ui";
 import { StayRanking } from "@/components/StayRanking";
 import { MapFrame } from "./MapFrame";
+import { hotRefReel } from "@/lib/stay-ref";
 import { api, errorMessage } from "@/lib/client/api";
 import { productFromMapStay, type MapStay } from "@/lib/stay-map";
 import { useMapStays } from "@/lib/client/use-map-stays";
@@ -155,11 +156,14 @@ export function StayPicker({ projectId, editor, onDone }: { projectId: string; e
         <div className="relative mt-5 overflow-hidden rounded-2xl border border-line">
           <MapFrame
             view={tab}
-            onPick={(name, url) => {
+            onPick={async (name, url, code) => {
               const stay = MAP_STAYS.find((s) => s.name === name);
               if (!stay) return void toast.error(`${name}은(는) 반응 랭킹에 없어요. 다음 단계에서 쿠팡 링크로 가져와 주세요.`);
               if (url) editor.change("product", (p) => ({ ...p, sourceUrl: p.sourceUrl || url }));
-              chooseMapStay(stay);
+              await chooseMapStay(stay);
+              // 오늘 터진 릴스에서 고르면 그 릴스가 레퍼런스 (메이 12/22)
+              const reel = code ? hotRefReel(code) : undefined;
+              if (reel) editor.change("product", (p) => ({ ...p, refReel: reel.reel, refScript: reel.tx || p.refScript }));
             }}
           />
           {tab === "map" ? (

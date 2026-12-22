@@ -172,6 +172,8 @@ export const refReelSchema = z.object({
   hookAction: z.string().max(200).default(""),
   heroFeature: z.string().max(120).default(""),
   shots: z.array(refShotSchema).max(60).default([]),
+  /** Instagram code when the reel came from the map (ref-sheets/<code>.jpg). */
+  code: z.string().max(20).optional(),
 });
 
 export const productSchema = z.object({
