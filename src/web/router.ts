@@ -37,6 +37,8 @@ const ROUTES: [RegExp, string[], () => Promise<RouteModule>][] = [
   [/^\/api\/projects\/([^/]+)\/video-prompts$/, ["id"], () => import("@/app/api/projects/[id]/video-prompts/route")],
   // 메이 12/22: 이미지 보내기 전 대본·레퍼런스 컷 모음으로 사람·손·행동 정하기
   [/^\/api\/projects\/([^/]+)\/scene-plan$/, ["id"], () => import("@/app/api/projects/[id]/scene-plan/route")],
+  // 메이 12/22: 업로드 문구 탭 "쿠팡 수익링크 만들기" (쿠팡 요청은 서버 중간 창구 /api/coupang-deeplink 로)
+  [/^\/api\/projects\/([^/]+)\/affiliate$/, ["id"], () => import("@/app/api/projects/[id]/affiliate/route")],
 ];
 
 export function matchRoute(pathname: string): { load: () => Promise<RouteModule>; params: Record<string, string | string[]> } | null {
