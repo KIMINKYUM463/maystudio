@@ -35,7 +35,7 @@ const TEXT_DEFAULTS: CarouselText = { font: "paperlogy", textScale: 1, textWidth
 export function CarouselStep({ project, editor }: StepProps) {
   const { carousel } = project;
   const size = CAROUSEL_SIZES[carousel.ratio];
-  const [busy, setBusy] = useState<"" | "copy" | "render" | "zip">("");
+  const [busy, setBusy] = useState<"" | "copy" | "render" | "zip" | "reset">("");
   const [picking, setPicking] = useState<string | null>(null);
   const [textTab, setTextTab] = useState<"coverText" | "bodyText">("coverText");
   const textOf = (cover: boolean): CarouselText => ({ ...TEXT_DEFAULTS, ...(cover ? carousel.coverText : carousel.bodyText) });
@@ -175,6 +175,20 @@ export function CarouselStep({ project, editor }: StepProps) {
     await makeOptions();
   }
 
+  // 메이 12/22 「생성된 캐러셀 내역을 없앨 수 있어? 처음 생성하는 것처럼」
+  async function resetAll() {
+    if (!window.confirm("만든 캐러셀 장·문구·캡션·저장 결과를 모두 지우고 처음 상태로 돌릴까요? (글자·로고 설정은 그대로예요)")) return;
+    setBusy("reset");
+    try {
+      await editor.run(() => api<{ project: Project }>(`/api/projects/${project.id}/carousel`, { method: "DELETE" }));
+      toast.success("캐러셀을 처음 상태로 돌렸어요. 「캐러셀 만들기 시작」을 누르면 새로 만들어요.");
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setBusy("");
+    }
+  }
+
   async function render() {
     setBusy("render");
     try {
@@ -270,7 +284,17 @@ export function CarouselStep({ project, editor }: StepProps) {
     <div className="flex flex-col gap-5">
       <Card>
         <SectionTitle
-          title="캐러셀"
+          title={
+            // 메이 12/22: 문구·자막 초기화로 헷갈리지 않게 「캐러셀」 제목 옆에 둔다
+            <span className="flex flex-wrap items-center gap-2">
+              캐러셀
+              {carousel.slides.length || carousel.files.length ? (
+                <Button size="sm" variant="danger" onClick={() => void resetAll()} loading={busy === "reset"} disabled={busy !== ""}>
+                  캐러셀 처음부터 다시
+                </Button>
+              ) : null}
+            </span>
+          }
           description="릴스 대본·사진·클립으로 여러 장 게시물을 따로 만들어요. 장마다 문구를 고르고 글자 높이를 맞춘 뒤 저장하세요."
           action={
             <div className="flex flex-wrap gap-2">
