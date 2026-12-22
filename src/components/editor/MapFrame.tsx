@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
  * 메이의 숙소여행지도 inside the app. The frame grows to its content's height so the page scrolls,
  * not a box inside it (same-origin file in public/, so its height can be read).
  */
-export function MapFrame({ view, onPick }: { view: "map" | "hot"; onPick?: (name: string, url: string) => void }) {
+export function MapFrame({ view, onPick }: { view: "map" | "hot"; onPick?: (name: string, url: string, code?: string) => void }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(900);
 
@@ -37,7 +37,7 @@ export function MapFrame({ view, onPick }: { view: "map" | "hot"; onPick?: (name
     if (!onPick) return;
     const onMessage = (e: MessageEvent) => {
       if (e.source !== frame.current?.contentWindow || e.data?.source !== "may-map" || e.data?.type !== "pick-stay") return;
-      onPick(String(e.data.name || ""), String(e.data.url || ""));
+      onPick(String(e.data.name || ""), String(e.data.url || ""), e.data.code ? String(e.data.code) : undefined);
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);

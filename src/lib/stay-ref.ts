@@ -30,6 +30,14 @@ export function refReelFor(product: Pick<Product, "name"> & { refReel?: RefReel 
   return code && REELS[code] ? { ...REELS[code], code } : undefined;
 }
 
+/** A hot reel's own breakdown + transcript, for 「이 숙소로 만들기」 in 오늘 터진 릴스 (메이 12/22). */
+export function hotRefReel(code: string): { reel: RefReel; tx: string } | undefined {
+  const entry = REELS[code] as (RefReel & { tx?: string }) | undefined;
+  if (!entry?.shots?.length) return undefined;
+  const { tx, ...reel } = entry;
+  return { reel: { ...reel, code }, tx: (tx ?? "").slice(0, 1500) };
+}
+
 /** dusk/night reels are filmed in blue hour + warm lamps; the season image follows that look. */
 export function refLook(reel: RefReel | undefined): "dusk" | "night" | undefined {
   if (!reel) return undefined;

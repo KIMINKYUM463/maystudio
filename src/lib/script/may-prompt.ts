@@ -24,7 +24,8 @@ const SEASON_NAMES: Record<number, string> = {
   9: "초가을",
   10: "가을",
   11: "늦가을",
-  12: "초겨울",
+  // 메이 12/22: 12월 말에 「초겨울」은 어색 → 겨울
+  12: "겨울",
 };
 
 /** "늦가을(11월)": the day the script is written (3~5 spring, 6~8 summer, 9~11 autumn, 12~2 winter). */
@@ -60,6 +61,10 @@ export function buildMayUserPrompt(
         // 메이 12/12 소노캄 경주: 「1700억을 들여」가 숫자 규칙에 걸려 빠지고 커버에만 남았다. 들인 돈·규모·최초는 권위 훅의 핵심.
         "- 가격이 아닌 숫자(「1700억을 들여」 같은 들인 돈, 「국내 최대·최초·○○평」 같은 규모)는 레퍼런스가 첫 문장에 썼으면 반드시 우리 첫 문장에도 넣는다(예: 「1700억 들인 스파 리조트예요」). 숫자는 레퍼런스와 똑같이(바꾸거나 부풀리지 않는다). 이 숫자는 확인된 사실로 본다 — 규칙 8 「숙소 정보에 없는 숫자는 쓰지 않는다」보다 이 줄이 우선이다.",
         "- 레퍼런스의 지명·상호명은 쓰지 않는다.",
+        // 메이 12/22 서해금빛열차: 「코레일 다니는 친구가 … 소문났다고」에서 친구가 빠져 「소문났거든요」만 남았다.
+        "- 레퍼런스가 「○○ 다니는 친구가·지인이·직원이 말하길」처럼 남의 말로 소문·추천을 전했으면 그 사람을 빼지 않고 같은 문장에 쓴다. 누가 말했는지 빠진 「소문났거든요」 같은 문장은 쓰지 않는다.",
+        // 같은 편에서 족욕(족욕 카페 칸)이 「따끈한 방에서 족욕」으로 합쳐졌다.
+        "- 시설은 레퍼런스·숙소 정보에 나온 그 장소에서만 쓴다(족욕 카페 칸의 족욕을 「방에서 족욕」으로, 공용 스파를 「객실 스파」로 합치지 않는다). 두 시설을 한 문장에 쓰면 「온돌 칸에서 쉬다가 족욕 칸에서 발 담그고」처럼 장소를 나눠 말한다.",
         // 메이 12/12 인스케이프 양양: 숙소 정보 칸이 비어 있으면 레퍼런스 소구점(최고층·스위트·인피니티풀)이 전부 빠지고
         // 「침실 두 개 바다 뷰」만 남았다. 레퍼런스 소구점이 이 숙소의 핵심이니 쓰고, 과장되기 쉬운 것만 막는다.
         "- 레퍼런스가 말한 시설·전망·규모(최고층·인피니티풀·스위트 객실·개별 스파 등)는 숙소 정보 칸에 없어도 이 숙소의 핵심 소구점이니 쓴다(규칙 8보다 우선). 이걸 빼고 사진 이름만으로 대본을 채우지 않는다.",
@@ -77,7 +82,8 @@ export function buildMayUserPrompt(
   // Price frames always open with the lowest confirmed room price, rounded to 「○만 원대」.
   const priceFrame = frameKey === "A" || frameKey === "G";
   const lowest = priceFrame ? lowestPrice(p.priceText, p.notes) : 0;
-  const priceLine = lowest ? `1박 ${Math.floor(lowest / 10000)}만 원대` : "";
+  const tour = isTourProduct(p);
+  const priceLine = lowest ? `${tour ? "" : "1박 "}${Math.floor(lowest / 10000)}만 원대` : "";
   const styleBlock: string[] = [
     `[대본 유형] ${frame.label}`,
     `쓰는 법: ${frame.rule}`,
@@ -94,6 +100,13 @@ export function buildMayUserPrompt(
     ...refBlock,
     ...styleBlock,
     ...(photoNames.length ? [`[사진에 보이는 것] ${photoNames.join(", ")}`, ""] : []),
+    ...(tour
+      ? [
+          // 메이 12/22 서해금빛열차: 쿠팡은 가이드 동행 당일 코스, 레퍼런스는 「1박 2일」, 판매가 칸은 「1박 71,000원~」이었다.
+          "[여행 상품] 이건 숙소가 아니라 여행 상품(기차·투어 코스)이다. 「1박·숙소·객실」 대신 「여행·코스」로 말한다. 당일인지 1박인지는 레퍼런스와 리뷰 메모가 같을 때만 말하고, 다르면 일정을 말하지 않는다. 가이드는 같이 다니며 안내해 주는 사람으로 쓴다(「가이드님이 데리고 다녀 줘서」).",
+          "",
+        ]
+      : []),
     "[숙소 정보]",
     `오늘 계절: ${seasonLine(now)}`,
     `지역: ${p.region}`,
@@ -101,7 +114,7 @@ export function buildMayUserPrompt(
     `추천 대상: ${p.target}`,
     `거리: ${p.access}`,
     `여행 상황: ${p.occasion}`,
-    `판매가: ${priceLine ? `${priceLine} (가장 싼 객실 기준)` : usePrice ? p.priceText.replace(/\s*·\s*\d+인이면 1인 [^·]+/g, "") : ""}`,
+    `판매가: ${priceLine ? `${priceLine} (${tour ? "가장 싼 상품" : "가장 싼 객실"} 기준)` : usePrice ? (tour ? p.priceText.replace(/^1박\s*/, "") : p.priceText).replace(/\s*·\s*\d+인이면 1인 [^·]+/g, "") : ""}`,
     `정가: ${usePrice ? p.originalPriceText : ""}`,
     // 평점은 대본에 넘기지 않는다 (메이 2026-12-11 「평점 5점 만점일 만큼 포근하니까」 — 억지로 끼워 넣어 어색해짐). 캡션에서만 쓴다.
     `특징: ${p.features.join(", ")}`,
@@ -214,4 +227,10 @@ export function lowestPrice(priceText: string, notes: string): number {
     .map((m) => Number(m[1].replace(/,/g, "")))
     .filter((n) => n >= 10000 && n <= 5_000_000);
   return nums.length ? Math.min(...nums) : 0;
+}
+
+/** Train rides, guided tours and other non-stay products (메이 12/22 서해금빛열차): no 「1박」, no room talk. */
+export function isTourProduct(p: Pick<Project["product"], "name" | "category" | "notes">): boolean {
+  if (p.category === "package") return true;
+  return /기차\s*여행|열차|투어|당일\s*치기|당일\s*여행|버스\s*여행|여행\s*상품|코스\s*여행/.test(`${p.name} ${p.notes.slice(0, 600)}`);
 }
