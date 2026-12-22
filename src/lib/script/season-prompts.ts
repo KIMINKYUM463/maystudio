@@ -52,6 +52,14 @@ export function isIndoorLabel(label = ""): boolean {
 export type PeopleMode = "none" | "pov" | "family" | "photo";
 export type PeopleOptions = { door?: "hinged" | "sliding"; hand?: boolean; action?: string; label?: string; place?: "indoor" | "outdoor"; people?: PeopleMode; hasPeople?: boolean; familyMembers?: string; momSleeves?: string; hasFamilyPhoto?: boolean; season?: ConcreteSeason; look?: "dusk" | "night" };
 
+/** What everyone added to a photo wears, by the reel's season (메이 12/22 겨울인데 아빠 반팔). */
+const SEASON_CLOTHES: Record<ConcreteSeason, string> = {
+  spring: "Everyone is dressed for spring: light long-sleeve tops, cardigans or light jackets.",
+  summer: "Everyone is dressed for summer: light short-sleeve or linen clothes.",
+  autumn: "Everyone is dressed for autumn: long-sleeve tops, knit sweaters or light jackets.",
+  winter: "Everyone is dressed for winter: long sleeves on everyone — knit sweaters, cardigans or warm long-sleeve tops indoors, padded coats outdoors. No short sleeves, no T-shirts, no bare arms.",
+};
+
 /** Mother's sleeves when the setting is blank: follows the reel's season (메이 12/10 「계절에 맞아야 하니깐」). */
 export const SEASON_SLEEVES: Record<ConcreteSeason, string> = {
   spring: "a light beige cotton cardigan",
@@ -99,6 +107,10 @@ export function peopleLines(opts: PeopleOptions = {}): string[] {
         : `Add Korean (East Asian) travelers${opts.familyMembers?.trim() ? ` (${opts.familyMembers.trim()})` : ""} naturally into this place, enjoying it.`,
       // 메이 12/14 「인물 나올 때 꼭 한국인」
       "Every person in the picture is Korean (East Asian) — never Western or other-looking people.",
+      // 메이 12/22 「왜 4명이 꼭 다 나와야해?」→「1~2명일 수도, 필요에 따라 가족이 다 들어갈 수도」: 장면이 필요한 사람만
+      "Only the people this scene needs appear: one or two of them when the moment is theirs (the mother and the daughter, the father and the son, the two children), the whole family when the scene is about all of them together (walking together, a meal, a family moment). Do not put everyone from the second photo into a picture just because they are in that photo.",
+      // 메이 12/22 「아빠는 왜 겨울에도 한여름 반팔이야」
+      ...(isSwimLabel(opts.label) ? [] : [SEASON_CLOTHES[opts.season ?? "winter"]]),
       // 메이 12/15 학생 「수영장이니까 긴팔 래시가드」: 가족 사진의 니트 그대로 수영장에 앉혀져 나왔다
       ...(isSwimLabel(opts.label)
         ? ["This is a swimming/bathing place: everyone wears swimwear — fitted long-sleeve rash guards with swim shorts or leggings (children too), wet hair if in the water. Change only their clothes; faces and hair stay the same. No knitwear, sweaters or everyday clothes."]
