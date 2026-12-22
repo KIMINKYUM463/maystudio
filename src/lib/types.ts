@@ -393,6 +393,81 @@ export const copySchema = z.object({
   linkNumber: z.number().int().min(1).max(99_999).optional(),
 });
 
+/**
+ * 캐러셀 탭 (메이 12/22): 릴스와 따로 만드는 여러 장 게시물. 장마다 사진·클립 한 개, 2줄 문구(A/B/C 후보 중 고름),
+ * 글자 높이를 정한다. 클립이 있으면 그 클립을 만든 그림·클립의 한 순간·클립 몇 초(영상 장) 중 고른다.
+ */
+/** 메이 12/22 「우리 업로드 한 게 3:4 비율」: 황토방 카드가 3:4(1080×1440) → 기본 3:4 */
+export const CAROUSEL_RATIOS = ["3:4", "4:5"] as const;
+export const CAROUSEL_MEDIA = ["image", "frame", "video"] as const;
+export const carouselSlideSchema = z.object({
+  id: z.string().max(40),
+  assetId: z.string().nullable().default(null),
+  media: z.enum(CAROUSEL_MEDIA).default("image"),
+  /** frame: 이 초의 장면 · video: 여기부터 clipSec 초 */
+  clipAt: z.number().min(0).max(30).default(0),
+  clipSec: z.number().min(0.5).max(10).default(3),
+  lines: z.array(z.string().max(30)).max(3).default([]),
+  /** 문구 후보 A·B·C */
+  options: z.array(z.array(z.string().max(30)).max(3)).max(3).default([]),
+  /** 글자 가운데 높이 (0 = 맨 위, 1 = 맨 아래) */
+  textY: z.number().min(0.05).max(0.95).default(0.2),
+  /** 세로 사진을 4:5로 자를 때 어느 높이를 남길지 (0 = 위, 1 = 아래) */
+  focusY: z.number().min(0).max(1).default(0.5),
+  /** 좌우 위치 (0 = 왼쪽, 1 = 오른쪽) */
+  focusX: z.number().min(0).max(1).default(0.5),
+  /** 사진 확대 (1 = 꽉 채움, 메이 12/22 「확대와 위아래 위치 조정」) */
+  zoom: z.number().min(1).max(3).default(1),
+  cover: z.boolean().default(false),
+});
+/** 캐러셀 글자 모양 (메이 12/22 「글자체·크기·장평·자간·줄간격·글로우·테두리」). 황토방 테스트 카드가 페이퍼로지라 기본값으로. */
+export const carouselTextSchema = z.object({
+  font: z.string().max(20).default("paperlogy"),
+  textScale: z.number().min(0.5).max(1.8).default(1),
+  /** 장평: 글자 가로 비율 */
+  textWidth: z.number().min(0.6).max(1.4).default(1),
+  /** 자간 (em) */
+  tracking: z.number().min(-0.15).max(0.3).default(-0.03),
+  /** 줄간격 */
+  leading: z.number().min(0.9).max(2).default(1.28),
+  /** 글씨 뒤 글로우 세기 (0 = 없음, 색은 검정 고정) */
+  glow: z.number().min(0).max(3).default(1),
+  /** 글자 테두리 두께(px, 색은 검정 고정) */
+  stroke: z.number().min(0).max(16).default(4),
+});
+export type CarouselText = z.infer<typeof carouselTextSchema>;
+
+export const carouselSchema = z.object({
+  ratio: z.enum(CAROUSEL_RATIOS).default("3:4"),
+  slides: z.array(carouselSlideSchema).max(10).default([]),
+  /** 강조할 줄 색 (표지 둘째 줄 등) */
+  accent: z.string().max(9).default("#ffffff"),
+  /** 채널 로고를 캐러셀에 넣을지 (릴스 설정과 따로, 메이 12/22) */
+  showLogo: z.boolean().default(true),
+  /** 캐러셀 로고 자리·크기 (메이 12/22 「여기도 로고 위치·크기 조정 다 가능하게」): 왼쪽 위 기준 px(가로 1080 기준), 크기 배율. */
+  logoX: z.number().min(0).max(1080).default(80),
+  logoY: z.number().min(0).max(1440).default(100),
+  logoScale: z.number().min(0.2).max(1.5).default(1),
+  /** 표지 글자 높이 시작값 (메이 12/22 「1장에 고른 글자 높이가 썸네일 첫 기본설정으로」) */
+  coverTextY: z.number().min(0.05).max(0.95).default(0.2),
+  /** 본문 장 글자 높이 시작값 (2장에서 고른 값, 메이 12/22) */
+  bodyTextY: z.number().min(0.05).max(0.95).default(0.2),
+  /** 글자 모양은 표지와 본문을 따로 (메이 12/22 「썸네일과 본문은 글자 스타일 다르잖아」) */
+  coverText: carouselTextSchema.prefault({}),
+  bodyText: carouselTextSchema.prefault({ textScale: 0.8 }),
+  caption: z.string().max(2200).default(""),
+  pinnedComment: z.string().max(300).default(""),
+  // server-managed
+  status: z.enum(["idle", "rendering", "done", "error"]).default("idle"),
+  error: z.string().max(500).optional(),
+  files: z.array(z.string()).default([]),
+  renderedAt: z.string().optional(),
+  /** 저장할 때의 문구·모양 지문 (지금 설정과 다르면 「다시 만들기」 안내, 메이 12/22) */
+  renderedSig: z.string().optional(),
+});
+export type CarouselSlideData = z.infer<typeof carouselSlideSchema>;
+export type Carousel = z.infer<typeof carouselSchema>;
+
 /** Reels views are typed in by hand (Instagram has no API for this here); clicks come from /go. */
 export const statsSchema = z.object({
   views: z.number().int().min(0).max(1_000_000_000).default(0),
@@ -427,6 +502,7 @@ export const projectSchema = z.object({
   copy: copySchema,
   render: renderStateSchema,
   stats: statsSchema.default({ views: 0 }),
+  carousel: carouselSchema.prefault({}),
   /** 메이 12/22: 레퍼런스의 핵심 장면 중 우리 사진에 없는 것 (AI가 레퍼런스 컷 모음과 사진을 비교해 남김, server-managed). */
   refMissing: z.array(z.string().max(120)).max(6).optional(),
 });
@@ -438,8 +514,11 @@ export const projectSchema = z.object({
 export function patchOf<T extends z.ZodRawShape>(schema: z.ZodObject<T>): z.ZodType<Partial<z.output<z.ZodObject<T>>>> {
   const shape: Record<string, z.ZodType> = {};
   for (const [key, field] of Object.entries(schema.shape)) {
-    const inner = field instanceof z.ZodDefault ? field.unwrap() : field;
-    shape[key] = (inner as z.ZodType).optional();
+    // default·prefault 를 벗긴다. 메이 12/22 「본문 텍스트 설정 저장한 게 안 나왔어」: prefault(캐러셀 coverText·bodyText)를
+    // 그대로 두면 PATCH 에 그 칸이 없을 때도 기본값이 채워져, 캐러셀 다른 걸 고칠 때마다 글자 설정이 기본으로 덮였다.
+    let inner: z.ZodType = field as z.ZodType;
+    while (inner instanceof z.ZodDefault || inner instanceof z.ZodPrefault) inner = inner._zod.def.innerType as z.ZodType;
+    shape[key] = inner.optional();
   }
   return z.object(shape) as unknown as z.ZodType<Partial<z.output<z.ZodObject<T>>>>;
 }
@@ -459,7 +538,25 @@ export const projectPatchSchema = z.object({
   voice: patchOf(voiceSchema).optional(),
   copy: patchOf(copySchema.omit({ linkNumber: true })).optional(),
   stats: patchOf(statsSchema).optional(),
+  carousel: patchOf(carouselSchema.omit({ status: true, error: true, files: true, renderedAt: true, renderedSig: true })).optional(),
 });
+
+/** 캐러셀 모양 저장값 (메이 12/22 「지금 설정 저장하기해서 매번 다시 불러오게」): 문구·사진·결과는 빼고 모양만. */
+export const carouselLookSchema = z
+  .object({
+    ratio: z.enum(CAROUSEL_RATIOS),
+    accent: z.string().max(9),
+    showLogo: z.boolean(),
+    logoX: z.number().min(0).max(1080),
+    logoY: z.number().min(0).max(1440),
+    logoScale: z.number().min(0.2).max(1.5),
+    coverTextY: z.number().min(0.05).max(0.95),
+    bodyTextY: z.number().min(0.05).max(0.95),
+    coverText: carouselTextSchema,
+    bodyText: carouselTextSchema,
+  })
+  .partial();
+export type CarouselLook = z.infer<typeof carouselLookSchema>;
 
 export const settingsSchema = z.object({
   llmProvider: z.enum(LLM_PROVIDERS).default("gemini"),
@@ -498,6 +595,7 @@ export const settingsSchema = z.object({
   reelIntervalHours: z.number().int().min(1).max(24).default(3),
   metaTokenRefreshedAt: z.string().default(""),
   /** "내 설정을 기본값으로": look and voice copied onto every new project. */
+  carouselDefaults: carouselLookSchema.nullable().optional(),
   projectDefaults: z
     .object({
       style: patchOf(styleSchema.omit({ bgmFile: true, logoFile: true })),

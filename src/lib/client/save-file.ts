@@ -79,3 +79,53 @@ export async function joinNarration(urls: string[]): Promise<Blob> {
   }
   return new Blob([out], { type: "audio/wav" });
 }
+
+/**
+ * 여러 파일을 한 번에 (메이 12/22 「zip 말고 한번에 받기 안돼?」).
+ * 휴대폰: 공유 시트 한 번 → 「이미지 N개 저장」으로 사진첩에 바로 (인스타 올리기 편함).
+ * 컴퓨터(크롬·엣지): 폴더를 한 번 고르면 그 안에 전부 저장. 그 밖: 차례로 내려받기.
+ * 반환: "share" | "folder" | "download" | "cancel"
+ */
+export async function saveMany(items: { blob: Blob; name: string }[]): Promise<"share" | "folder" | "download" | "cancel"> {
+  const files = items.map(({ blob, name }) => new File([blob], safeName(name), { type: blob.type || "application/octet-stream" }));
+  const phone = typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
+  if (phone && typeof navigator.canShare === "function" && navigator.canShare({ files })) {
+    try {
+      await navigator.share({ files });
+      return "share";
+    } catch (error) {
+      if ((error as DOMException)?.name === "AbortError") return "cancel";
+    }
+  }
+  const pick = (window as unknown as { showDirectoryPicker?: (o?: object) => Promise<FileSystemDirectoryHandle> }).showDirectoryPicker;
+  if (typeof pick === "function") {
+    let dir: FileSystemDirectoryHandle;
+    try {
+      dir = await pick.call(window, { mode: "readwrite", startIn: "downloads" });
+    } catch (error) {
+      if ((error as DOMException)?.name === "AbortError") return "cancel";
+      dir = null as unknown as FileSystemDirectoryHandle;
+    }
+    if (dir) {
+      for (const f of files) {
+        const handle = await dir.getFileHandle(f.name, { create: true });
+        const w = await handle.createWritable();
+        await w.write(f);
+        await w.close();
+      }
+      return "folder";
+    }
+  }
+  for (const f of files) {
+    const url = URL.createObjectURL(f);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = f.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  return "download";
+}

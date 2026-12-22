@@ -1,4 +1,5 @@
 import {
+  carouselSchema,
   copySchema,
   productSchema,
   projectSchema,
@@ -48,6 +49,8 @@ export function createEmptyProject(
     voice: defaults.projectDefaults?.voice
       ? voiceSchema.parse({ ...defaultVoice(defaults), ...defaults.projectDefaults.voice })
       : defaultVoice(defaults),
+    // 캐러셀 「설정 저장」 값으로 시작 (메이 12/22)
+    carousel: { ...carouselSchema.parse({}), ...(defaults.carouselDefaults ?? {}) },
     copy: copySchema.parse({ commentKeyword: "" }),
     render: { status: "idle", progress: 0 },
   });

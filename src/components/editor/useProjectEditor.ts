@@ -7,7 +7,7 @@ import type { MaskedSettings } from "@/lib/settings-view";
 import type { Project, ProjectPatch } from "@/lib/types";
 
 export type SaveState = "idle" | "saving" | "saved" | "error";
-type EditableKey = "title" | "hookAngle" | "product" | "style" | "voice" | "copy" | "scenes" | "assets";
+type EditableKey = "title" | "hookAngle" | "product" | "style" | "voice" | "copy" | "scenes" | "assets" | "carousel";
 type Updater<T> = T | ((prev: T) => T);
 
 const AUTOSAVE_DELAY_MS = 700;

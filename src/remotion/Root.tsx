@@ -12,10 +12,20 @@ import {
   type VideoProps,
 } from "../lib/video/props";
 import { CarouselSlideStill, Thumbnail, TravelShort } from "./TravelShort";
+import { CAROUSEL_CARD_FPS, CarouselCard, type CarouselCardProps } from "./CarouselCard";
 
 export const COMPOSITION_ID = "TravelShort";
 export const THUMBNAIL_ID = "Thumbnail";
 export const CAROUSEL_ID = "CarouselSlide";
+/** 캐러셀 탭 (메이 12/22): 사진 장은 Still, 영상 장은 같은 그림을 clipSec 초 영상으로. 크기는 props 로 (4:5 · 3:4). */
+export const CAROUSEL_CARD_ID = "CarouselCard";
+export const CAROUSEL_CARD_VIDEO_ID = "CarouselCardVideo";
+export type CarouselCardRenderProps = CarouselCardProps & { w: number; h: number; frames: number };
+const demoCard: CarouselCardRenderProps = {
+  imageSrc: null, videoSrc: null, media: "image", clipAt: 0, lines: ["한겨울엔 무조건 여기", "1박 10만원대 황토방"],
+  textY: 0.15, focusY: 0.5, cover: true, accent: "#00F0FF", logoSrc: null, showAdLabel: true, w: 1080, h: 1350, frames: 90,
+};
+const cardMeta = ({ props }: { props: CarouselCardRenderProps }) => ({ width: props.w, height: props.h, durationInFrames: Math.max(1, props.frames) });
 
 const demoProps: VideoProps = {
   style: styleSchema.parse({ watermark: "@maystudio" }),
@@ -61,6 +71,26 @@ export const RemotionRoot: React.FC = () => (
       width={CAROUSEL_WIDTH}
       height={CAROUSEL_HEIGHT}
       defaultProps={demoCarouselProps}
+    />
+    <Composition
+      id={CAROUSEL_CARD_ID}
+      component={CarouselCard as unknown as React.FC<CarouselCardRenderProps>}
+      fps={CAROUSEL_CARD_FPS}
+      width={1080}
+      height={1350}
+      durationInFrames={1}
+      defaultProps={{ ...demoCard, frames: 1 }}
+      calculateMetadata={cardMeta}
+    />
+    <Composition
+      id={CAROUSEL_CARD_VIDEO_ID}
+      component={CarouselCard as unknown as React.FC<CarouselCardRenderProps>}
+      fps={CAROUSEL_CARD_FPS}
+      width={1080}
+      height={1350}
+      durationInFrames={90}
+      defaultProps={demoCard}
+      calculateMetadata={cardMeta}
     />
   </>
 );
