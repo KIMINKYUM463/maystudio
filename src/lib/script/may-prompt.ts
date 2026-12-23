@@ -1,7 +1,9 @@
 import type { HookAngle, Project } from "../types";
 import { MAY_HOOK_STYLES } from "./may-prompt-data";
 import { SCRIPT_FRAME_INFO } from "./script-frames";
-import type { ScriptBeat } from "./hook-styles";
+
+/** One line of a sample script: screen time, beat role, the line, and why it works. */
+export type ScriptBeat = { time: string; role: string; line: string; why: string };
 
 export { MAY_HOOK_STYLES, MAY_SYSTEM_PROMPT } from "./may-prompt-data";
 
