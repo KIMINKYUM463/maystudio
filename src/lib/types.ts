@@ -273,6 +273,8 @@ export const assetSchema = z.object({
   preSeasonFile: z.string().optional(),
   /** A guest's photo from the listing's best review (not the stay's official photo). */
   fromReview: z.boolean().optional(),
+  /** 메이 12/26: brought in from the sales page (쿠팡 대표·상세 설명 사진) — people in it are ad models, redrawn as others. */
+  fromSeller: z.boolean().optional(),
   /** Free scenery added to match the script (Openverse); replaced when the script is regenerated. */
   scenery: z.boolean().optional(),
   /** Author and licence for CC photos; printed in the caption. */

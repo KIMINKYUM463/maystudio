@@ -91,7 +91,7 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
           return [];
         })
       : [];
-  const assets = [...extras, ...listing, ...details, ...reviews];
+  const assets = [...extras, ...listing.map((a) => ({ ...a, fromSeller: true })), ...details.map((a) => ({ ...a, fromSeller: true })), ...reviews];
 
   // Only fill fields the user hasn't typed yet.
   const filled = Object.fromEntries(

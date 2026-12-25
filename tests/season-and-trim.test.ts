@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createEmptyProject } from "@/lib/project-factory";
-import { buildSeasonPrompt, isIndoorLabel, resolveSeason } from "@/lib/script/season-prompts";
+import { buildSeasonPrompt, isIndoorLabel, isOtherPeoplePhoto, resolveSeason } from "@/lib/script/season-prompts";
 import { parseSilences, speechWindow } from "@/lib/server/audio-trim";
 
 describe("resolveSeason", () => {
@@ -90,5 +90,23 @@ describe("helper update notice", () => {
     expect(olderVersion("0.6.3", "0.6.4")).toBe(true);
     expect(olderVersion("0.6.10", "0.6.4")).toBe(false);
     expect(olderVersion("0.6.4", "0.6.4")).toBe(false);
+  });
+});
+
+describe("쿠팡 사진 속 남 바꾸기 (메이 12/26 주렁주렁)", () => {
+  it("쿠팡에서 가져온 사람 사진은 짧은 바꾸기 문장으로 그린다", () => {
+    const p = buildSeasonPrompt("winter", "", { people: "photo", hasPeople: true, otherPeople: true, label: "상세 사진" });
+    expect(p.startsWith("Replace every person in this photo")).toBe(true);
+    expect(p).not.toContain("Keep every person already in the photo");
+  });
+  it("수강생이 직접 올린 사람 사진은 그 사람 그대로", () => {
+    const p = buildSeasonPrompt("winter", "", { people: "photo", hasPeople: true, otherPeople: false });
+    expect(p).toContain("Keep every person already in the photo");
+  });
+  it("쿠팡 사진인지: 판매자·후기·상세 사진", () => {
+    expect(isOtherPeoplePhoto({ fromSeller: true })).toBe(true);
+    expect(isOtherPeoplePhoto({ fromReview: true })).toBe(true);
+    expect(isOtherPeoplePhoto({ label: "상세 사진" })).toBe(true);
+    expect(isOtherPeoplePhoto({ label: "내 사진" })).toBe(false);
   });
 });
