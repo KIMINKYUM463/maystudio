@@ -41,17 +41,26 @@ export async function cropDetailPhotos(projectId: string, detail: Asset[], setti
     const height = meta.height ?? 0;
     // 한 장짜리 작은 배너(가로 그림)는 건너뛴다 — 긴 상세 설명 그림만
     if (!width || height < width * 1.5) continue;
-    for (const part of slices(width, height)) {
-      if (out.length >= max) break;
-      const piece = await sharp(bytes).extract({ left: 0, top: part.top, width, height: part.height }).jpeg({ quality: 92 }).toBuffer();
-      const small = await sharp(piece).resize(512, 1024, { fit: "inside" }).jpeg({ quality: 70 }).toBuffer();
-      const photo: Photo = { index: 0, mime: "image/jpeg", data: small.toString("base64") };
-      let boxes: number[][];
-      try {
-        boxes = answerSchema.parse(extractJson(await askVision(settings, [photo], FIND_PHOTOS))).photos.map((p) => p.box);
-      } catch {
-        continue;
-      }
+    // 조각마다 AI에 묻는 걸 동시에 4개씩 (메이 12/26 웹에서 하나씩 물으니 2분 넘게 걸렸다)
+    const parts = slices(width, height);
+    const found: Array<{ part: { top: number; height: number }; piece: Buffer; boxes: number[][] }> = [];
+    for (let i = 0; i < parts.length; i += 4) {
+      const batch = await Promise.all(
+        parts.slice(i, i + 4).map(async (part) => {
+          const piece = await sharp(bytes).extract({ left: 0, top: part.top, width, height: part.height }).jpeg({ quality: 92 }).toBuffer();
+          const small = await sharp(piece).resize(512, 1024, { fit: "inside" }).jpeg({ quality: 70 }).toBuffer();
+          const photo: Photo = { index: 0, mime: "image/jpeg", data: small.toString("base64") };
+          try {
+            const boxes = answerSchema.parse(extractJson(await askVision(settings, [photo], FIND_PHOTOS))).photos.map((p) => p.box);
+            return { part, piece, boxes };
+          } catch {
+            return { part, piece, boxes: [] as number[][] };
+          }
+        }),
+      );
+      found.push(...batch);
+    }
+    for (const { part, piece, boxes } of found) {
       for (const [y0, x0, y1, x1] of boxes) {
         if (out.length >= max) break;
         const left = Math.max(0, Math.round((Math.min(x0, x1) / 1000) * width));
