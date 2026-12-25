@@ -10,6 +10,9 @@ import {
   distributeScript,
   MAY_MAX_CHARS,
   MAY_SHORTEN_PROMPT,
+  MAY_NO_FREE_PROMPT,
+  MAY_CONNECT_PROMPT,
+  choppySentences,
   scriptChars,
 } from "../script/may-prompt";
 import type { Project, Scene, Settings } from "../types";
@@ -279,6 +282,23 @@ ${project.product.notes.slice(0, 1500)}
 [대본]
 ${script}`).catch(() => "");
     if (checked && scriptChars(checked) >= scriptChars(script) * 0.7) script = checked;
+  }
+  // 메이 12/26 주렁주렁: 「돈 얘기는 쿠팡에 있는 것만」 규칙을 줘도 레퍼런스의 「거북이 간식 무료」가 계속 들어왔다.
+  // 숙소 정보 칸(쿠팡)에 무료·공짜·포함이 없는데 대본에 있으면 그 말만 빼게 한 번 더 고친다.
+  const FREE_WORDS = /무료|공짜|돈\s*안\s*내|포함/;
+  const p0 = project.product;
+  const sourceText = [p0.notes, p0.priceText, p0.reviewQuote ?? "", ...(p0.features ?? [])].join(" ");
+  if (FREE_WORDS.test(script) && !FREE_WORDS.test(sourceText)) {
+    const freed = await ask(`${MAY_NO_FREE_PROMPT}${keepEnd}
+
+${script}`).catch(() => "");
+    if (freed && !FREE_WORDS.test(freed) && scriptChars(freed) >= scriptChars(script) * 0.7) script = freed;
+  }
+  if (choppySentences(script) >= 4) {
+    const joined = await ask(`${MAY_CONNECT_PROMPT}${keepEnd}
+
+${script}`).catch(() => "");
+    if (joined && choppySentences(joined) < choppySentences(script) && scriptChars(joined) >= scriptChars(script) * 0.8) script = joined;
   }
   if (scriptChars(script) > MAY_MAX_CHARS) {
     const shorter = await ask(`${MAY_SHORTEN_PROMPT}${keepEnd}

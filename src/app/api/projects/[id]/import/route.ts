@@ -12,8 +12,23 @@ import { MAX_ASSETS, MAX_SPARE_ASSETS } from "@/lib/types";
 import { z } from "zod";
 import { findStayForListing, sameStayName } from "@/lib/server/stay-map-live";
 import { extraPhotosFor, saveExtraPhotos } from "@/lib/server/stay-extra";
+import { cropDetailPhotos } from "@/lib/server/detail-photos";
+import type { ImportedImage } from "@/lib/import-parser";
+import type { Settings } from "@/lib/types";
 
 type Ctx = { params: Promise<{ id: string }> };
+/** Fewer listing photos than this → also crop the real photos out of Coupang's 상세 설명 images. */
+const MIN_LISTING_PHOTOS = 6;
+
+async function cropDetailsFrom(id: string, images: ImportedImage[], room: number, settings: Settings, fails: DownloadFailures) {
+  const sources = await downloadImages(id, images, images.length, fails);
+  try {
+    return await cropDetailPhotos(id, sources, settings, room);
+  } finally {
+    // 긴 상세 그림 자체는 프로젝트에 넣지 않는다 (잘라 낸 사진만)
+    await Promise.all(sources.map((a) => fs.rm(projectFilePath(id, a.file), { force: true }).catch(() => {})));
+  }
+}
 const bodySchema = z.object({
   url: z.string().min(1),
   withImages: z.boolean().default(true),
@@ -65,13 +80,25 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
     ? (await downloadImages(id, result.reviewImages!, slots - listing.length, fails)).map((a) => ({ ...a, fromReview: true }))
     : [];
   const extras = extraWanted ? await saveExtraPhotos(id, link0, extraWanted).catch(() => []) : [];
-  const assets = [...extras, ...listing, ...reviews];
+  // 메이 12/26 주렁주렁: 쿠팡 대표 사진이 홍보 그림 1장뿐 → 상세 설명 그림 속 실제 사진을 잘라 채운다 (블로그 사진은 저작권 때문에 안 씀)
+  // 후기 사진(손님이 찍은 몇 장)은 세지 않는다 — 판매자 사진이 모자란지가 기준
+  const official = project.assets.filter((a) => !a.fromReview).length + extras.length + listing.length;
+  const detailRoom = Math.min(12, MAX_ASSETS - project.assets.length - extras.length - listing.length - reviews.length);
+  const details =
+    withImages && official < MIN_LISTING_PHOTOS && detailRoom > 0 && result.detailImages?.length && visionReady(settings)
+      ? await cropDetailsFrom(id, result.detailImages, detailRoom, settings, fails).catch((error) => {
+          console.error("[detail-photos]", error);
+          return [];
+        })
+      : [];
+  const assets = [...extras, ...listing, ...details, ...reviews];
 
   // Only fill fields the user hasn't typed yet.
   const filled = Object.fromEntries(
     Object.entries(result.product).filter(([key, value]) => {
       const current = project.product[key as keyof typeof project.product];
-      return value && (!current || (Array.isArray(current) && current.length === 0) || key === "sourceUrl" || key === "platform");
+      // 메이 12/26: 분류는 처음부터 「숙소」로 채워져 있어서 쿠팡 입장권이 「숙소」로 남았다 → 쿠팡이 알려 준 분류로 바꾼다
+      return value && (!current || (Array.isArray(current) && current.length === 0) || key === "sourceUrl" || key === "platform" || (key === "category" && current === "stay"));
     }),
   );
   // Pasting only the Coupang link left the reference script empty, so the hook ignored what made the stay go viral
@@ -106,6 +133,7 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
       fields: Object.keys(filled),
       images: assets.length,
       reviewImages: reviews.length,
+      detailImages: details.length,
       blurred,
       foundImages: result.images.length,
       slotsLeft: slots,
