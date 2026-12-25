@@ -33,16 +33,23 @@ const NEW_PEOPLE: Record<"family" | "couple", string> = {
   couple:
     "A young Korean (East Asian) couple calmly walks into the scene and enjoys the place together, natural and unposed, not looking at the camera, faces seen from the front or side (not only their backs), small in the frame; they stay the same two people the whole clip. No other people and no vehicles appear.",
 };
-function peopleLine(people: boolean | VideoPeople): string {
+function peopleLine(people: boolean | VideoPeople, faceHidden = false): string {
   const mode: VideoPeople = people === true ? "same" : people === false ? "none" : people;
-  if (mode === "family" || mode === "couple") return NEW_PEOPLE[mode];
-  return mode === "same" ? SAME_PEOPLE : NO_PEOPLE;
+  // 설정 「얼굴 안 나오게 (뒷모습)」: 새로 들어오는 사람도 앞·옆 얼굴 대신 뒷모습으로
+  if (mode === "family" || mode === "couple")
+    return faceHidden ? `${NEW_PEOPLE[mode].replace(", faces seen from the front or side (not only their backs)", "")} ${FACE_HIDDEN}` : NEW_PEOPLE[mode];
+  if (mode === "same") return faceHidden ? `${SAME_PEOPLE} ${FACE_HIDDEN}` : SAME_PEOPLE;
+  return NO_PEOPLE;
 }
 const SAME_PEOPLE =
   "Same people throughout the clip, do not change face, hair, age or clothing; no new people appear; everyone stays the same Korean (East Asian) person as in the image, never a foreigner." +
   // 메이 12/15 학생: 옷·자리를 영상 프롬프트로 바꾸려 하자 평상복으로 물에 뛰어들고 엄마가 사라졌다
   // 메이 12/15 「첫 화면 사람이 끝까지 그 자리에 있으면 어떡해」: 움직임은 자유롭게, 사라지거나 옷이 바뀌는 것만 막는다
-  " People may move naturally as described (walk, swim, play), but nobody vanishes or turns into someone else, and everyone keeps the clothes they wear in the first frame.";
+  " People may move naturally as described (walk, swim, play), but nobody vanishes or turns into someone else, and everyone keeps the clothes they wear in the first frame." +
+  // 메이 12/25 「뒷모습 나오는 거였는데 왜 돌아봐?」: 뒷모습 사진 속 아이가 영상 중간에 카메라 쪽으로 돌아앉았다
+  " Everyone keeps facing the same way as in the first frame: a person seen from behind stays seen from behind and never turns around toward the camera.";
+const FACE_HIDDEN =
+  "Faces are never shown: every person is seen only from behind, over the shoulder or far away, and nobody turns toward the camera the whole clip.";
 
 export const PROMPT_TYPES = [
   {
@@ -169,9 +176,9 @@ export function labelHasPeople(label: string): boolean {
   return PEOPLE_PATTERN.test(label);
 }
 
-export function buildVideoPrompt(type: PromptTypeId, withPeople: boolean | VideoPeople): string {
+export function buildVideoPrompt(type: PromptTypeId, withPeople: boolean | VideoPeople, faceHidden = false): string {
   const motion = PROMPT_TYPES.find((t) => t.id === type)?.motion ?? PROMPT_TYPES[0].motion;
-  return [motion, peopleLine(withPeople), KEEP_SCENE].join(" ");
+  return [motion, peopleLine(withPeople, faceHidden), KEEP_SCENE].join(" ");
 }
 
 const PHOTO_GUARD =
@@ -209,9 +216,9 @@ export function labelHints(label = ""): string {
     .join(" ");
 }
 
-export function finalVideoPrompt(motion: string, withPeople: boolean | VideoPeople = false): string {
+export function finalVideoPrompt(motion: string, withPeople: boolean | VideoPeople = false, faceHidden = false): string {
   const newPeople = withPeople === "family" || withPeople === "couple";
   // 새 사람이 들어오는 컷은 「사람 추가 금지」 문장을 빼야 한다
   const guard = newPeople ? PHOTO_GUARD.replace("no added people, buildings, objects or text.", "no added buildings, objects or text.") : PHOTO_GUARD;
-  return [cleanMotionLine(motion), guard, peopleLine(withPeople)].join(" ");
+  return [cleanMotionLine(motion), guard, peopleLine(withPeople, faceHidden)].join(" ");
 }
