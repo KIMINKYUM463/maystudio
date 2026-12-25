@@ -993,6 +993,24 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                   </select>
                 </label>
               ) : null}
+              {/* 메이 12/25 「사람 넣기·장소만(사람 없이) 버튼을 밖으로 빼서 처음부터 그렇게 생성」 — 카드에서 직접 고른 사진은 그대로 */}
+              <label
+                className="flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-xs font-semibold text-fg"
+                title="이 영상 사진 전체에 사람을 넣을지 정해요. 자동은 레퍼런스 영상을 따라가요(레퍼런스에 사람이 없으면 사람 없이). 사진 카드에서 직접 고른 사진은 고른 그대로예요."
+              >
+                사람
+                <select
+                  aria-label="사진 전체 사람"
+                  className="rounded-md bg-transparent py-0.5 text-xs font-semibold outline-none"
+                  value={project.style.peopleMode ?? "auto"}
+                  disabled={busy}
+                  onChange={(e) => editor.change("style", (s) => ({ ...s, peopleMode: e.target.value as "auto" | "people" | "place" }))}
+                >
+                  <option value="auto">자동 (레퍼런스대로)</option>
+                  <option value="people">사람 넣기 (어울리는 1~2장)</option>
+                  <option value="place">장소만 (사람 없이)</option>
+                </select>
+              </label>
               <Button
                 size="sm"
                 variant="primary"

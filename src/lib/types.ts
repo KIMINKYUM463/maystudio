@@ -340,6 +340,12 @@ export const styleSchema = z.object({
   autoScenery: z.boolean().default(false),
   /** Season for AI season images (photo → seasonal 9:16 image → AI clip). */
   season: z.enum(SEASONS).default("auto"),
+  /**
+   * 메이 12/25 「사람 넣기·장소만 버튼을 밖으로 빼서 처음부터 그렇게 생성」: 이 영상 사진 전체의 사람.
+   * auto = 레퍼런스대로(레퍼런스에 사람이 없으면 사람 없이, 소노벨 청송처럼) · people = 어울리는 1~2장에 가족 · place = 모두 사람 없이.
+   * 카드에서 직접 고른 사진은 이 값과 상관없이 고른 그대로.
+   */
+  peopleMode: z.enum(["auto", "people", "place"]).default("auto"),
   /** Shows the real-review card (needs a review line). */
   reviewCard: z.boolean().default(false),
   captionPosition: z.enum(CAPTION_POSITIONS).default("bottom"),
