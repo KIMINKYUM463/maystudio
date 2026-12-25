@@ -6,9 +6,10 @@ import { formatViews, MAP_TYPES, type MapStay } from "@/lib/stay-map";
 import { useMapStays } from "@/lib/client/use-map-stays";
 
 type Sort = "views" | "latest" | "channels";
+// 메이 12/25 「조회수순으로 하니까 매번 똑같은데」: 처음 보이는 순서는 최근 뜬 순 (날짜가 같으면 조회수 많은 순)
 const SORTS: { id: Sort; label: string }[] = [
-  { id: "views", label: "조회수순" },
   { id: "latest", label: "최근 뜬 순" },
+  { id: "views", label: "조회수순" },
   { id: "channels", label: "여러 채널이 올린 순" },
 ];
 const PAGE = 30;
@@ -32,7 +33,7 @@ export function StayRanking({ onPick, busy }: { onPick: (stay: MapStay) => void;
   const [query, setQuery] = useState("");
   const [type, setType] = useState<string>("");
   const [province, setProvince] = useState("");
-  const [sort, setSort] = useState<Sort>("views");
+  const [sort, setSort] = useState<Sort>("latest");
   const [limit, setLimit] = useState(PAGE);
   const q = useDeferredValue(query.trim());
   const MAP_STAYS = useMapStays();
