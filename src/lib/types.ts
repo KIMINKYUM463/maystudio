@@ -225,6 +225,8 @@ export const assetSchema = z.object({
   /** The creator's own Korean prompt for this photo (메이 12/14 「영어로 써야 해?」); translated to English when sent. */
   imagePromptKo: z.string().max(400).optional(),
   videoPromptKo: z.string().max(400).optional(),
+  /** 메이 12/25: camera move picked by hand for this photo's AI video (unset/"auto" = the AI's own line). */
+  videoMove: z.enum(["auto", "forward", "back", "side", "rise", "down", "hold"]).optional(),
   /** Who is in the AI image of this photo: none (place only), pov (mother's phone, first person), family (our family in it). */
   people: z.enum(["none", "pov", "family", "photo"]).optional(),
   /** AI looked at the photo and saw people in it (수강생이 올린 사람 사진 등) → default 「사진 속 사람 그대로」 (메이 12/21); server-managed. */
@@ -537,7 +539,7 @@ export const projectPatchSchema = z.object({
   hookAngle: hookAngleSchema.optional(),
   product: patchOf(productSchema).optional(),
   assets: z
-    .array(z.object({ id: z.string(), label: z.string().max(30).optional(), videoPrompt: z.string().max(600).optional(), imagePromptKo: z.string().max(400).optional(), videoPromptKo: z.string().max(400).optional(), final: z.boolean().optional(), people: z.enum(["none", "pov", "family", "photo"]).optional(), place: z.enum(["indoor", "outdoor"]).optional(), review: z.enum(["ok", "image", "video", "drop"]).optional(), reviewFixes: z.array(z.string().max(30)).max(12).optional(), reviewNote: z.string().max(300).optional(), revision: z.number().int().min(0).optional(), clipEndSec: z.number().min(0).max(30).optional(), clipStartSec: z.number().min(0).max(30).optional() }))
+    .array(z.object({ id: z.string(), label: z.string().max(30).optional(), videoPrompt: z.string().max(600).optional(), imagePromptKo: z.string().max(400).optional(), videoPromptKo: z.string().max(400).optional(), videoMove: z.enum(["auto", "forward", "back", "side", "rise", "down", "hold"]).optional(), final: z.boolean().optional(), people: z.enum(["none", "pov", "family", "photo"]).optional(), place: z.enum(["indoor", "outdoor"]).optional(), review: z.enum(["ok", "image", "video", "drop"]).optional(), reviewFixes: z.array(z.string().max(30)).max(12).optional(), reviewNote: z.string().max(300).optional(), revision: z.number().int().min(0).optional(), clipEndSec: z.number().min(0).max(30).optional(), clipStartSec: z.number().min(0).max(30).optional() }))
     .max(MAX_ASSETS)
     .optional(),
   scenes: z.array(sceneSchema).max(16).optional(),
