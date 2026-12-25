@@ -217,7 +217,8 @@ export function refPeopleCuts(reel: RefReel | undefined): number | null {
   // 「조명」의 명·「사람 없음」은 사람이 아니다
   const person = /사람|여성|남성|여자|남자|아이|엄마|아빠|가족|커플|친구|부부|아들|딸|손님|\d\s?명|[한두세네]\s?명/;
   return reel.shots.filter((s) => {
-    const text = `${s.action ?? ""} ${s.scene ?? ""}`.replace(/사람\s?(없|X|x)\S*/g, "");
+    // 장면 글에는 「가족탕」「키즈룸」처럼 시설 이름이 섞이므로 「action」 칸에 적힌 사람만 센다 (장면표는 사람이 있으면 action에 「여성 1명」처럼 적는다)
+    const text = `${s.action ?? ""} ${/(여성|남성|여자|남자|사람들|커플|부부|\d\s?명)/.test(s.scene ?? "") ? s.scene : ""}`.replace(/사람\s?(없|X|x)\S*|가족탕|가족실|가족룸/g, "");
     return person.test(text) && !/^(오른|왼)?손|손바닥|손만/.test((s.action ?? "").trim());
   }).length;
 }
