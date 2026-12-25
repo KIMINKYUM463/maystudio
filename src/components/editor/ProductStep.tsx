@@ -5,7 +5,7 @@ import { fixText, REVIEW_FIXES } from "@/lib/script/review-fixes";
 import { openSettings } from "@/components/settings/SettingsDialog";
 import { fetchPageWithHelper, helperFetchFailMessage, helperOlderThan, helperPresent, helperVersion, lastHelperFetchError, staleHelperConnection, photoDataUrl, sendFlowBatch, verticalPhotoDataUrl, type FlowJob } from "@/lib/client/flow-helper";
 import { useEffect, useRef, useState, type DragEvent } from "react";
-import { labelHints, buildVideoPrompt, detectPromptType, finalVideoPrompt } from "@/lib/script/video-prompts";
+import { labelHints, buildVideoPrompt, detectPromptType, finalVideoPrompt, pickedMoveLine } from "@/lib/script/video-prompts";
 import { toast } from "@/components/toast";
 import { Button, Card, Field, inputClass, SectionTitle, cx } from "@/components/ui";
 import { api, errorMessage, projectFileUrl } from "@/lib/client/api";
@@ -363,10 +363,12 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
               })
             : asset.videoPromptKo?.trim()
               ? // Flow 에이전트는 한국어도 알아들어서 수강생이 쓴 한국어를 그대로 보낸다.
-                finalVideoPrompt(asset.videoPromptKo.trim(), people)
-              : asset.videoPrompt
-                ? finalVideoPrompt(asset.videoPrompt, people)
-                : buildVideoPrompt(detectPromptType(asset.label, asset.group), people);
+                finalVideoPrompt(asset.videoPromptKo.trim(), people, settings?.familyFaceHidden)
+              : pickedMoveLine(asset.videoMove, detectPromptType(asset.label, asset.group))
+                ? finalVideoPrompt(pickedMoveLine(asset.videoMove, detectPromptType(asset.label, asset.group))!, people, settings?.familyFaceHidden)
+                : asset.videoPrompt
+                  ? finalVideoPrompt(asset.videoPrompt, people, settings?.familyFaceHidden)
+                  : buildVideoPrompt(detectPromptType(asset.label, asset.group), people, settings?.familyFaceHidden);
         // 검수 고칠 점이 있으면 어느 버튼으로 보내든 같이 넣는다. Flow 에이전트는 한국어 메모도 알아듣는다.
         const marked = asset.review === kind || (asset.review === "image" && kind === "image") || (asset.review === "video" && kind === "video");
         const fix =
