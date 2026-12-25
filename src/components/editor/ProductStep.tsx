@@ -819,7 +819,8 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
         </p>
       </Card>
 
-      {product.category === "stay" ? <RefVideoCard project={project} editor={editor} settings={settings} /> : null}
+      {/* 메이 12/26 주렁주렁: 쿠팡 입장권이 「입장권」으로 들어오자 레퍼런스 칸이 사라졌다 → 분류와 상관없이 늘 보인다 */}
+      <RefVideoCard project={project} editor={editor} settings={settings} />
 
       <Card>
         <SectionTitle title="상품 정보" description="비어 있는 칸만 자동으로 채워지고, 직접 고친 내용은 덮어쓰지 않아요." />
