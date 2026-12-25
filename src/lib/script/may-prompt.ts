@@ -12,6 +12,9 @@ export const MAY_MAX_CHARS = 125;
 
 export const MAY_POLISH_PROMPT =
   "이 대본을 소리 내어 읽는다고 생각하고, 어색하거나 끊기는 곳을 친구에게 말하듯 고쳐줘. 「쉬실 거예요」처럼 듣는 사람을 높이는 「-시-」 말투가 있으면 「쉬기 딱 좋아요」처럼 친구 말투로 바꿔. 사실·숫자와 말투(경험담인지 추천인지)는 바꾸지 마. 고친 대본만 출력해. 문장 끝마다 마침표는 그대로 둬.";
+/** 메이 12/26: 쿠팡(숙소 정보 칸)에 없는 「무료」를 대본에서 뺀다. */
+export const MAY_NO_FREE_PROMPT =
+  "이 대본에서 「무료·공짜·돈 안 내고·포함」처럼 돈이 안 든다는 말만 빼고, 그 체험은 자연스럽게 남겨(「거북이 간식도 무료」 → 「거북이한테 간식도 줄 수 있고」). 가격 숫자와 다른 사실·말투는 바꾸지 마. 고친 대본만 출력해.";
 export const MAY_SHORTEN_PROMPT = `${MAY_MAX_CHARS}자 이내로 줄여줘(공백·부호 빼고). 사실·숫자는 바꾸지 마. 줄인 대본만 출력해.`;
 
 const SEASON_NAMES: Record<number, string> = {
@@ -71,6 +74,8 @@ export function buildMayUserPrompt(
         // 「침실 두 개 바다 뷰」만 남았다. 레퍼런스 소구점이 이 숙소의 핵심이니 쓰고, 과장되기 쉬운 것만 막는다.
         "- 레퍼런스가 말한 시설·전망·규모(최고층·인피니티풀·스위트 객실·개별 스파 등)는 숙소 정보 칸에 없어도 이 숙소의 핵심 소구점이니 쓴다(규칙 8보다 우선). 이걸 빼고 사진 이름만으로 대본을 채우지 않는다.",
         "- 단 「반값·특가·할인·○% 할인」과 가격 숫자는 숙소 정보 칸(판매가·정가·특징)에 있을 때만 쓴다(때가 지나면 틀린 말이 된다).",
+        // 메이 12/26 주렁주렁: 레퍼런스의 「거북이 간식 무료」가 그대로 들어갔다(쿠팡엔 없음). 돈 얘기는 쿠팡(숙소 정보 칸)에 있는 것만.
+        "- 「무료·공짜·포함·돈 안 내고·서비스로」 같은 돈 얘기도 숙소 정보 칸(특징·리뷰 메모·판매가)에 그대로 있을 때만 쓴다. 레퍼런스가 무료라고 했어도 숙소 정보 칸에 없으면 「무료」는 빼고 그 체험만 말한다(「거북이 간식도 줄 수 있어요」). 시설·동물·체험 자체는 레퍼런스에 나오면 써도 된다.",
         "- 「방마다·객실마다·모든 객실·전 객실」은 숙소 정보 칸에 그대로 있을 때만. 없으면 「스위트 객실엔」「큰 객실엔」처럼 범위를 붙인다(레퍼런스가 과장한 경우가 많다).",
         "",
       ]
@@ -119,7 +124,7 @@ export function buildMayUserPrompt(
     "[숙소 정보]",
     `오늘 계절: ${seasonLine(now)}`,
     `지역: ${p.region}`,
-    `숙소 유형: ${tour ? "기차·투어 여행 상품(숙소 아님)" : p.stayType}`,
+    `숙소 유형: ${tour ? (p.category === "ticket" ? `입장권 상품(숙소 아님, 묵지 않고 놀다 오는 곳)${p.stayType ? ` · ${p.stayType}` : ""}` : "기차·투어 여행 상품(숙소 아님)") : p.stayType}`,
     `추천 대상: ${p.target}`,
     `거리: ${p.access}`,
     `여행 상황: ${p.occasion}`,
@@ -240,7 +245,8 @@ export function lowestPrice(priceText: string, notes: string): number {
 
 /** Train rides, guided tours and other non-stay products (메이 12/22 서해금빛열차): no 「1박」, no room talk. */
 export function isTourProduct(p: Pick<Project["product"], "name" | "category" | "notes">): boolean {
-  if (p.category === "package") return true;
+  // 메이 12/26 주렁주렁(쿠팡 입장권): 「1박 3만 원」처럼 숙소 말투가 됐다 → 입장권·투어도 숙소가 아닌 상품으로 본다
+  if (p.category === "package" || p.category === "ticket" || p.category === "tour") return true;
   return /기차\s*여행|열차|투어|당일\s*치기|당일\s*여행|버스\s*여행|여행\s*상품|코스\s*여행/.test(`${p.name} ${p.notes.slice(0, 600)}`);
 }
 

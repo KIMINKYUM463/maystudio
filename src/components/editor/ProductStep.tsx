@@ -223,7 +223,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
         // 메이 12/14 「이 방법이 너무 복잡해, 수강생들 못 할 거야」: 실패했다고 「메이」 복사 칸을 자동으로 열지 않는다.
         if (webFolder()) return;
       }
-      const { imported } = await editor.run(() =>
+      const { imported, project: next } = await editor.run(() =>
         api<{
           project: Project;
           imported: {
@@ -233,6 +233,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
             otherName: string | null;
             blurred?: number;
             reviewImages?: number;
+            detailImages?: number;
             slotsLeft?: number;
             failedImages?: number;
             failReason?: string;
@@ -244,12 +245,16 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
       if (copiedPage) setPhoneLink(null);
       const filled = imported.fields.filter((f) => f !== "sourceUrl" && f !== "platform").length;
       toast.success(
-        `정보 ${filled}개, 사진 ${imported.images}장을 가져왔어요.${imported.reviewImages ? ` (후기 사진 ${imported.reviewImages}장 포함)` : ""}${imported.blurred ? ` 사람이 나온 사진 ${imported.blurred}장은 얼굴을 모자이크했어요.` : ""}`,
+        `정보 ${filled}개, 사진 ${imported.images}장을 가져왔어요.${imported.reviewImages ? ` (후기 사진 ${imported.reviewImages}장 포함)` : ""}${imported.detailImages ? ` 쿠팡 대표 사진이 적어서 상세 설명 속 사진 ${imported.detailImages}장을 잘라 넣었어요.` : ""}${imported.blurred ? ` 사람이 나온 사진 ${imported.blurred}장은 얼굴을 모자이크했어요.` : ""}`,
       );
       if (imported.otherName) {
         toast.error(
           `링크의 숙소(${imported.otherName})가 입력된 숙소(${product.name})와 달라요. 이미 입력된 칸은 그대로 두었으니 이름·지역·특징을 확인해 주세요.`,
         );
+      }
+      // 메이 12/26 주렁주렁: 사진이 1장뿐이면 장면이 다 같은 사진이 된다 → 더 넣어 달라고 알린다
+      if (withImages && imported.foundImages > 0 && next.assets.length < 5) {
+        toast.error(`쓸 수 있는 사진이 ${next.assets.length}장뿐이라 장면마다 같은 사진이 반복돼요. 「장면 사진」 단계의 「사진·영상 추가」로 직접 찍은 사진이나 쓸 수 있는 사진을 더 넣어 주세요.`);
       }
       if (withImages && imported.foundImages === 0) {
         toast.info("페이지에서 사진을 찾지 못했어요. 사진은 직접 올려주세요.");

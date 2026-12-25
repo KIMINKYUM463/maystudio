@@ -10,6 +10,8 @@ export type ImportResult = {
   images: ImportedImage[];
   /** Photos guests attached to the listing's best review (Coupang embeds them in the page). */
   reviewImages?: ImportedImage[];
+  /** Coupang 상세 설명 images (long seller banners with real photos inside); cropped only when listing photos are few. */
+  detailImages?: ImportedImage[];
   /** Every room's photos/facts from the 메이 Flow 도우미 (it opens each room's photo window). */
   roomOptions?: RoomOption[];
   /** The chosen room's own photos; then only this room's shots are kept. */
@@ -196,6 +198,13 @@ export function shortAddress(address: string): string {
   return [province, city].filter(Boolean).join(" ");
 }
 
+const COUPANG_CATEGORIES: Record<string, "ticket" | "tour" | "package"> = {
+  TICKET: "ticket",
+  TOUR: "tour",
+  ACTIVITY: "tour",
+  PACKAGE: "package",
+};
+
 const COUPANG_STAY_TYPES: Record<string, string> = {
   HOTEL: "호텔",
   RESORT: "리조트",
@@ -234,13 +243,16 @@ type CoupangData = {
   product?: {
     productName?: string;
     productDetailType?: string;
+    /** TICKET(입장권) · TOUR · ACTIVITY · PACKAGE; stays have none or STAY/ACCOMMODATION. */
+    productType?: string;
     location?: { address?: string; landmarkDistance?: string };
     trafficNearbyPlace?: { nearbyPlaces?: Array<{ name?: string; distance?: string }> };
     productReview?: { ratingAverage?: number; ratingCount?: number };
     facilities?: Array<{ title?: string; facilities?: Array<{ description?: string }> }>;
     introductions?: Array<{ themes?: string[]; description?: string }>;
     imageGroups?: Array<{ type?: string; name?: string; images?: CoupangImage[] }>;
-    representativeVendorItem?: { price?: Record<string, unknown> };
+    representativeVendorItem?: { price?: Record<string, unknown>; vendorItemName?: string };
+    content?: { content?: string };
     bestReview?: {
       reviewContent?: { title?: string; content?: string };
       attachmentInfo?: { attachments?: Array<{ originPath?: string; attachmentType?: string; blinded?: boolean }> };
@@ -410,6 +422,9 @@ export function parseCoupangTravel(data: CoupangData, pageUrl: string): ImportRe
   const priceValue = [price.unitPrice, price.salePrice, price.previewFinalUnitPrice].find(
     (v): v is number => typeof v === "number" && v > 0,
   );
+  // 메이 12/26 주렁주렁: 쿠팡 입장권(TICKET)이 「숙소 · 1박 30,000원~」으로 들어왔다 → 상품 종류대로, 가격은 「2인 입장권 3만원~」처럼
+  const category = (COUPANG_CATEGORIES[str(p.productType).toUpperCase()] as "ticket" | "tour" | "package" | undefined) ?? "stay";
+  const optionName = str(p.representativeVendorItem?.vendorItemName).replace(/\[[^\]]*\]/g, " ").replace(/\s+/g, " ").trim().slice(0, 20);
   const review = p.bestReview?.reviewContent;
   const notes = [
     review?.content && `베스트 리뷰: ${[review.title, review.content].filter(Boolean).join(" - ")}`,
@@ -427,11 +442,11 @@ export function parseCoupangTravel(data: CoupangData, pageUrl: string): ImportRe
       ...(reviewQuote ? { reviewQuote } : {}),
       // "소노벨 변산 (구 대명리조트 변산/…)" → "소노벨 변산"
       name: p.productName.replace(/\s*[([].*?[)\]]\s*/g, " ").trim().slice(0, 80),
-      category: "stay",
+      category,
       stayType: COUPANG_STAY_TYPES[str(p.productDetailType).toUpperCase()] ?? "",
       region: shortAddress(str(p.location?.address)),
       access: walkAccess(p.trafficNearbyPlace?.nearbyPlaces),
-      priceText: priceValue ? `1박 ${formatWon(priceValue)}~` : "",
+      priceText: priceValue ? (category === "stay" ? `1박 ${formatWon(priceValue)}~` : `${optionName ? `${optionName} ` : ""}${formatWon(priceValue)}~`) : "",
       rating: rating ? rating.toFixed(1) : "",
       features,
       target,
@@ -440,6 +455,12 @@ export function parseCoupangTravel(data: CoupangData, pageUrl: string): ImportRe
       platform: "coupang",
     },
     images: images.slice(0, MAX_COUPANG_IMAGES),
+    detailImages: [...str(p.content?.content).matchAll(/<img[^>]+src="([^"]+)"/g)]
+      .flatMap((m) => {
+        const url = absolutize(m[1], pageUrl);
+        return url && /coupangcdn\.com/.test(url) ? [{ url, label: "상세 사진" }] : [];
+      })
+      .slice(0, 6),
     reviewImages: (p.bestReview?.attachmentInfo?.attachments ?? [])
       .filter((a) => a.attachmentType === "IMAGE" && !a.blinded && a.originPath)
       .slice(0, 6)
