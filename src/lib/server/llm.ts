@@ -11,6 +11,8 @@ import {
   MAY_MAX_CHARS,
   MAY_SHORTEN_PROMPT,
   MAY_NO_FREE_PROMPT,
+  MAY_CONNECT_PROMPT,
+  choppySentences,
   scriptChars,
 } from "../script/may-prompt";
 import type { Project, Scene, Settings } from "../types";
@@ -291,6 +293,12 @@ ${script}`).catch(() => "");
 
 ${script}`).catch(() => "");
     if (freed && !FREE_WORDS.test(freed) && scriptChars(freed) >= scriptChars(script) * 0.7) script = freed;
+  }
+  if (choppySentences(script) >= 4) {
+    const joined = await ask(`${MAY_CONNECT_PROMPT}${keepEnd}
+
+${script}`).catch(() => "");
+    if (joined && choppySentences(joined) < choppySentences(script) && scriptChars(joined) >= scriptChars(script) * 0.8) script = joined;
   }
   if (scriptChars(script) > MAY_MAX_CHARS) {
     const shorter = await ask(`${MAY_SHORTEN_PROMPT}${keepEnd}
