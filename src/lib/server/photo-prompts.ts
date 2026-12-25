@@ -195,10 +195,11 @@ function refBlock(ref: { reel: RefReel } | null): string {
 
 const SCENE_PLAN = (lines: string, familyLeft: number, ref = "") => `You decide who appears in each photo of a Korean family-travel reel, from the script line it plays under and what the photo shows.
 The reel is filmed by the mother on her own phone. Each photo is labelled "index N"; its name and script line (Korean) are below.
-Every photo has people in it (the creator removes them on the card when she wants a place-only shot). For each photo pick "people":
+Like a real travel reel, most photos are the place itself with nobody in it; people appear only where the script line needs them. For each photo pick "people":
+- "none": nobody in the picture — the place, the room, the view, the pool, the yard, the exterior. Choose this for most photos, and always for aerial, exterior, landscape, night view and room/look-around shots unless the line is clearly about someone doing something there.
 - "door": the script line is about opening a door ("문 열고", "문만 열면", "문을 열면", "문 열자마자") and this photo shows a door of the stay. At most 1 photo in the set — the one whose real door is clearest. Also give "doorType": "sliding" for a sliding door (미닫이 — slides sideways on a track, no lever) or "hinged" for a door that swings on hinges; look at the real door in the photo. Its "action" is only a short noun phrase (no verb, no period) of what is seen once the door opens, taken from the line (e.g. "the frozen fishing pond right outside").
-- "hand": the line or the place is about doing something with a thing you hold or use here — eating, drinking, grilling, fishing, a lantern, a door handle, a cup on a terrace. First person: only the mother's own single hand holds a real object (a cup, tongs, chopsticks, a fishing rod, a lantern, a door handle). Never a hand reaching into empty air, never touching, patting or smoothing bedding, furniture or walls — in a room with nothing to hold, choose "family" instead. Pick "hand" only when the thing she holds is already large and close in this photo (the grill, the table, the door right in front of the camera); wide shots where it is small or far away (exterior, aerial, yard, landscape, night view) are "family".
-- "family": the family does what the line says in this place (fishing together, sledding, playing, walking, relaxing). In wide shots (aerial, exterior, landscape, pool, yard) they are small in the frame, part of the scene. They are always doing something (walking, playing, carrying things, eating) — never just standing still gazing at the view. Close-ups where family faces are clearly seen: at most ${familyLeft} in this whole set. Say in the action exactly who is in it, picked for what the line and the place need — one or two of them when the moment is theirs (the mother and the daughter, the father and the son, the two children), the whole family when it is about all of them together (walking together, a meal). Do not default to the whole family; let who appears change from photo to photo.
+- "hand": the line or the place is about doing something with a thing you hold or use here — eating, drinking, grilling, fishing, a lantern, a door handle, a cup on a terrace. First person: only the mother's own single hand holds a real object (a cup, tongs, chopsticks, a fishing rod, a lantern, a door handle). Never a hand reaching into empty air, never touching, patting or smoothing bedding, furniture or walls — in a room with nothing to hold, choose "none" instead. Pick "hand" only when the thing she holds is already large and close in this photo (the grill, the table, the door right in front of the camera); wide shots where it is small or far away (exterior, aerial, yard, landscape, night view) are "none".
+- "family": the family does what the line says in this place (fishing together, sledding, playing in the water, a meal) — only when the line is about the people doing it. At most ${familyLeft} photo(s) with "family" in this whole set (wide or close — count them all); ${familyLeft === 0 ? "so do not use \"family\" at all" : "pick the photos where it matters most and make every other photo \"none\" or \"hand\""}. They are always doing something (walking, playing, carrying things, eating) — never just standing still gazing at the view. Say in the action exactly who is in it, picked for what the line and the place need — one or two of them when the moment is theirs (the mother and the daughter, the father and the son, the two children), the whole family when it is about all of them together (walking together, a meal). Do not default to the whole family; let who appears change from photo to photo.
 - "photo": the photo already clearly shows real people doing the activity; keep them.
 Then "action": one short English sentence (max 25 words) of what the person or hand is doing, using things that really are in this photo (e.g. "the mother's hand turns pork belly on the grill with tongs", "the father and the son ice-fishing at the pier, the son lifting a small fish"). People never pose or look at the camera; family faces are seen from the front or side, not only backs. Never put Korean words or any text into the action.
 ${lines}${ref}
@@ -206,8 +207,11 @@ ${ref ? `Also list in "missing" (Korean, at most 3, each under 40 characters) th
 Output JSON only: {"photos":[{"index":0,"people":"hand","action":"..."}],"missing":[]}`;
 const scenePlanSchema = z.object({
   missing: z.array(z.string().max(120)).max(6).default([]),
-  photos: z.array(z.object({ index: z.number().int().min(0), people: z.enum(["door", "hand", "family", "photo"]), action: z.string().max(300).default(""), doorType: z.enum(["hinged", "sliding"]).optional() })),
+  photos: z.array(z.object({ index: z.number().int().min(0), people: z.enum(["none", "door", "hand", "family", "photo"]), action: z.string().max(300).default(""), doorType: z.enum(["hinged", "sliding"]).optional() })),
 });
+
+/** 메이 12/25: 가족(얼굴 나오는 사람) 컷은 한 편에 2장까지 — 클로드 코드 규칙(가족 컷 1~2장)과 같게. */
+const FAMILY_PER_REEL = 2;
 
 const DOOR_LINE = /문\s?(을|만)?\s?열(고|면|자|어)/;
 
@@ -228,7 +232,7 @@ function sceneLineOf(project: Project, assetId: string): string {
 /**
  * 메이 12/21 「크라크라는 대본에 따라 더 디테일한 사람 모습이 들어가야」「기본적으로 그냥 다 적용되게 해」: before images are made, AI reads each
  * photo with its script line and sets who appears (people) and what they do (sceneAction) — our Claude Code rules: hands only
- * holding something, family candid (faces close up 1~2 per reel); every photo has people unless the card says 「장소만」. Runs again only when the photo's script line changed, so a
+ * holding something, family candid in at most 2 photos per reel (메이 12/25 「적재적소에만」); every other photo is the place with nobody in it. Runs again only when the photo's script line changed, so a
  * later manual pick on the card stays. No key or a failure → unchanged.
  */
 export async function planScenePeople(projectId: string, assetIds: string[]): Promise<Project> {
@@ -236,9 +240,12 @@ export async function planScenePeople(projectId: string, assetIds: string[]): Pr
   await ensurePeopleChecked(projectId, assetIds, true).catch(() => null);
   const [project, settings] = await Promise.all([getProject(projectId), getSettings()]);
   // 메이 12/21 「이 칸은 기본 사람이고 장소만(사람없음) 선택하면 사람이 안 나오게」: 카드에서 「장소만」을 고른 사진은 건드리지 않는다
-  const todo = project.assets.filter((a) => assetIds.includes(a.id) && a.people !== "none" && sceneLineOf(project, a.id) && a.sceneFor !== sceneLineOf(project, a.id));
+  // 메이 12/25: 카드에서 직접 고른 사람(등장인물·폰 촬영 등, AI가 정한 적 없는 것)도 그대로 둔다
+  const todo = project.assets.filter((a) => assetIds.includes(a.id) && a.people !== "none" && !(a.people && a.sceneFor === undefined) && sceneLineOf(project, a.id) && a.sceneFor !== sceneLineOf(project, a.id));
   if (!todo.length || !visionReady(settings)) return project;
-  const familyLeft = 2;
+  // 메이 12/25 「적재적소에만 사람을 — 모든 장면에 사람이 다 들어가면 어떡해」: 우리 클로드 규칙대로 가족 컷은 한 편에 2장까지.
+  // 겨울 이미지 한꺼번에 만들기는 사진을 한 장씩 부르므로, 이미 가족으로 정해진 다른 사진을 세어서 남은 수만 준다.
+  const familyLeft = Math.max(0, FAMILY_PER_REEL - project.assets.filter((a) => !todo.includes(a) && a.people === "family" && sceneLineOf(project, a.id)).length);
   const photos: Photo[] = [];
   const listed: string[] = [];
   for (const [index, asset] of todo.entries()) {
@@ -264,6 +271,7 @@ export async function planScenePeople(projectId: string, assetIds: string[]): Pr
   // 문 컷은 실내 사진에서 따로 만든다(addDoorShots) — 여기서는 다른 사진을 문 컷으로 바꾸지 않는다
   let doorUsed = true;
   const plan = new Map<string, { door: boolean; doorType: "hinged" | "sliding"; people: "none" | "pov" | "family" | "photo"; hand: boolean; action: string; line: string }>();
+  let familyAllowed = familyLeft;
   for (const p of answer.data.photos) {
     const asset = todo[p.index];
     if (!asset) continue;
@@ -271,8 +279,13 @@ export async function planScenePeople(projectId: string, assetIds: string[]): Pr
     // 대본에 「문 열고/문만 열면」이 있으면 그 문장의 첫 사진(사람 없는 사진)은 꼭 문 컷 — AI가 매번 다르게 골랐다
     const door = !doorUsed && !asset.hasPeople && (p.people === "door" || DOOR_LINE.test(sceneLineOf(project, asset.id)));
     if (door) doorUsed = true;
-    const people = asset.hasPeople ? "photo" : door || p.people === "hand" ? "pov" : p.people === "door" ? "family" : p.people;
-    plan.set(asset.id, { door, doorType: (p.doorType ?? (/미닫이|슬라이딩/.test(asset.label) ? "sliding" : "hinged")) as "hinged" | "sliding", people, hand: people === "pov", action: (door && p.people !== "door") || (!door && p.people === "door") ? "" : p.action.trim(), line: sceneLineOf(project, asset.id) });
+    let people: "none" | "pov" | "family" | "photo" = asset.hasPeople ? "photo" : door || p.people === "hand" ? "pov" : p.people === "door" ? "family" : p.people;
+    // AI가 가족을 더 많이 골라도 한 편에 FAMILY_PER_REEL장까지만 — 넘는 사진은 사람 없는 장소 컷으로
+    if (people === "family") {
+      if (familyAllowed > 0) familyAllowed -= 1;
+      else people = "none";
+    }
+    plan.set(asset.id, { door, doorType: (p.doorType ?? (/미닫이|슬라이딩/.test(asset.label) ? "sliding" : "hinged")) as "hinged" | "sliding", people, hand: people === "pov", action: people === "none" || (door && p.people !== "door") || (!door && p.people === "door") ? "" : p.action.trim(), line: sceneLineOf(project, asset.id) });
   }
   if (!plan.size) return project;
   const missing = answer.data.missing.map((m) => m.trim()).filter(Boolean).slice(0, 3);
