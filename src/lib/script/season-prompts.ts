@@ -289,6 +289,15 @@ export function isOtherPeoplePhoto(asset: { fromSeller?: boolean; fromReview?: b
   return Boolean(asset.fromSeller || asset.fromReview || asset.label === "상세 사진");
 }
 
+/** 메이 12/26 「안내만 해 — 초상권 문제가 있을 수 있으니 이미지를 새로 생성하라고」: 쿠팡 사진 속 남이 그대로 영상에 나가지 않게. */
+export const OTHER_PEOPLE_VIDEO_BLOCK =
+  "사진 속에 다른 사람(광고 모델·후기 속 손님)이 있어서 초상권 문제가 생길 수 있어요. 이 사진은 먼저 이미지를 새로 만든 뒤 영상을 만들어 주세요.";
+
+/** 쿠팡 사진에 사람이 있는데 아직 새 이미지로 바꾸지 않았다 → AI 영상 전에 이미지를 먼저 만들어야 한다. */
+export function needsNewImageFirst(asset: { fromSeller?: boolean; fromReview?: boolean; label?: string; hasPeople?: boolean; preSeasonFile?: string }): boolean {
+  return isOtherPeoplePhoto(asset) && assetShowsPeople(asset) && !asset.preSeasonFile;
+}
+
 /** The photo already shows people (AI saw them, or its name says so). */
 export function assetShowsPeople(asset: { label?: string; hasPeople?: boolean }): boolean {
   return Boolean(asset.hasPeople || /사람|인물|가족|커플|아이|부모|친구|모델/.test(asset.label ?? ""));
