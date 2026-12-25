@@ -50,7 +50,7 @@ export function isIndoorLabel(label = ""): boolean {
  * The scene line only sets the mood; it must never add buildings, signs or objects the stay does not have.
  */
 export type PeopleMode = "none" | "pov" | "family" | "photo";
-export type PeopleOptions = { door?: "hinged" | "sliding"; hand?: boolean; action?: string; label?: string; place?: "indoor" | "outdoor"; people?: PeopleMode; hasPeople?: boolean; familyMembers?: string; momSleeves?: string; faceHidden?: boolean; hasFamilyPhoto?: boolean; season?: ConcreteSeason; look?: "dusk" | "night" };
+export type PeopleOptions = { door?: "hinged" | "sliding"; hand?: boolean; action?: string; label?: string; place?: "indoor" | "outdoor"; people?: PeopleMode; hasPeople?: boolean; familyMembers?: string; momSleeves?: string; faceHidden?: boolean; hasFamilyPhoto?: boolean; otherPeople?: boolean; season?: ConcreteSeason; look?: "dusk" | "night" };
 
 /** What everyone added to a photo wears, by the reel's season (메이 12/22 겨울인데 아빠 반팔). */
 const SEASON_CLOTHES: Record<ConcreteSeason, string> = {
@@ -67,6 +67,9 @@ export const SEASON_SLEEVES: Record<ConcreteSeason, string> = {
   autumn: "an oatmeal knit cardigan",
   winter: "a thick cream wool knit sweater",
 };
+
+const OTHER_PEOPLE_GONE =
+  "The people in this photo are someone else's (models in an advertisement or other guests) and must NOT appear in the new picture — not their faces, hair, bodies or clothes.";
 
 /** 우리 방식(1인칭 폰 촬영·가족): who appears in the picture and how (메이 2026-12-10, 가족은 카메라 보고 웃어도 됨). */
 export function peopleLines(opts: PeopleOptions = {}): string[] {
@@ -95,6 +98,15 @@ export function peopleLines(opts: PeopleOptions = {}): string[] {
       indoor,
     ];
   // 메이 12/21: 수강생이 사람 있는 사진을 넣으면 「사람 없음」으로 지우지 말고 그 사람 그대로
+  // 메이 12/26 「이런게 다른 사람이 다 있는데 이걸 어떻게 써 · 우리가 이미지로 재생성해야지」: 쿠팡 광고 모델·후기 속 남은
+  // 그대로 두지 않고, 같은 동작을 하는 다른 한국인으로 새로 그린다 (수강생이 직접 올린 사진만 그 사람 그대로).
+  if (opts.people === "photo" && opts.otherPeople)
+    return [
+      OTHER_PEOPLE_GONE,
+      "Redraw every one of them as different Korean (East Asian) travelers in the same spot doing the same thing (same pose and action, the same number of people or fewer): new faces, different hairstyles and different clothes, so nobody looks like the people in the original photo.",
+      SEASON_CLOTHES[opts.season ?? "winter"],
+      "Candid, an action in progress — nobody poses and nobody looks at the camera. The place, the animals and everything else stay exactly the same.",
+    ];
   if (opts.people === "photo")
     return [
       "Keep every person already in the photo exactly as they are: same faces, hair, body, clothes, pose and position. Do not remove anyone and do not add anyone new.",
@@ -102,6 +114,7 @@ export function peopleLines(opts: PeopleOptions = {}): string[] {
     ];
   if (opts.people === "family")
     return [
+      ...(opts.otherPeople && opts.hasPeople ? [OTHER_PEOPLE_GONE, "Remove all of them and put our family in their place, doing the same thing in the same spot."] : []),
       opts.hasFamilyPhoto
         ? opts.faceHidden
           ? `Add the Korean (East Asian) people from the second attached photo${opts.familyMembers?.trim() ? ` (${opts.familyMembers.trim()})` : ""} naturally into this place, enjoying it. Keep each person's hair, hair ties, body shape and clothes style exactly like in the second photo so they are clearly the same people.`
@@ -151,6 +164,31 @@ export function doorPrompt(season: ConcreteSeason, opts: PeopleOptions = {}): st
     .replace(" , ", ", ");
 }
 
+/** 쿠팡 광고 모델·후기 속 남을 다른 사람(또는 우리 가족)으로 바꿔 그리는 짧은 문장 (메이 12/26, 시험에서 한 번에 바뀐 형식). */
+export function swapPeoplePrompt(season: ConcreteSeason, opts: PeopleOptions = {}): string {
+  const doing = opts.action?.trim() ? ` What they are doing: ${opts.action.trim()}` : " They do the same thing in the same spot as the people in the photo.";
+  const who =
+    opts.people === "family"
+      ? opts.hasFamilyPhoto
+        ? `Replace every person in this photo with the Korean (East Asian) people from the second attached photo${opts.familyMembers?.trim() ? ` (${opts.familyMembers.trim()})` : ""} — only the ones this moment needs (one or two of them, or the whole family for a family moment). Keep each person's face, hair, glasses and hair ties exactly like in the second photo.`
+        : `Replace every person in this photo with a Korean (East Asian) family${opts.familyMembers?.trim() ? ` (${opts.familyMembers.trim()})` : ""} — only the ones this moment needs.`
+      : "Replace every person in this photo with completely different Korean (East Asian) travelers: different faces, different hairstyles and different clothes, the same number of people or fewer.";
+  const faces = opts.faceHidden
+    ? "Their faces are NOT visible: seen from behind or over the shoulder, nobody turns toward the camera."
+    : "Faces seen naturally from the front or side; nobody poses and nobody looks at the camera.";
+  return [
+    `${who}${doing}`,
+    "None of the original people's faces, hairstyles or clothes may remain.",
+    faces,
+    isSwimLabel(opts.label) ? "This is a swimming/bathing place: everyone wears swimwear (long-sleeve rash guards)." : SEASON_CLOTHES[season],
+    opts.place === "outdoor" ? `Season outside: ${SEASON_LOOKS[season]}.` : "",
+    "Keep the place, the animals, the objects and the lighting exactly the same, from the same camera angle. If this is indoors, keep it indoors exactly as it is (nothing outside changes either).",
+    "Vertical 9:16 real photo. No text, no logos, no watermarks.",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 export function buildSeasonPrompt(season: ConcreteSeason, sceneLine = "", opts: PeopleOptions = {}): string {
   if (opts.door) return doorPrompt(season, opts);
   // The Korean reel line is no longer sent: the model drew it into the picture as a caption (메이 12/12).
@@ -158,6 +196,9 @@ export function buildSeasonPrompt(season: ConcreteSeason, sceneLine = "", opts: 
   // 메이 12/14 「클로드에서 할 때는 김이 잘 생성되는데 왜 여긴 안 돼」: a separate steam sentence lost to the long
   // 「nothing invented」 lines → steam is part of the season line itself and the one allowed addition.
   const steamy = season === "winter" && isHotWaterLabel(opts.label);
+  // 메이 12/26 주렁주렁: 긴 계절 문장(「사진 그대로·아무것도 빼지 말기」) 속에서는 광고 모델 얼굴이 두 번 다 그대로 나왔다.
+  // 짧은 전용 문장으로는 한 번에 다른 사람으로 바뀌었다 → 남의 사진 속 사람은 이 문장으로만 그린다.
+  if (opts.otherPeople && opts.hasPeople && opts.people && opts.people !== "none") return swapPeoplePrompt(season, opts);
   return [
     "Redraw this exact photo of a travel accommodation as the same place in another season. It is already cropped to vertical 9:16: keep this exact framing and camera angle, taken from the same spot.",
     ...seasonLines(season, opts.label, opts.place).map((line) => (steamy ? `${line} ${STEAM_LINE}` : line)),
@@ -240,6 +281,12 @@ export function assetPeople(asset: { people?: PeopleMode; label?: string; hasPeo
   // 사람 있는 사진: 기본이 폰 촬영이면 폰 촬영 그대로(사람은 살림), 장소만 컷(전경·외관 등)이면 사진 속 사람 그대로
   const fallback = defaultPeople(label);
   return effectivePeople(asset.people ?? (shows && fallback === "none" ? "photo" : fallback), label);
+}
+
+/** 메이 12/26: 쿠팡에서 가져온 사진(대표·상세 설명·후기) — 그 안의 사람은 남이라 새 이미지에서 다른 사람으로 바꾼다.
+ *  수강생이 직접 올린 사진(표시 없음)은 사진 속 사람 그대로. */
+export function isOtherPeoplePhoto(asset: { fromSeller?: boolean; fromReview?: boolean; label?: string }): boolean {
+  return Boolean(asset.fromSeller || asset.fromReview || asset.label === "상세 사진");
 }
 
 /** The photo already shows people (AI saw them, or its name says so). */
