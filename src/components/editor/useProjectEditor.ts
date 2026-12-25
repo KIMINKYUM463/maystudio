@@ -16,10 +16,14 @@ function toPatch(project: Project, keys: Iterable<EditableKey>): ProjectPatch {
   const patch: ProjectPatch = {};
   for (const key of keys) {
     if (key === "assets")
-      patch.assets = project.assets.map(({ id, label, videoPrompt, final, people, review, reviewFixes, reviewNote, revision, clipEndSec, clipStartSec }) => ({
+      patch.assets = project.assets.map(({ id, label, videoPrompt, imagePromptKo, videoPromptKo, videoMove, final, people, review, reviewFixes, reviewNote, revision, clipEndSec, clipStartSec }) => ({
         id,
         label,
         ...(videoPrompt !== undefined ? { videoPrompt } : {}),
+        // 메이 12/25: 직접 쓴 한국어 프롬프트·움직임도 저장한다 (전엔 화면에만 있고 서버에 안 갔다)
+        ...(imagePromptKo !== undefined ? { imagePromptKo } : {}),
+        ...(videoPromptKo !== undefined ? { videoPromptKo } : {}),
+        ...(videoMove !== undefined ? { videoMove } : {}),
         ...(final !== undefined ? { final } : {}),
         ...(people !== undefined ? { people } : {}),
         ...(review !== undefined ? { review } : {}),

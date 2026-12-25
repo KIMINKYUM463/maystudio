@@ -6,7 +6,7 @@ import { CopyButton } from "@/components/CopyButton";
 import { toast } from "@/components/toast";
 import { Badge, Button, inputClass, cx } from "@/components/ui";
 import { api, errorMessage } from "@/lib/client/api";
-import { buildVideoPrompt, detectPromptType, finalVideoPrompt, PROMPT_TYPES, VIDEO_PEOPLE_OPTIONS, type PromptTypeId, type VideoPeople } from "@/lib/script/video-prompts";
+import { buildVideoPrompt, detectPromptType, finalVideoPrompt, pickedMoveLine, VIDEO_MOVES, VIDEO_PEOPLE_OPTIONS, type VideoMoveId, type VideoPeople } from "@/lib/script/video-prompts";
 import { assetVideoPeople } from "@/lib/script/season-prompts";
 import type { Asset, Project } from "@/lib/types";
 import type { StepProps } from "./useProjectEditor";
@@ -93,13 +93,13 @@ export function AssetVideoClip({
 }) {
   const [openState, setOpen] = useState(Boolean(asset.animateJobId));
   const open = alwaysOpen || openState;
-  const [type, setType] = useState<PromptTypeId | null>(null);
   const [peopleMode, setPeopleMode] = useState<VideoPeople | null>(null);
   const [busy, setBusy] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const polling = useRef(false);
 
-  const promptType = type ?? detectPromptType(asset.label, asset.group);
+  const promptType = detectPromptType(asset.label, asset.group);
+  const picked = pickedMoveLine(asset.videoMove, promptType);
   // In the edit window the one 「사람」 choice above drives the video too (메이 12/14 「영상 속 사람도 따로 있고」):
   // 등장인물 → the people photo; a photo that already shows people → keep them; 폰 촬영 / 없음 → nobody (폰 촬영 images have no hands or people).
   // A photo that already shows people (AI saw them, 메이 12/21) keeps them — 「사진 속 사람 그대로」.
@@ -182,7 +182,7 @@ export function AssetVideoClip({
         api<AnimateResult>(animatePath(projectId, asset.id), {
           method: "POST",
           // Nothing picked and the photo not looked at yet → the server checks the photo for people first.
-          json: { promptType, peopleMode: useFamilyPhoto ? "same" : peopleMode || asset.people || asset.hasPeople !== undefined ? people : undefined },
+          json: { peopleMode: useFamilyPhoto ? "same" : peopleMode || asset.people || asset.hasPeople !== undefined ? people : undefined },
         }),
       );
     } catch (error) {
@@ -218,19 +218,27 @@ export function AssetVideoClip({
       </div>
       {open ? (
         <div className="flex flex-col gap-2 rounded-lg border border-line bg-surface-3 p-2">
-          <select
-            aria-label="사진 종류"
-            className={cx(inputClass, "py-1 text-xs")}
-            value={promptType}
-            disabled={working}
-            onChange={(e) => setType(e.target.value as PromptTypeId)}
-          >
-            {PROMPT_TYPES.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.label}
-              </option>
-            ))}
-          </select>
+          {/* 메이 12/25: 「사진 종류」 칸 대신 「움직임」 — 사진 종류(김·조명·커튼 효과)는 AI가 자동으로 정한다 */}
+          <label className="flex flex-col gap-1 text-xs text-muted">
+            움직임
+            <select
+              aria-label="움직임"
+              className={cx(inputClass, "py-1 text-xs")}
+              value={asset.videoMove ?? "auto"}
+              disabled={working}
+              onChange={(e) => {
+                const videoMove = e.target.value as VideoMoveId;
+                editor.change("assets", (list) => list.map((a) => (a.id === asset.id ? { ...a, videoMove } : a)));
+              }}
+            >
+              {VIDEO_MOVES.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
+            {picked ? <span className="text-[11px] text-faint">AI가 쓴 움직임 대신 이 움직임으로 만들어요. 김·물결·조명 같은 효과는 그대로 들어가요.</span> : null}
+          </label>
           {alwaysOpen ? (
             <OwnPromptBox
               value={asset.videoPromptKo ?? ""}
@@ -298,7 +306,7 @@ export function AssetVideoClip({
             </p>
           )}
           <CopyButton
-            text={asset.videoPrompt && type === null ? finalVideoPrompt(asset.videoPrompt, people) : buildVideoPrompt(promptType, people)}
+            text={picked ? finalVideoPrompt(picked, people) : asset.videoPrompt ? finalVideoPrompt(asset.videoPrompt, people) : buildVideoPrompt(promptType, people)}
             label="프롬프트 복사"
           />
           <input

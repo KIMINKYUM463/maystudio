@@ -109,6 +109,42 @@ export const PROMPT_TYPES = [
 
 export type PromptTypeId = (typeof PROMPT_TYPES)[number]["id"];
 
+/**
+ * 메이 12/25 (윙스 비교 뒤) 「AI 영상에도 그런 움직임이 필요해」: 사진마다 카메라 움직임을 한국어로 고르는 칸.
+ * 기본 「AI가 고르기」 = AI가 쓴 움직임 문장 그대로. 고르면 움직임 문장만 바뀌고, 사진 종류의 효과·막는 말(김·조명·커튼·낙엽)은 그대로 붙는다.
+ * orbit·truck·static 같은 낱말은 쓰지 않는다 (cleanMotionLine이 바꾸고, Seedance가 트럭을 그리거나 건물을 휘었다).
+ */
+export const VIDEO_MOVES = [
+  { id: "auto", label: "AI가 고르기", line: "" },
+  { id: "forward", label: "앞으로 다가가기", line: "The camera moves forward gently and continuously for the whole clip, a short but clearly visible distance, never rushing. Not a flat zoom: near and far things shift against each other (parallax)." },
+  { id: "back", label: "뒤로 멀어지기", line: "The camera moves slowly backward for the whole clip, a clearly visible distance, showing more of the place around it. Not a flat zoom: near and far things shift against each other (parallax)." },
+  { id: "side", label: "옆으로 흐르기", line: "The camera glides sideways steadily for the whole clip, a clearly visible distance. Not a flat zoom: near and far things shift against each other (parallax)." },
+  { id: "rise", label: "위로 떠오르기", line: "The camera rises slowly upward for the whole clip, a clearly visible distance, showing the place from a little higher." },
+  { id: "down", label: "위에서 아래로 훑기", line: "The camera tilts slowly downward for the whole clip, from the top of the scene toward the bottom." },
+  { id: "hold", label: "고정 (김·물·불만 움직임)", line: "The camera holds its position for the whole clip; only what moves by itself (steam, water, flames) moves." },
+] as const;
+
+export type VideoMoveId = (typeof VIDEO_MOVES)[number]["id"];
+
+/** What each photo kind adds besides the camera move (steam, steady lamps, still curtains, no falling leaves). */
+const TYPE_EFFECTS: Record<string, string> = {
+  hotspring: "The steam already over the water keeps rising and drifting the whole clip and never fades away; the water ripples. Curtains and blinds stay completely still, no wind.",
+  pool: "Only the water surface ripples gently. The light stays exactly as in the photo. Curtains and blinds stay completely still, no wind.",
+  night: "Every light stays steady at the same brightness, no flicker or blinking.",
+  fire: "The charcoal glows and pulses red, small flames flicker and light smoke rises.",
+  kiln: "The charcoal pile glows and pulses red, small flames flicker across the top.",
+  food: "Everything on the table stays exactly as in the photo: no new dishes, bowls, cups or food, no steam or smoke. Curtains and blinds stay completely still, no wind.",
+  interior: "Curtains completely still, no wind.",
+  view: "Trees and plants stay still, no leaves or petals fall or float. Snow or rain already falling may keep falling.",
+  nature: "Trees stay still, no leaves or petals fall or float. Water and waves move naturally; snow or rain already falling may keep falling.",
+};
+
+/** The motion line for a hand-picked move, or null when the AI's own line should be used. */
+export function pickedMoveLine(move: string | undefined, type: PromptTypeId): string | null {
+  const line = VIDEO_MOVES.find((m) => m.id === move)?.line;
+  return line ? [line, TYPE_EFFECTS[type] ?? ""].filter(Boolean).join(" ") : null;
+}
+
 const PEOPLE_PATTERN = /사람|인물|가족|커플|아이|부모|친구|모델/;
 
 /** Vague listing names ("CAVERN") fall back to the AI photo group, then to the safest near-still motion. */
