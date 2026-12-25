@@ -190,7 +190,8 @@ async function refSheet(project: Project): Promise<{ reel: RefReel; photo: Photo
 }
 function refBlock(ref: { reel: RefReel } | null): string {
   if (!ref) return "";
-  return `\nThe image labelled "index ${REF_INDEX}" is NOT one of our photos: it is a sheet of the reference reel (the best-performing reel about this same stay), its cuts numbered in yellow, in order:\n${refShotLines(ref.reel, 24)}\nFollow how the reference shows each selling point (what people or hands do, where the camera is) when you choose and describe our photos.`;
+  return `\nThe image labelled "index ${REF_INDEX}" is NOT one of our photos: it is a sheet of the reference reel (the best-performing reel about this same stay), its cuts numbered in yellow, in order:\n${refShotLines(ref.reel, 24)}\nFollow how the reference shows each selling point (what people or hands do, where the camera is) when you choose and describe our photos.
+Count the people in the reference too: if its cuts show nobody (empty places only), answer "none" for every photo of ours (a "hand" only when the reference itself shows a hand holding a cup or towel); if it shows people in only a few cuts, use "family" only for the same kind of moments.`;
 }
 
 const SCENE_PLAN = (lines: string, familyLeft: number, ref = "") => `You decide who appears in each photo of a Korean family-travel reel, from the script line it plays under and what the photo shows.
@@ -209,6 +210,17 @@ const scenePlanSchema = z.object({
   missing: z.array(z.string().max(120)).max(6).default([]),
   photos: z.array(z.object({ index: z.number().int().min(0), people: z.enum(["none", "door", "hand", "family", "photo"]), action: z.string().max(300).default(""), doorType: z.enum(["hinged", "sliding"]).optional() })),
 });
+
+/** 레퍼런스 장면표에서 사람이 나오는 컷 수 (손만 나오는 컷은 빼고). 장면표가 없으면 null. */
+export function refPeopleCuts(reel: RefReel | undefined): number | null {
+  if (!reel?.shots?.length) return null;
+  // 「조명」의 명·「사람 없음」은 사람이 아니다
+  const person = /사람|여성|남성|여자|남자|아이|엄마|아빠|가족|커플|친구|부부|아들|딸|손님|\d\s?명|[한두세네]\s?명/;
+  return reel.shots.filter((s) => {
+    const text = `${s.action ?? ""} ${s.scene ?? ""}`.replace(/사람\s?(없|X|x)\S*/g, "");
+    return person.test(text) && !/^(오른|왼)?손|손바닥|손만/.test((s.action ?? "").trim());
+  }).length;
+}
 
 /** 메이 12/25: 가족(얼굴 나오는 사람) 컷은 한 편에 2장까지 — 클로드 코드 규칙(가족 컷 1~2장)과 같게. */
 const FAMILY_PER_REEL = 2;
@@ -242,10 +254,24 @@ export async function planScenePeople(projectId: string, assetIds: string[]): Pr
   // 메이 12/21 「이 칸은 기본 사람이고 장소만(사람없음) 선택하면 사람이 안 나오게」: 카드에서 「장소만」을 고른 사진은 건드리지 않는다
   // 메이 12/25: 카드에서 직접 고른 사람(등장인물·폰 촬영 등, AI가 정한 적 없는 것)도 그대로 둔다
   const todo = project.assets.filter((a) => assetIds.includes(a.id) && a.people !== "none" && !(a.people && a.sceneFor === undefined) && sceneLineOf(project, a.id) && a.sceneFor !== sceneLineOf(project, a.id));
-  if (!todo.length || !visionReady(settings)) return project;
+  if (!todo.length) return project;
+  // 메이 12/25 「장소만(사람 없이)」: AI에게 묻지 않고 모두 사람 없는 장소 컷으로
+  if (project.style.peopleMode === "place") {
+    const ids = new Set(todo.map((a) => a.id));
+    return updateProject(projectId, (p) => ({
+      ...p,
+      assets: p.assets.map((a) =>
+        ids.has(a.id) ? { ...a, people: "none" as const, sceneHand: false, sceneDoor: undefined, sceneAction: undefined, sceneFor: sceneLineOf(p, a.id) } : a,
+      ),
+    }));
+  }
+  if (!visionReady(settings)) return project;
   // 메이 12/25 「적재적소에만 사람을 — 모든 장면에 사람이 다 들어가면 어떡해」: 우리 클로드 규칙대로 가족 컷은 한 편에 2장까지.
   // 겨울 이미지 한꺼번에 만들기는 사진을 한 장씩 부르므로, 이미 가족으로 정해진 다른 사진을 세어서 남은 수만 준다.
-  const familyLeft = Math.max(0, FAMILY_PER_REEL - project.assets.filter((a) => !todo.includes(a) && a.people === "family" && sceneLineOf(project, a.id)).length);
+  // 「자동(레퍼런스대로)」: 레퍼런스에서 사람이 나온 컷 수만큼(최대 2) — 소노벨 청송처럼 사람 없는 레퍼런스면 0장 (클로드 규칙 people-follow-ref)
+  const refPeople = refPeopleCuts(refReelFor(project.product));
+  const cap = project.style.peopleMode === "auto" && refPeople !== null ? Math.min(FAMILY_PER_REEL, refPeople) : FAMILY_PER_REEL;
+  const familyLeft = Math.max(0, cap - project.assets.filter((a) => !todo.includes(a) && a.people === "family" && sceneLineOf(project, a.id)).length);
   const photos: Photo[] = [];
   const listed: string[] = [];
   for (const [index, asset] of todo.entries()) {
@@ -262,7 +288,9 @@ export async function planScenePeople(projectId: string, assetIds: string[]): Pr
   let raw: unknown = null;
   try {
     const ref = await refSheet(project);
-    raw = extractJson(await askVision(settings, ref ? [...photos, ref.photo] : photos, SCENE_PLAN(listed.join("\n"), familyLeft, refBlock(ref))));
+    // 「사람 넣기」를 고르면 레퍼런스에 사람이 없어도 어울리는 사진(1~2장)엔 가족을 넣는다 — 레퍼런스의 사람 수는 따르지 않는다
+    const refText = refBlock(ref) + (project.style.peopleMode === "people" && familyLeft > 0 ? `\nThe creator chose to show people: put "family" in the ${familyLeft === 1 ? "one photo" : `${familyLeft} photos`} where a person doing something fits best, even if the reference shows nobody.` : "");
+    raw = extractJson(await askVision(settings, ref ? [...photos, ref.photo] : photos, SCENE_PLAN(listed.join("\n"), familyLeft, refText)));
   } catch {
     return project;
   }

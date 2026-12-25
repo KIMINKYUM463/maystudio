@@ -12,7 +12,10 @@ function mergeAssets(current: Project["assets"], patch: NonNullable<ProjectPatch
       // 「영상만 다시」를 되살리지 않게 (메이 12/11)
       ...((p.revision ?? 0) === (asset.revision ?? 0)
         ? { review: p.review ?? asset.review, reviewFixes: p.reviewFixes ?? asset.reviewFixes, reviewNote: p.reviewNote ?? asset.reviewNote }
-        : {}) }];
+        : {}),
+      // 메이 12/25 「직접 가족을 선택했다면 3개째라도 가족이 나오게」: 카드에서 사람을 직접 바꾸면 AI 장면 계획 표시를 지운다
+      // → planScenePeople이 다시는 이 사진을 바꾸지 않고(가족 2장 제한에도 안 걸림), 고른 그대로 이미지·영상에 쓴다
+      ...(p.people && p.people !== asset.people ? { sceneFor: undefined, sceneAction: undefined, sceneHand: undefined } : {}) }];
   });
   return [...ordered, ...byId.values()];
 }
@@ -37,7 +40,12 @@ function mergeScenes(current: Scene[], next: Scene[], assetIds: Set<string>): Sc
 }
 
 export function applyProjectPatch(project: Project, patch: ProjectPatch): Project {
-  const assets = patch.assets ? mergeAssets(project.assets, patch.assets) : project.assets;
+  const merged = patch.assets ? mergeAssets(project.assets, patch.assets) : project.assets;
+  // 메이 12/25: 「사람」(자동·사람 넣기·장소만)을 바꾸면 AI가 정해 둔 사람은 지우고 다음 만들기 때 새 기준으로 다시 정한다 (직접 고른 사진은 그대로)
+  const modeChanged = patch.style?.peopleMode !== undefined && patch.style.peopleMode !== project.style.peopleMode;
+  const assets = modeChanged
+    ? merged.map((a) => (a.sceneFor !== undefined ? { ...a, people: undefined, sceneFor: undefined, sceneAction: undefined, sceneHand: undefined, sceneDoor: undefined } : a))
+    : merged;
   const assetIds = new Set(assets.map((a) => a.id));
   const scenes = patch.scenes ? mergeScenes(project.scenes, patch.scenes, assetIds) : project.scenes;
   return {
