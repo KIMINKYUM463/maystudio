@@ -213,6 +213,11 @@ const scenePlanSchema = z.object({
 
 /** 레퍼런스 장면표에서 사람이 나오는 컷 수 (손만 나오는 컷은 빼고). 장면표가 없으면 null. */
 export function refPeopleCuts(reel: RefReel | undefined): number | null {
+  return refPeopleShots(reel)?.length ?? null;
+}
+
+/** The reference shots that show people (scene — what they do), for telling the AI where the reel put them. */
+export function refPeopleShots(reel: RefReel | undefined): string[] | null {
   if (!reel?.shots?.length) return null;
   // 「조명」의 명·「사람 없음」은 사람이 아니다
   const person = /사람|여성|남성|여자|남자|아이|엄마|아빠|가족|커플|친구|부부|아들|딸|손님|\d\s?명|[한두세네]\s?명/;
@@ -220,7 +225,7 @@ export function refPeopleCuts(reel: RefReel | undefined): number | null {
     // 장면 글에는 「가족탕」「키즈룸」처럼 시설 이름이 섞이므로 「action」 칸에 적힌 사람만 센다 (장면표는 사람이 있으면 action에 「여성 1명」처럼 적는다)
     const text = `${s.action ?? ""} ${/(여성|남성|여자|남자|사람들|커플|부부|\d\s?명)/.test(s.scene ?? "") ? s.scene : ""}`.replace(/사람\s?(없|X|x)\S*|가족탕|가족실|가족룸/g, "");
     return person.test(text) && !/^(오른|왼)?손|손바닥|손만/.test((s.action ?? "").trim());
-  }).length;
+  }).map((s) => `${s.scene}${s.action ? ` — ${s.action}` : ""}`);
 }
 
 /** 메이 12/25: 가족(얼굴 나오는 사람) 컷은 한 편에 2장까지 — 클로드 코드 규칙(가족 컷 1~2장)과 같게. */
@@ -290,7 +295,9 @@ export async function planScenePeople(projectId: string, assetIds: string[]): Pr
   try {
     const ref = await refSheet(project);
     // 「사람 넣기」를 고르면 레퍼런스에 사람이 없어도 어울리는 사진(1~2장)엔 가족을 넣는다 — 레퍼런스의 사람 수는 따르지 않는다
-    const refText = refBlock(ref) + (project.style.peopleMode === "people" && familyLeft > 0 ? `\nThe creator chose to show people: put "family" in the ${familyLeft === 1 ? "one photo" : `${familyLeft} photos`} where a person doing something fits best, even if the reference shows nobody.` : "");
+    // 「자동」: 레퍼런스에 사람이 나온 컷이 있으면 그 장면과 닮은 우리 사진에 가족을 넣는다 (메이 12/25 한성: 레퍼런스는 가족탕 옆에 사람이 있는데 0장이 나왔다)
+    const refPeopleLines = project.style.peopleMode === "auto" && familyLeft > 0 ? (refPeopleShots(refReelFor(project.product)) ?? []) : [];
+    const refText = refBlock(ref) + (refPeopleLines.length ? `\nThe reference reel shows people in these shots: ${refPeopleLines.slice(0, 4).join(" / ")}. If one of our photos shows the same kind of place (e.g. the bath, the bed, the barbecue), answer "family" for it with a similar action — at most ${familyLeft === 1 ? "one photo" : `${familyLeft} photos`}.` : "") + (project.style.peopleMode === "people" && familyLeft > 0 ? `\nThe creator chose to show people: put "family" in the ${familyLeft === 1 ? "one photo" : `${familyLeft} photos`} where a person doing something fits best, even if the reference shows nobody.` : "");
     raw = extractJson(await askVision(settings, ref ? [...photos, ref.photo] : photos, SCENE_PLAN(listed.join("\n"), familyLeft, refText)));
   } catch {
     return project;
