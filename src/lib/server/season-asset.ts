@@ -156,6 +156,7 @@ export async function startSeasonImage(id: string, assetId: string): Promise<Sea
     hasPeople: assetShowsPeople(checked),
     familyMembers: settings.familyMembers,
     momSleeves: settings.momSleeves,
+    faceHidden: settings.familyFaceHidden,
     hasFamilyPhoto: Boolean(familyPhoto),
     look: refLook(refReelFor(project.product)),
   });

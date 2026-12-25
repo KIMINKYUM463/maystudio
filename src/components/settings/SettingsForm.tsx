@@ -439,6 +439,13 @@ export function SettingsForm() {
             <Field label="소매 (손이 나올 때)" hint="비워 두면 계절에 맞춰 자동(겨울 두꺼운 니트·여름 린넨 반팔 등). 적으면 계절과 상관없이 이 옷으로 나와요" htmlFor="momSleeves">
               <input id="momSleeves" className={inputClass} maxLength={80} placeholder="비우면 계절에 맞게 자동" {...text("momSleeves")} />
             </Field>
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" className="mt-0.5 size-4" checked={Boolean(form.familyFaceHidden)} onChange={(e) => set("familyFaceHidden", e.target.checked)} />
+              <span>
+                <span className="font-semibold">얼굴 안 나오게 (뒷모습)</span>
+                <span className="block text-xs text-muted">켜면 사람이 나오는 컷은 뒷모습·어깨 너머·멀리서만 나와요. 얼굴을 안 보이는 채널(여자 혼자 등)에 쓰세요.</span>
+              </span>
+            </label>
             <p className="text-xs text-muted">사진은 이미지를 만들 때만 AI에 같이 보내요. 위 글은 아래 「저장하기」를 눌러야 저장돼요.</p>
           </div>
         </div>

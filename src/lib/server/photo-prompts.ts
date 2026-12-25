@@ -298,7 +298,9 @@ export async function planScenePeople(projectId: string, assetIds: string[]): Pr
     // 「자동」: 레퍼런스에 사람이 나온 컷이 있으면 그 장면과 닮은 우리 사진에 가족을 넣는다 (메이 12/25 한성: 레퍼런스는 가족탕 옆에 사람이 있는데 0장이 나왔다)
     const refPeopleLines = project.style.peopleMode === "auto" && familyLeft > 0 ? (refPeopleShots(refReelFor(project.product)) ?? []) : [];
     const refText = refBlock(ref) + (refPeopleLines.length ? `\nThe reference reel shows people in these shots: ${refPeopleLines.slice(0, 4).join(" / ")}. If one of our photos shows the same kind of place (e.g. the bath, the bed, the barbecue), answer "family" for it with a similar action — at most ${familyLeft === 1 ? "one photo" : `${familyLeft} photos`}.` : "") + (project.style.peopleMode === "people" && familyLeft > 0 ? `\nThe creator chose to show people: put "family" in the ${familyLeft === 1 ? "one photo" : `${familyLeft} photos`} where a person doing something fits best, even if the reference shows nobody.` : "");
-    raw = extractJson(await askVision(settings, ref ? [...photos, ref.photo] : photos, SCENE_PLAN(listed.join("\n"), familyLeft, refText)));
+    // 메이 12/25 「뒷모습만 쓸 때」: 얼굴 없는 채널이면 동작 문장도 뒷모습으로
+    const faceText = settings.familyFaceHidden ? "\nThis channel never shows faces: write every family action seen from behind, over the shoulder or far away (e.g. \"the mother seen from behind, sitting at the edge of the bath looking out the window\"), never facing the camera." : "";
+    raw = extractJson(await askVision(settings, ref ? [...photos, ref.photo] : photos, SCENE_PLAN(listed.join("\n"), familyLeft, refText + faceText)));
   } catch {
     return project;
   }

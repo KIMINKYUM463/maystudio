@@ -609,6 +609,8 @@ export const settingsSchema = z.object({
   familyPhotoFile: z.string().optional(),
   familyMembers: z.string().max(120).default(""),
   momSleeves: z.string().max(80).default(""),
+  /** 메이 12/25 「뒷모습만 쓸 때」: 얼굴 없는 채널(여자 혼자 등) — 사람 컷은 뒷모습·어깨 너머·멀리만, 얼굴은 안 보이게. */
+  familyFaceHidden: z.boolean().default(false),
   /** Last uploaded channel logo (DATA_DIR-relative); new projects start with a copy of it. */
   brandLogoFile: z.string().optional(),
   /** Reel collection (Meta Business Discovery): other channels' reel views for 오늘 터진 릴스. */
