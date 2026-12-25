@@ -50,7 +50,7 @@ export function isIndoorLabel(label = ""): boolean {
  * The scene line only sets the mood; it must never add buildings, signs or objects the stay does not have.
  */
 export type PeopleMode = "none" | "pov" | "family" | "photo";
-export type PeopleOptions = { door?: "hinged" | "sliding"; hand?: boolean; action?: string; label?: string; place?: "indoor" | "outdoor"; people?: PeopleMode; hasPeople?: boolean; familyMembers?: string; momSleeves?: string; hasFamilyPhoto?: boolean; season?: ConcreteSeason; look?: "dusk" | "night" };
+export type PeopleOptions = { door?: "hinged" | "sliding"; hand?: boolean; action?: string; label?: string; place?: "indoor" | "outdoor"; people?: PeopleMode; hasPeople?: boolean; familyMembers?: string; momSleeves?: string; faceHidden?: boolean; hasFamilyPhoto?: boolean; season?: ConcreteSeason; look?: "dusk" | "night" };
 
 /** What everyone added to a photo wears, by the reel's season (메이 12/22 겨울인데 아빠 반팔). */
 const SEASON_CLOTHES: Record<ConcreteSeason, string> = {
@@ -103,7 +103,9 @@ export function peopleLines(opts: PeopleOptions = {}): string[] {
   if (opts.people === "family")
     return [
       opts.hasFamilyPhoto
-        ? `Add the Korean (East Asian) people from the second attached photo${opts.familyMembers?.trim() ? ` (${opts.familyMembers.trim()})` : ""} naturally into this place, enjoying it. Keep each person's face, hair, glasses, hair ties and body exactly like in the second photo; do not change who they are.`
+        ? opts.faceHidden
+          ? `Add the Korean (East Asian) people from the second attached photo${opts.familyMembers?.trim() ? ` (${opts.familyMembers.trim()})` : ""} naturally into this place, enjoying it. Keep each person's hair, hair ties, body shape and clothes style exactly like in the second photo so they are clearly the same people.`
+          : `Add the Korean (East Asian) people from the second attached photo${opts.familyMembers?.trim() ? ` (${opts.familyMembers.trim()})` : ""} naturally into this place, enjoying it. Keep each person's face, hair, glasses, hair ties and body exactly like in the second photo; do not change who they are.`
         : `Add Korean (East Asian) travelers${opts.familyMembers?.trim() ? ` (${opts.familyMembers.trim()})` : ""} naturally into this place, enjoying it.`,
       // 메이 12/14 「인물 나올 때 꼭 한국인」
       "Every person in the picture is Korean (East Asian) — never Western or other-looking people.",
@@ -119,7 +121,10 @@ export function peopleLines(opts: PeopleOptions = {}): string[] {
       doing,
       "Like an ordinary phone photo the mother took of her family: candid, an action in progress (eating, playing, walking, fishing, relaxing) — nobody poses and nobody looks at the camera. Real body proportions, the place stays exactly the same around them.",
       // 메이 12/21 「계속 뒷모습으로 나오지 않게 — 부자연스럽고 AI 같아」
-      "Show their faces naturally from the front or side (three-quarter view) as they do it — never everyone turned away with their backs to the camera.",
+      // 메이 12/25 「뒷모습만 쓸 때」: 얼굴 없는 채널은 반대로 — 얼굴이 보이면 안 된다
+      opts.faceHidden
+        ? "Their faces must NOT be visible: show them from behind or over the shoulder, or far away and small, the head turned away toward what they are looking at or doing (the view, the water, the table). Hair, back and clothes are visible; no face, no profile with eyes and nose, nobody turns toward the camera."
+        : "Show their faces naturally from the front or side (three-quarter view) as they do it — never everyone turned away with their backs to the camera.",
       indoor,
     ];
   return ["NO people, NO hands. Do not add any person, even far away."];
