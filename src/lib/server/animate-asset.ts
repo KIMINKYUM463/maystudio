@@ -7,7 +7,7 @@ import { buildVideoPrompt, detectPromptType, finalVideoPrompt, labelHints, picke
 import type { Project } from "../types";
 import { NARRATION_TAIL_SEC, sceneDurationSec } from "../video/props";
 import { deleteProjectFile, inspectImage, saveVideoClip } from "./assets";
-import { assetVideoPeople, resolveSeason } from "../script/season-prompts";
+import { assetVideoPeople, needsNewImageFirst, OTHER_PEOPLE_VIDEO_BLOCK, resolveSeason } from "../script/season-prompts";
 import { smoothClip } from "./video-smooth";
 import { fixText } from "../script/review-fixes";
 import { callProvider } from "./llm";
@@ -141,6 +141,7 @@ export async function startAssetAnimate(
   const asset = project.assets.find((a) => a.id === assetId);
   if (!asset) throw new BadRequestError("사진을 찾을 수 없습니다.");
   if (asset.animateJobId) return { project, status: "processing" };
+  if (!options.fromDraft && needsNewImageFirst(asset)) throw new BadRequestError(OTHER_PEOPLE_VIDEO_BLOCK);
   const type = PROMPT_TYPE_IDS.has(options.promptType ?? "") ? (options.promptType as PromptTypeId) : detectPromptType(asset.label, asset.group);
   // A photo set to 「우리 가족」 has people in it now, so the clip must not be told "no people" (메이 12/10);
   // a photo that already shows people keeps them (메이 12/21).

@@ -17,7 +17,7 @@ import { quoteFromNotes } from "@/lib/review-quote";
 import { refLook, refReelFor } from "@/lib/stay-ref";
 import { CLIP_COST_USD, OMNI_MODEL_ID, DEFAULT_REPLICATE_MODEL, KRW_PER_USD, RETIRED_REPLICATE_MODELS, SEASON_IMAGE_COST_USD, STEAM_COVER_COST_USD } from "@/lib/replicate-models";
 import { isHotWaterLabel, isPoolLabel, buildSeasonPrompt, assetPeople, assetShowsPeople,
-  isOtherPeoplePhoto, assetVideoPeople, isSharedBath, resolveSeason, SEASON_LABELS, type PeopleMode } from "@/lib/script/season-prompts";
+  isOtherPeoplePhoto, needsNewImageFirst, OTHER_PEOPLE_VIDEO_BLOCK, assetVideoPeople, isSharedBath, resolveSeason, SEASON_LABELS, type PeopleMode } from "@/lib/script/season-prompts";
 import { replicateReady, visionReady } from "@/lib/settings-view";
 import { CATEGORIES, MAX_ASSETS, SEASONS, type Category, type Product, type Project, type Season } from "@/lib/types";
 import { animatePath, AssetVideoClip, keepPolling, REPLICATE_KEEP_NOTICE, stopAnimate, VIDEO_ACCEPT, waitForAnimate, type AnimateResult } from "./AssetVideoClip";
@@ -319,6 +319,12 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
       fixes = Object.fromEntries((res?.jobs ?? []).map((j) => [j.assetId, j.fix]));
     }
     if (targets.length === 0) return;
+    // 메이 12/26: 쿠팡 사진 속 남(광고 모델)은 새 이미지를 먼저 — 영상으로 바로 보내지 않는다
+    if (kind === "video" && targets.some((a) => needsNewImageFirst(a))) {
+      const n = targets.filter((a) => needsNewImageFirst(a)).length;
+      toast.error(`${OTHER_PEOPLE_VIDEO_BLOCK} (해당 사진 ${n}장)`);
+      return;
+    }
     setFlowSending(kind);
     try {
       // 메이 12/16: 장면에 손으로 넣은 사진은 AI 영상 프롬프트가 없다 → 보내기 전에 AI가 사진을 보고 써 둔다

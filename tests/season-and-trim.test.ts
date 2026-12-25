@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createEmptyProject } from "@/lib/project-factory";
-import { buildSeasonPrompt, isIndoorLabel, isOtherPeoplePhoto, resolveSeason } from "@/lib/script/season-prompts";
+import { buildSeasonPrompt, isIndoorLabel, isOtherPeoplePhoto, needsNewImageFirst, resolveSeason } from "@/lib/script/season-prompts";
 import { parseSilences, speechWindow } from "@/lib/server/audio-trim";
 
 describe("resolveSeason", () => {
@@ -108,5 +108,14 @@ describe("쿠팡 사진 속 남 바꾸기 (메이 12/26 주렁주렁)", () => {
     expect(isOtherPeoplePhoto({ fromReview: true })).toBe(true);
     expect(isOtherPeoplePhoto({ label: "상세 사진" })).toBe(true);
     expect(isOtherPeoplePhoto({ label: "내 사진" })).toBe(false);
+  });
+});
+
+describe("쿠팡 사진 영상 전 새 이미지 안내 (메이 12/26)", () => {
+  it("사람 있는 쿠팡 사진은 새 이미지 전엔 영상 막기, 새 이미지 뒤·직접 올린 사진은 통과", () => {
+    expect(needsNewImageFirst({ label: "상세 사진", hasPeople: true })).toBe(true);
+    expect(needsNewImageFirst({ label: "상세 사진", hasPeople: true, preSeasonFile: "assets/a.jpg" })).toBe(false);
+    expect(needsNewImageFirst({ label: "상세 사진", hasPeople: false })).toBe(false);
+    expect(needsNewImageFirst({ label: "내 사진", hasPeople: true })).toBe(false);
   });
 });
