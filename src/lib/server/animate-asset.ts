@@ -153,13 +153,14 @@ export async function startAssetAnimate(
     ? (await callProvider(settings, PROMPT_KO_TO_ENGLISH, ownKo, false).catch(() => ownKo)).replace(/\s+/g, " ").trim().slice(0, 500)
     : "";
   const picked = pickedMoveLine(asset.videoMove, type);
+  const hide = settings.familyFaceHidden;
   const base = own
-    ? finalVideoPrompt(own, people)
+    ? finalVideoPrompt(own, people, hide)
     : picked
-      ? finalVideoPrompt(picked, people)
+      ? finalVideoPrompt(picked, people, hide)
       : asset.videoPrompt && !options.promptType
-      ? finalVideoPrompt(asset.videoPrompt, people)
-      : buildVideoPrompt(type, people);
+      ? finalVideoPrompt(asset.videoPrompt, people, hide)
+      : buildVideoPrompt(type, people, hide);
   // 카드의 「AI 영상 다시 만들기」도 검수 고칠 점(버튼·메모)을 넣는다 (메이 12/11: 바로 다시 만들기 눌렀는데 적용되냐)
   let fix = options.fix?.trim() ?? "";
   if (!fix && (asset.review === "video" || asset.review === "image")) {
