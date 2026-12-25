@@ -15,7 +15,7 @@ import { planMediaUpload } from "@/lib/media-pair";
 import { animateTargets, type PhotoGroup } from "@/lib/photo-groups";
 import { quoteFromNotes } from "@/lib/review-quote";
 import { refLook, refReelFor } from "@/lib/stay-ref";
-import { CLIP_COST_USD, DEFAULT_REPLICATE_MODEL, KRW_PER_USD, RETIRED_REPLICATE_MODELS, SEASON_IMAGE_COST_USD, STEAM_COVER_COST_USD } from "@/lib/replicate-models";
+import { CLIP_COST_USD, OMNI_MODEL_ID, DEFAULT_REPLICATE_MODEL, KRW_PER_USD, RETIRED_REPLICATE_MODELS, SEASON_IMAGE_COST_USD, STEAM_COVER_COST_USD } from "@/lib/replicate-models";
 import { isHotWaterLabel, isPoolLabel, buildSeasonPrompt, assetPeople, assetShowsPeople, assetVideoPeople, isSharedBath, resolveSeason, SEASON_LABELS, type PeopleMode } from "@/lib/script/season-prompts";
 import { replicateReady, visionReady } from "@/lib/settings-view";
 import { CATEGORIES, MAX_ASSETS, SEASONS, type Category, type Product, type Project, type Season } from "@/lib/types";
@@ -131,6 +131,9 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
   const fileInput = useRef<HTMLInputElement>(null);
   const { product, assets } = project;
   const canReplicate = replicateReady(settings);
+  // 메이 12/25: 설정 모델이 Gemini Omni면 버튼·안내에 「제미나이」로 (Replicate 아님)
+  const omniVideo = settings?.replicateModel === OMNI_MODEL_ID;
+  const videoApiLabel = omniVideo ? "제미나이 API" : "리플리케이트 API";
   // Season images run on the Gemini key (Nano Banana 3) and fall back to Replicate.
   const canSeason = Boolean(settings?.configured.geminiKey) || canReplicate;
 
@@ -1090,13 +1093,13 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                 onClick={() => void animateAll(pickedAssets)}
                 loading={batching}
                 disabled={uploading || pickedAssets.length === 0}
-                title={`한 장에 약 $${clipCost} (약 ${Math.round(clipCost * KRW_PER_USD)}원) · Replicate 요금`}
+                title={`한 장에 약 $${clipCost} (약 ${Math.round(clipCost * KRW_PER_USD)}원) · ${omniVideo ? "제미나이" : "Replicate"} 요금`}
               >
-                AI 영상 (리플리케이트 API)
+                AI 영상 ({videoApiLabel})
                 {pickedAssets.length > 0 ? ` · 약 ${Math.round(pickedAssets.length * clipCost * KRW_PER_USD).toLocaleString("ko-KR")}원` : ""}
               </Button>
             ) : (
-              <p className="text-xs text-faint">설정에 Replicate 키를 넣으면 쓸 수 있어요</p>
+              <p className="text-xs text-faint">{omniVideo ? "설정에 Gemini 키를 넣으면 쓸 수 있어요" : "설정에 Replicate 키를 넣으면 쓸 수 있어요"}</p>
             )}
             <Button
               size="sm"
@@ -1114,7 +1117,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                 <p className="font-bold text-warning">다시</p>
                 {canReplicate && reviewMarked.some((a) => a.review === "video") ? (
                   <Button size="sm" loading={redoing === "replicate"} disabled={busy || Boolean(redoing)} onClick={() => void redoReviewed("replicate")}>
-                    「영상만 다시」 표시한 컷 Replicate로
+                    「영상만 다시」 표시한 컷 {omniVideo ? "제미나이로" : "Replicate로"}
                   </Button>
                 ) : (
                   <span />
@@ -1127,7 +1130,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
           </div>
           {pickedAssets.length === 0 ? <p className="mt-2 text-xs text-faint">사진을 눌러 고르면 버튼이 켜져요.</p> : null}
         </div>
-        {canReplicate || canSeason ? (
+        {(canReplicate || canSeason) && !omniVideo ? (
           <p className="mb-3 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs font-semibold text-warning">
             ⚠️ {REPLICATE_KEEP_NOTICE}
           </p>
@@ -1692,6 +1695,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                       asset={asset}
                       editor={editor}
                       canReplicate={canReplicate}
+                      apiLabel={videoApiLabel}
                       locked={busy}
                       hasFamilyPhoto={Boolean(settings?.familyPhotoFile)}
                       alwaysOpen

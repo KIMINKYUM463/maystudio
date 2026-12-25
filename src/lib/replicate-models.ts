@@ -6,6 +6,8 @@ export const DEFAULT_REPLICATE_MODEL = "bytedance/seedance-1-pro-fast";
  */
 export const SEEDANCE_FAST = "bytedance/seedance-1-pro-fast";
 export const SEEDANCE_FAST_USD_PER_SEC = 0.025;
+/** 메이 12/25: Replicate가 아니라 설정의 Gemini 키로 만드는 모델 */
+export const OMNI_MODEL_ID = "google/gemini-omni-1.2-flash";
 
 export const REPLICATE_I2V_MODELS = [
   {
@@ -22,6 +24,12 @@ export const REPLICATE_I2V_MODELS = [
     id: "kwaivgi/kling-v2.5-turbo-pro",
     label: "Kling 2.5 Turbo",
     hint: "고화질 · 5초 · Flow에 가까운 움직임 (비쌈)",
+  },
+  {
+    // 메이 12/25: Replicate가 아니라 설정의 Gemini 키로 만든다 (결제 연결된 키만). 3초 720p 테스트 약 $0.22.
+    id: "google/gemini-omni-1.2-flash",
+    label: "Gemini Omni 1.2 Flash (제미나이 키)",
+    hint: "720p · 3초부터 · 소리 포함 · 설정의 Gemini 키로 만들어요(결제 연결된 키만) · 3초 1개 약 300원",
   },
 ] as const;
 
@@ -43,6 +51,8 @@ export const CLIP_COST_USD: Record<string, number> = {
   "wan-video/wan-2.2-i2v-fast": 0.05,
   "bytedance/seedance-1-lite": 0.18,
   "kwaivgi/kling-v2.5-turbo-pro": 0.35,
+  // 3초 720p: 영상 17,376토큰 × $12/1M + 입력·생각 ≈ $0.22 (메이 12/25 실제 1개)
+  "google/gemini-omni-1.2-flash": 0.22,
 };
 export const KRW_PER_USD = 1400;
 /** Season image, per image: Gemini Nano Banana 3 ≈ $0.034 (our Google Cloud runs). Replicate nano-banana fallback ≈ $0.039. */

@@ -23,9 +23,11 @@ import {
   missingOutputMessage,
   outputFileUrl,
   cancelPrediction,
+  modelIdFor,
   type Prediction,
 } from "./replicate";
 import { getProject, getSettings, projectFilePath, updateProject } from "./store";
+import { forgetOmniJob, isOmniJob, isOmniModel, omniJob, startOmniJob } from "./gemini-omni";
 
 /** Seedance 1 Pro Fast clips start exactly on the photo → the editor uses them from frame 0 (no 0.5s lead trim). */
 function startsOnPhoto(prediction: Prediction): boolean {
@@ -180,6 +182,16 @@ export async function startAssetAnimate(
   // Replicate가 못 읽었다. 영상은 720p라 세로 1920px이면 충분 → 그 이하로 줄여서 보낸다
   const vertical = await shrinkStill(cropped).catch(() => cropped);
   const still = imageDataUri(vertical, vertical === bytes ? asset.file : "still.jpg");
+  // 메이 12/25: Gemini Omni 1.2 Flash = 설정의 Gemini 키로 (Replicate 아님). 끝 장면 지정 없이 사진 + 프롬프트.
+  if (isOmniModel(modelIdFor(settings))) {
+    const jpeg = await sharp(vertical).jpeg({ quality: 90 }).toBuffer().catch(() => vertical);
+    const jobId = startOmniJob(settings, jpeg, "image/jpeg", prompt, clipSecondsFor(project, assetId));
+    const started = await setJob(id, assetId, jobId);
+    return {
+      project: await updateProject(id, (p) => ({ ...p, assets: p.assets.map((a) => (a.id === assetId ? { ...a, animateFromDraft: fromDraft } : a)) })).catch(() => started),
+      status: "starting",
+    };
+  }
   // 사람 없는 장소 컷: 마지막 장면도 원본 사진 → 차·사람이 들어와 머무는 영상이 안 나온다 (메이 12/13 자갈 마당 트럭)
   const prediction = await createI2vPrediction(settings, still, prompt, people === "none" ? still : undefined, {
     durationSec: clipSecondsFor(project, assetId),
@@ -203,6 +215,18 @@ export async function stopAssetAnimate(id: string, assetId: string): Promise<Ani
   if (!asset) throw new BadRequestError("사진을 찾을 수 없습니다.");
   const jobId = asset.animateJobId;
   if (!jobId) return { project, status: asset.videoFile ? "succeeded" : "failed" };
+  if (isOmniJob(jobId)) {
+    const job = omniJob(jobId);
+    forgetOmniJob(jobId);
+    if (job?.status === "succeeded") {
+      try {
+        return { project: await attachClip(id, assetId, jobId, job.buffer), status: "succeeded" };
+      } catch {
+        /* fall through: free the photo */
+      }
+    }
+    return { project: await setJob(id, assetId, undefined), status: "failed", error: "멈췄어요. 다시 만들 수 있어요." };
+  }
   const prediction = await getPrediction(settings, jobId).catch(() => null);
   if (prediction?.status === "succeeded") {
     const url = outputFileUrl(prediction.output);
@@ -226,6 +250,18 @@ export async function pollAssetAnimate(id: string, assetId: string): Promise<Ani
   if (!asset.animateJobId) {
     if (asset.videoFile) return { project, status: "succeeded" };
     return { project, status: "failed", error: "진행 중인 영상 작업이 없어요." };
+  }
+  if (isOmniJob(asset.animateJobId)) {
+    const jobId = asset.animateJobId;
+    const job = omniJob(jobId);
+    if (job?.status === "processing") return { project, status: "processing" };
+    forgetOmniJob(jobId);
+    if (job?.status === "succeeded") return { project: await attachClip(id, assetId, jobId, job.buffer), status: "succeeded" };
+    return {
+      project: await setJob(id, assetId, undefined),
+      status: "failed",
+      error: job?.error ?? "만들던 제미나이 영상이 끊겼어요(페이지를 닫았거나 앱을 다시 켰어요). 다시 만들어 주세요.",
+    };
   }
   const prediction = await getPrediction(settings, asset.animateJobId);
   if (prediction.status === "succeeded") {

@@ -300,8 +300,8 @@ export function SettingsForm() {
 
       <Card>
         <SectionTitle
-          title="사진을 AI 영상으로 (Replicate)"
-          description="숙소 사진을 몇 초짜리 움직이는 영상으로 바꿔요. 자막·로고는 자동으로 위에 얹혀요. 만든 만큼 Replicate 요금이 나가요."
+          title="사진을 AI 영상으로"
+          description="숙소 사진을 몇 초짜리 움직이는 영상으로 바꿔요. 자막·로고는 자동으로 위에 얹혀요. 만든 만큼 Replicate 요금이 나가요(제미나이 키 모델은 제미나이 요금)."
         />
         <Field label="모델" hint={REPLICATE_I2V_MODELS.find((m) => m.id === form.replicateModel)?.hint} htmlFor="replicateModel">
           <select
