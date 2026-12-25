@@ -298,7 +298,10 @@ export async function planScenePeople(projectId: string, assetIds: string[]): Pr
     // 「자동」: 레퍼런스에 사람이 나온 컷이 있으면 그 장면과 닮은 우리 사진에 가족을 넣는다 (메이 12/25 한성: 레퍼런스는 가족탕 옆에 사람이 있는데 0장이 나왔다)
     const refPeopleLines = project.style.peopleMode === "auto" && familyLeft > 0 ? (refPeopleShots(refReelFor(project.product)) ?? []) : [];
     const refText = refBlock(ref) + (refPeopleLines.length ? `\nThe reference reel shows people in these shots: ${refPeopleLines.slice(0, 4).join(" / ")}. If one of our photos shows the same kind of place (e.g. the bath, the bed, the barbecue), answer "family" for it with a similar action — at most ${familyLeft === 1 ? "one photo" : `${familyLeft} photos`}.` : "") + (project.style.peopleMode === "people" && familyLeft > 0 ? `\nThe creator chose to show people: put "family" in the ${familyLeft === 1 ? "one photo" : `${familyLeft} photos`} where a person doing something fits best, even if the reference shows nobody.` : "");
-    raw = extractJson(await askVision(settings, ref ? [...photos, ref.photo] : photos, SCENE_PLAN(listed.join("\n"), familyLeft, refText)));
+    // 메이 12/25 「뒷모습만 쓸 때」: 얼굴 없는 채널이면 동작 문장도 뒷모습으로
+    // 메이 12/25 「2번째 사진은 너무 이상하지 않냐」: 방에 가족 넷이 벽을 보고 앉았다 → 한 사람이 창·풍경·물 쪽을 향할 때만, 아니면 손 컷
+    const faceText = settings.familyFaceHidden ? "\nThis channel never shows faces. Choose \"family\" only for a photo where ONE person seen from behind looks natural because they face something real in it: a window with a view, a view outside, a bath or pool, a doorway they walk through (e.g. \"the mother seen from behind, standing at the window looking out at the snowy view\"). For a room whose view is a blank wall or just beds, answer \"hand\" (a first-person shot: her hand on the duvet, a cup) or \"none\" instead." : "";
+    raw = extractJson(await askVision(settings, ref ? [...photos, ref.photo] : photos, SCENE_PLAN(listed.join("\n"), familyLeft, refText + faceText)));
   } catch {
     return project;
   }

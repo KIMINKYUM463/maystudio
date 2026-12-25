@@ -357,6 +357,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                 hasPeople: assetShowsPeople(asset),
                 familyMembers: settings?.familyMembers,
                 momSleeves: settings?.momSleeves,
+                faceHidden: settings?.familyFaceHidden,
                 hasFamilyPhoto: peopleMode === "family" && Boolean(familyRef),
                 look: refLook(refReelFor(project.product)),
               })
