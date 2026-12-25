@@ -75,8 +75,9 @@ export async function synthesize(text: string, voice: Voice, settings: Settings,
     });
   }
   if (voice.provider === "fishaudio") {
-    // Free developer tier model (s3-pro-free), as on the live site. Speed goes in prosody (0.5~2.0).
-    return fetchAudio("https://api.fish.audio/v1/tts", {
+    // Free developer tier model (s3-pro-free), as on the live site. 12/25 수강생: 무료 모델이 prosody.speed를 막음(400)
+    // → 기본 속도로 읽게 하고 속도는 받은 뒤 ffmpeg atempo로 맞춘다 (volume만 보내면 통과).
+    const read = await fetchAudio("https://api.fish.audio/v1/tts", {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", model: "s3-pro-free" },
       body: JSON.stringify({
@@ -86,9 +87,11 @@ export async function synthesize(text: string, voice: Voice, settings: Settings,
         mp3_bitrate: 128,
         latency: "normal",
         normalize: true,
-        prosody: { speed: voice.speed, volume: 0 },
+        prosody: { volume: 0 },
       }),
     });
+    const speed = voice.speed || 1;
+    return Math.abs(speed - 1) > 0.01 ? joinRanges(read, [{ start: 0, end: await audioDurationSec(read) }], speed) : read;
   }
   if (voice.provider === "typecast") {
     return fetchAudio("https://api.typecast.ai/v1/text-to-speech", {
@@ -390,7 +393,7 @@ async function fishTakeWithTimings(full: string, project: Project, settings: Set
       mp3_bitrate: 128,
       latency: "normal",
       normalize: true,
-      prosody: { speed: project.voice.speed, volume: 0 },
+      prosody: { volume: 0 },
     }),
     signal: AbortSignal.timeout(180_000),
   });
@@ -413,8 +416,8 @@ async function fishTakeWithTimings(full: string, project: Project, settings: Set
     .flatMap(([, c]) => c.segments.map((s) => ({ text: s.text, start: s.start + c.offset, end: s.end + c.offset })));
   const times = chunks.length ? charTimesFromSegments(full, segments) : null;
   if (!times) throw new Error("음성 시간 정보가 대본과 맞지 않아요.");
-  // Fish Audio already read at the chosen speed (prosody), so nothing is sped up afterwards.
-  return { take: Buffer.concat(chunks), ...times, tempo: 1 };
+  // 무료 모델은 속도 지정이 안 돼서(12/25) 기본 속도로 읽힌다 → 자를 때 다른 공급자처럼 atempo로 맞춘다.
+  return { take: Buffer.concat(chunks), ...times, tempo: project.voice.speed || 1 };
 }
 
 async function narrateElevenLabsJoined(project: Project, settings: Settings): Promise<Project> {
