@@ -8,7 +8,8 @@ import { saveImageAsset } from "./assets";
  * 쿠팡에 없는 레퍼런스 핵심 장면 사진(서해금빛열차 족욕 등)을 미리 넣어 둔다 (메이 12/22).
  * 공공누리 제1유형 · CC BY/BY-SA 사진은 출처가 캡션에 자동으로 붙는다. refOnly 사진은 참고만(늘 새로 그림).
  */
-type Extra = { file: string; label: string; credit?: NonNullable<Asset["credit"]>; refOnly?: boolean };
+/** seller: 쿠팡 판매 페이지(상세 설명)에서 잘라 둔 사진, people: 사진에 사람(광고 모델)이 있다 → 새 이미지에서 다른 사람으로 (메이 12/26 주렁주렁). */
+type Extra = { file: string; label: string; credit?: NonNullable<Asset["credit"]>; refOnly?: boolean; seller?: boolean; people?: boolean };
 
 /** 이용 조건이 확인 안 된 사진(refOnly)은 참고만 — 그대로 내보내지 않고 늘 새로 그린다, 출처 줄에도 안 넣는다 (메이 12/22). */
 const REF_ONLY_REDRAW_KO =
@@ -47,7 +48,14 @@ export async function saveExtraPhotos(projectId: string, link: string, max: numb
     out.push(
       photo.refOnly
         ? { ...asset, scenery: false, faceChecked: true, imagePromptKo: REF_ONLY_REDRAW_KO }
-        : { ...asset, credit: photo.credit, scenery: false, faceChecked: true },
+        : {
+            ...asset,
+            credit: photo.credit,
+            scenery: false,
+            faceChecked: true,
+            ...(photo.seller ? { fromSeller: true } : {}),
+            ...(photo.people !== undefined ? { hasPeople: photo.people } : {}),
+          },
     );
   }
   return out;
