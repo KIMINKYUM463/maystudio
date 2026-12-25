@@ -1,3 +1,4 @@
+import { OMNI_MODEL_ID } from "./replicate-models";
 import { SECRET_SETTING_KEYS, type Settings, type Voice } from "./types";
 
 export const MASK = "••••";
@@ -71,6 +72,8 @@ export function coupangReady(settings: MaskedSettings | null): boolean {
 }
 
 export function replicateReady(settings: MaskedSettings | null): boolean {
+  // Gemini Omni 1.2 Flash는 Replicate 토큰 없이 Gemini 키로 만든다 (메이 12/25)
+  if (settings?.replicateModel === OMNI_MODEL_ID) return Boolean(settings.configured.geminiKey);
   return Boolean(settings?.configured.replicateKey);
 }
 

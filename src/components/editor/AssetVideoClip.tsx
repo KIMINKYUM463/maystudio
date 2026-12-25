@@ -74,6 +74,7 @@ export function AssetVideoClip({
   asset,
   editor,
   canReplicate,
+  apiLabel = "리플리케이트 API",
   locked = false,
   hasFamilyPhoto = false,
   alwaysOpen = false,
@@ -82,6 +83,8 @@ export function AssetVideoClip({
   asset: Asset;
   editor: StepProps["editor"];
   canReplicate: boolean;
+  /** 버튼 옆 표시: 리플리케이트 API, 설정이 Gemini Omni면 제미나이 API (메이 12/25) */
+  apiLabel?: string;
   locked?: boolean;
   /** 설정에 「우리 가족」 사진이 있으면 「가족이 나오게」는 그 가족으로 고정한다 (메이 12/14). */
   hasFamilyPhoto?: boolean;
@@ -285,9 +288,9 @@ export function AssetVideoClip({
           {canReplicate ? (
             <>
               <Button size="sm" variant="primary" onClick={() => void startReplicate()} loading={busy || Boolean(asset.animateJobId)} disabled={locked}>
-                {asset.videoFile ? "AI 영상 다시 만들기" : "AI 영상으로 만들기"}
+                {asset.videoFile ? "AI 영상 다시 만들기" : "AI 영상으로 만들기"} ({apiLabel})
               </Button>
-              <p className="text-[11px] font-semibold text-warning">⚠️ {REPLICATE_KEEP_NOTICE}</p>
+              {apiLabel === "제미나이 API" ? null : <p className="text-[11px] font-semibold text-warning">⚠️ {REPLICATE_KEEP_NOTICE}</p>}
             </>
           ) : (
             <p className="text-[11px] text-faint">
