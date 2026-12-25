@@ -47,7 +47,9 @@ const SAME_PEOPLE =
   // 메이 12/15 「첫 화면 사람이 끝까지 그 자리에 있으면 어떡해」: 움직임은 자유롭게, 사라지거나 옷이 바뀌는 것만 막는다
   " People may move naturally as described (walk, swim, play), but nobody vanishes or turns into someone else, and everyone keeps the clothes they wear in the first frame." +
   // 메이 12/25 「뒷모습 나오는 거였는데 왜 돌아봐?」: 뒷모습 사진 속 아이가 영상 중간에 카메라 쪽으로 돌아앉았다
-  " Everyone keeps facing the same way as in the first frame: a person seen from behind stays seen from behind and never turns around toward the camera.";
+  " Everyone keeps facing the same way as in the first frame: a person seen from behind stays seen from behind and never turns around toward the camera." +
+  // 메이 12/26 재시험: 뒷모습 아이가 욕조에서 일어나 내려오며 옆모습이 됐다 → 뒷모습인 사람은 자세·자리 그대로, 작은 동작만
+  " A person seen from behind keeps the same pose and spot the whole clip (sitting stays sitting, standing stays standing) with only small natural movements such as a slight head tilt or a hand in the water.";
 const FACE_HIDDEN =
   "Faces are never shown: every person is seen only from behind, over the shoulder or far away, and nobody turns toward the camera the whole clip.";
 
@@ -183,7 +185,7 @@ export function buildVideoPrompt(type: PromptTypeId, withPeople: boolean | Video
 
 const PHOTO_GUARD =
   // 메이 12/10 「왜 이렇게 흔들려」: smooth gimbal-like camera, never a walking bob or handheld wobble.
-  "One continuous shot from the very first frame, no cuts. Smooth, steady camera like a gimbal or dolly: no shaking, no bobbing, no wobble. Indoors no snow or rain falls inside; weather only outside the windows. Light, sky and time of day stay exactly as in the photo (a night photo stays night with a dark sky). The view through the windows is a real 3D place that shifts naturally with the camera (parallax, depth), not a flat picture; nothing new appears there. Keep the photo exactly as it is: same layout, shapes and colours; straight lines stay straight; no added people, buildings, objects or text.";
+  "One continuous shot from the very first frame, no cuts. Smooth, steady camera like a gimbal or dolly: no shaking, no bobbing, no wobble. Indoors no snow or rain falls inside; weather only outside the windows. Light, sky and time of day stay exactly as in the photo (a night photo stays night with a dark sky). Windows, blinds and curtains stay exactly as in the photo: no blinds or curtains appear or disappear. The view through the windows is a real 3D place that shifts naturally with the camera (parallax, depth), not a flat picture; nothing new appears there. Keep the photo exactly as it is: same layout, shapes and colours; straight lines stay straight; no added people, buildings, objects or text.";
 
 /** The prompt sent to Flow / Replicate for a photo with an AI-written motion line (asset.videoPrompt) + 메이's guard line. */
 /**
