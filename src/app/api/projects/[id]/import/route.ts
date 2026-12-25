@@ -1,7 +1,9 @@
 import { BadRequestError, readJsonBody, route } from "@/lib/server/http";
 import { blurNewFaces } from "@/lib/server/face-blur";
 import { downloadImages, fetchProductPage, parseHelperPage, type DownloadFailures } from "@/lib/server/importer";
-import { getProject, getSettings, updateProject } from "@/lib/server/store";
+import { getProject, getSettings, projectFilePath, updateProject } from "@/lib/server/store";
+import { createHash } from "node:crypto";
+import fs from "node:fs/promises";
 import { visionReady } from "@/lib/server/photo-classify";
 import { pickBestPhotos } from "@/lib/server/photo-pick";
 import { pickRoomByReference } from "@/lib/server/room-pick";
@@ -57,7 +59,8 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
   const picked = smartPick
     ? await pickBestPhotos(id, downloaded, listingSlots, settings)
     : { kept: downloaded.slice(0, listingSlots), spare: downloaded.slice(listingSlots) };
-  const listing = picked.kept;
+  // 메이 12/25 한성 호텔: 「가져오기」를 두 번 누르면 같은 사진 7장이 또 들어와 장면에 같은 사진이 두 번 쓰였다 — 이미 있는 사진은 다시 넣지 않는다
+  const listing = await withoutRepeats(id, project.assets.map((a) => a.file), picked.kept);
   const reviews = reviewWanted
     ? (await downloadImages(id, result.reviewImages!, slots - listing.length, fails)).map((a) => ({ ...a, fromReview: true }))
     : [];
@@ -116,3 +119,22 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
     },
   });
 });
+
+async function fileHash(projectId: string, file: string): Promise<string | null> {
+  const bytes = await fs.readFile(projectFilePath(projectId, file)).catch(() => null);
+  return bytes ? createHash("sha1").update(bytes).digest("hex") : null;
+}
+
+/** New photos minus the ones the project already has (same bytes) and minus repeats inside the batch. */
+async function withoutRepeats<T extends { file: string }>(projectId: string, existing: string[], fresh: T[]): Promise<T[]> {
+  if (!fresh.length) return fresh;
+  const seen = new Set((await Promise.all(existing.map((f) => fileHash(projectId, f)))).filter(Boolean));
+  const kept: T[] = [];
+  for (const asset of fresh) {
+    const hash = await fileHash(projectId, asset.file);
+    if (hash && seen.has(hash)) continue;
+    if (hash) seen.add(hash);
+    kept.push(asset);
+  }
+  return kept;
+}
