@@ -123,7 +123,7 @@ export function peopleLines(opts: PeopleOptions = {}): string[] {
       // 메이 12/21 「계속 뒷모습으로 나오지 않게 — 부자연스럽고 AI 같아」
       // 메이 12/25 「뒷모습만 쓸 때」: 얼굴 없는 채널은 반대로 — 얼굴이 보이면 안 된다
       opts.faceHidden
-        ? "Their faces must NOT be visible: show them from behind or over the shoulder, or far away and small, the head turned away toward what they are looking at or doing (the view, the water, the table). Hair, back and clothes are visible; no face, no profile with eyes and nose, nobody turns toward the camera."
+        ? "Their faces must NOT be visible. Show only ONE person (two at most), seen from behind as they do something natural that faces away from the camera: walking into the room toward the window, standing at the window looking out at the view, stepping into the bath, sitting at the window seat. They always face something real in this photo (a window, the view, the doorway, the water) — never a blank wall, never everyone sitting with their backs to the camera on the beds. Hair, back and clothes are visible; no face, no profile with eyes and nose, nobody turns toward the camera."
         : "Show their faces naturally from the front or side (three-quarter view) as they do it — never everyone turned away with their backs to the camera.",
       indoor,
     ];
