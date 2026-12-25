@@ -170,15 +170,16 @@ export function swapPeoplePrompt(season: ConcreteSeason, opts: PeopleOptions = {
   const who =
     opts.people === "family"
       ? opts.hasFamilyPhoto
-        ? `Replace every person in this photo with the Korean (East Asian) people from the second attached photo${opts.familyMembers?.trim() ? ` (${opts.familyMembers.trim()})` : ""} — only the ones this moment needs (one or two of them, or the whole family for a family moment). Keep each person's face, hair, glasses and hair ties exactly like in the second photo.`
-        : `Replace every person in this photo with a Korean (East Asian) family${opts.familyMembers?.trim() ? ` (${opts.familyMembers.trim()})` : ""} — only the ones this moment needs.`
-      : "Replace every person in this photo with completely different Korean (East Asian) travelers: different faces, different hairstyles and different clothes, the same number of people or fewer.";
+        ? `Replace every person in this photo with the Korean (East Asian) people from the second attached photo${opts.familyMembers?.trim() ? ` (${opts.familyMembers.trim()})` : ""} — only the ones this moment needs (one or two of them, or the whole family for a family moment), with none of the original people's headbands, animal ears or hats. Keep each person's face, hair, glasses and hair ties exactly like in the second photo.`
+        : `Replace every person in this photo with a Korean (East Asian) family${opts.familyMembers?.trim() ? ` (${opts.familyMembers.trim()})` : ""} — only the ones this moment needs, bare heads with no headbands, animal ears or hats.`
+      : "Replace every person in this photo with completely different Korean (East Asian) travelers, with bare heads: NO headbands, NO animal ears, NO hats or hair accessories at all. Different faces, different hairstyles and different clothes, the same number of people or fewer.";
   const faces = opts.faceHidden
     ? "Their faces are NOT visible: seen from behind or over the shoulder, nobody turns toward the camera."
     : "Faces seen naturally from the front or side; nobody poses and nobody looks at the camera.";
   return [
     `${who}${doing}`,
-    "None of the original people's faces, hairstyles or clothes may remain.",
+    // 메이 12/26 웹 테스트: 얼굴·옷은 바뀌었는데 토끼·개구리 머리띠가 그대로 남아 광고 모델처럼 보였다
+    "None of the original people's faces, hairstyles, clothes or accessories may remain: no headbands, animal-ear or character headbands, hats, caps, hair clips, glasses, bags, lanyards or name tags from the original photo. The new people wear their own plain everyday things.",
     faces,
     isSwimLabel(opts.label) ? "This is a swimming/bathing place: everyone wears swimwear (long-sleeve rash guards)." : SEASON_CLOTHES[season],
     opts.place === "outdoor" ? `Season outside: ${SEASON_LOOKS[season]}.` : "",
