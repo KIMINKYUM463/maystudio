@@ -6,6 +6,7 @@ import { toast } from "@/components/toast";
 import { errorMessage } from "@/lib/client/api";
 import { newRoomId, phoneSendReady, startPhoneSend, type SendFile, type SendStatus } from "@/lib/client/phone-send";
 import { qrSvg } from "@/lib/client/qr";
+import { isPhone } from "@/lib/client/save-file";
 
 const noop = () => () => {};
 const mb = (n: number) => `${(n / 1024 / 1024).toFixed(1)}MB`;
@@ -23,7 +24,8 @@ export function PhoneSendButton({ videoUrl, thumbUrl, caption, pinned, fileBase 
   const stopRef = useRef<(() => void) | null>(null);
 
   // 서버에서 그릴 땐 없음, 브라우저에서만 확인 (웹사이트판에만 있다)
-  const ready = useSyncExternalStore(noop, phoneSendReady, () => false);
+  // 휴대폰에서 만든 영상은 QR이 필요 없다(PhoneShareButton이 바로 보냄)
+  const ready = useSyncExternalStore(noop, () => phoneSendReady() && !isPhone(), () => false);
   useEffect(() => () => stopRef.current?.(), []);
   if (!ready) return null;
 

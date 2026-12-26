@@ -10,9 +10,25 @@ export function safeName(name: string): string {
   return name.replace(BAD, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "파일";
 }
 
+export const isPhone = () => typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
+// 메이 12/26 「갤럭시는 저장 버튼이 없어」: 안드로이드 공유 창엔 "저장"이 없다 → 안드로이드는 바로 내려받기(갤러리에 보임)
+export const isAndroid = () => typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
+
+/** Share sheet only (인스타·Edits로 보내기). Returns false when this phone can't share files. */
+export async function shareBlob(blob: Blob, name: string): Promise<boolean> {
+  const file = new File([blob], safeName(name), { type: blob.type || "application/octet-stream" });
+  if (typeof navigator.canShare !== "function" || !navigator.canShare({ files: [file] })) return false;
+  try {
+    await navigator.share({ files: [file] });
+  } catch (error) {
+    if ((error as DOMException)?.name !== "AbortError") throw error;
+  }
+  return true;
+}
+
 export async function saveBlob(blob: Blob, name: string): Promise<void> {
   const file = new File([blob], safeName(name), { type: blob.type || "application/octet-stream" });
-  const phone = typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
+  const phone = isPhone() && !isAndroid();
   if (phone && typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
     try {
       await navigator.share({ files: [file] });
