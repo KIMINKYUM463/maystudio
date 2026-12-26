@@ -6,7 +6,7 @@ import { CopyButton } from "@/components/CopyButton";
 import { toast } from "@/components/toast";
 import { openSettings } from "@/components/settings/SettingsDialog";
 import { coupangReady } from "@/lib/settings-view";
-import { Button, Card, inputClass, SectionTitle } from "@/components/ui";
+import { Button, buttonClass, Card, inputClass, SectionTitle } from "@/components/ui";
 import { api, errorMessage, shareLinkUrl, TRACKED_LINKS } from "@/lib/client/api";
 import type { Project } from "@/lib/types";
 import {
@@ -199,6 +199,13 @@ export function CopyStep({ project, editor, settings }: StepProps) {
             </span>
           </div>
         ) : null}
+        {/* 메이 12/26: 머닝 블록은 사이트에서 바로 못 만든다 → 위 링크 복사 + 머닝 페이지 목록 열기 */}
+        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
+          <a className={buttonClass({ variant: "primary", size: "sm" })} href="https://moneying.biz/my/multilink" target="_blank" rel="noreferrer">
+            머닝 등록하러 가기
+          </a>
+          <span className="text-xs text-faint">위 링크를 복사하고, 머닝에서 내 페이지에 블록을 만들어 붙여 넣어요.</span>
+        </div>
       </Card>
     </div>
   );
