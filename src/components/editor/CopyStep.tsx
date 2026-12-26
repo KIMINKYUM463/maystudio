@@ -180,7 +180,7 @@ export function CopyStep({ project, editor, settings }: StepProps) {
       </div>
 
       <Card>
-        <SectionTitle title="쿠팡 파트너스 수익링크 만들기" action={product.affiliateUrl ? <CopyButton text={product.affiliateUrl} /> : null} />
+        <SectionTitle title="쿠팡 파트너스 수익링크 만들기" />
         <input
           type="url"
           maxLength={2000}
@@ -200,11 +200,14 @@ export function CopyStep({ project, editor, settings }: StepProps) {
           </div>
         ) : null}
         {/* 메이 12/26: 머닝 블록은 사이트에서 바로 못 만든다 → 위 링크 복사 + 머닝 페이지 목록 열기 */}
-        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
-          <a className={buttonClass({ variant: "primary", size: "sm" })} href="https://moneying.biz/my/multilink" target="_blank" rel="noreferrer">
-            머닝 등록하러 가기
-          </a>
-          <span className="text-xs text-faint">위 링크를 복사하고, 머닝에서 내 페이지에 블록을 만들어 붙여 넣어요.</span>
+        <div className="mt-3 flex flex-col gap-2 border-t border-line pt-3">
+          <span className="text-xs text-faint">쿠팡 링크를 복사하고, 머닝에서 내 페이지에 블록을 만들어 붙여 넣으세요.</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <CopyButton text={product.affiliateUrl} label="쿠팡 링크 복사" />
+            <a className={buttonClass({ variant: "primary", size: "sm" })} href="https://moneying.biz/my/multilink" target="_blank" rel="noreferrer">
+              머닝 등록하러 가기
+            </a>
+          </div>
         </div>
       </Card>
     </div>
