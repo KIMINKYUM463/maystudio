@@ -130,11 +130,28 @@ export const SCRIPT_MODELS = {
 } as const;
 
 /** Settings with the provider's top model for script writing. */
-export function scriptSettings(settings: Settings): Settings {
-  return { ...settings, geminiModel: SCRIPT_MODELS.gemini, anthropicModel: SCRIPT_MODELS.anthropic, openaiModel: SCRIPT_MODELS.openai };
+export function scriptSettings(settings: Settings): ScriptSettings {
+  return {
+    ...settings,
+    geminiModel: SCRIPT_MODELS.gemini,
+    anthropicModel: SCRIPT_MODELS.anthropic,
+    openaiModel: SCRIPT_MODELS.openai,
+    // 메이 12/26: 메이 설치판(.env.local MAYSTUDIO_CLAUDE_CODE=1)은 대본을 이 컴퓨터의 Claude Code로 — 실패하면 다음 시도가 원래 AI
+    ...(process.env.MAYSTUDIO_CLAUDE_CODE === "1" ? { viaClaudeCode: true } : {}),
+  };
 }
 
-export async function callProvider(settings: Settings, system: string, user: string, json = true): Promise<string> {
+/** Script calls may go to the local Claude Code instead of an API (메이 설치판만). */
+export type ScriptSettings = Settings & { viaClaudeCode?: boolean };
+
+export async function callProvider(settings: ScriptSettings, system: string, user: string, json = true): Promise<string> {
+  if (settings.viaClaudeCode) {
+    const { callClaudeCode } = await import("./claude-code");
+    const started = Date.now();
+    const text = await callClaudeCode(system, json ? `${user}\n\n(Answer with one JSON object only, no other text.)` : user);
+    console.info(`[script] Claude Code ${((Date.now() - started) / 1000).toFixed(1)}s`);
+    return json ? text.replace(/^```(?:json)?\s*|\s*```$/g, "") : text;
+  }
   switch (activeProvider(settings)) {
     case "openai": {
       const data = (await postJson(
