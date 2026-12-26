@@ -88,7 +88,7 @@ export function ReceiveView() {
         <div className="flex flex-col gap-3">
           <p className="text-sm">
             {android
-              ? `다 받았어요! "영상 저장"을 누르면 휴대폰에 저장돼요. 갤러리 앱에서 볼 수 있어요.`
+              ? `다 받았어요! "영상 저장"을 누르면 휴대폰에 저장돼요. 갤러리 앱에서 볼 수 있어요. "인스타·Edits로 보내기"를 누르면 뜨는 창에서 Instagram이나 Edits를 고르면 돼요.`
               : `다 받았어요! 아래 버튼을 누르고 공유 창에서 "동영상 저장"을 골라 주세요.`}
           </p>
           {status.files.map((f) => (
@@ -101,7 +101,7 @@ export function ReceiveView() {
                 .filter((f) => f.type.startsWith("video/"))
                 .map((f) => (
                   <Button key={`share-${f.name}`} variant="secondary" onClick={() => void shareFile(f)}>
-                    인스타·카톡으로 바로 보내기
+                    인스타·Edits로 보내기
                   </Button>
                 ))
             : null}
