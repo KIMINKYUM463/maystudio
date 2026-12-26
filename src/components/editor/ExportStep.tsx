@@ -1,11 +1,10 @@
 "use client";
 
-import { CopyButton } from "@/components/CopyButton";
 import { PhoneSendButton } from "./PhoneSendButton";
 import { PhoneShareButton } from "./PhoneShareButton";
 import { useState } from "react";
 import { Button, buttonClass, Card, ProgressBar, SectionTitle, cx } from "@/components/ui";
-import { errorMessage, projectFileUrl, shortLinkUrl, TRACKED_LINKS } from "@/lib/client/api";
+import { errorMessage, projectFileUrl } from "@/lib/client/api";
 import { joinNarration, saveBlob, saveFromUrl } from "@/lib/client/save-file";
 import { toast } from "@/components/toast";
 import { hasDisclosure } from "@/lib/script/copy";
@@ -80,7 +79,6 @@ export function ExportStep({ project, renderer, goVoice }: StepProps & { rendere
   const [videoRetry, setVideoRetry] = useState(0);
   const videoUrl = render.status === "done" && render.outputFile ? projectFileUrl(project.id, render.outputFile, version) : null;
   const thumbUrl = render.thumbnailFile ? projectFileUrl(project.id, render.thumbnailFile, version) : null;
-  const slideUrls = videoUrl ? render.carouselFiles.map((file) => projectFileUrl(project.id, file, version)) : [];
   const tips = project.style.template === "review" ? REVIEW_UPLOAD_TIPS : UPLOAD_TIPS;
   const fileBase = (project.product.name || project.title).replace(/[\\/:*?"<>|\s]+/g, "_").slice(0, 40) || "travel_short";
   const save = (url: string, name: string) => void saveFromUrl(url, name).catch((error) => toast.error(errorMessage(error)));
@@ -96,7 +94,6 @@ export function ExportStep({ project, renderer, goVoice }: StepProps & { rendere
       setSavingVoice(false);
     }
   }
-  const link = project.product.affiliateUrl ? shortLinkUrl(project.id) : "";
 
   return (
     <div className="flex flex-col gap-5">
@@ -203,42 +200,9 @@ export function ExportStep({ project, renderer, goVoice }: StepProps & { rendere
         ) : null}
       </Card>
 
-      {slideUrls.length ? (
-        <Card>
-          <SectionTitle
-            title={`캐러셀 ${slideUrls.length}장 (4:5)`}
-            description="인스타그램에서 여러 장 게시물로 순서대로 올리세요. 1장이 표지예요."
-          />
-          <ul className="grid grid-cols-3 gap-2 sm:grid-cols-6">
-            {slideUrls.map((url, i) => (
-              <li key={url}>
-                <button type="button" className="block w-full" onClick={() => save(url, `${fileBase}_${String(i + 1).padStart(2, "0")}.jpg`)} title={`${i + 1}장 다운로드`}>
-                  {/* eslint-disable-next-line @next/next/no-img-element -- rendered output served by our own API */}
-                  <img src={url} alt={`캐러셀 ${i + 1}장`} className="aspect-[4/5] w-full rounded-lg bg-black object-cover" />
-                </button>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-2 text-xs text-faint">사진을 누르면 한 장씩 받아져요.</p>
-        </Card>
-      ) : null}
+      {/* 메이 12/26 「내보내기에서 캐러셀이 아직 들어있네?」: 캐러셀은 7단계(캐러셀)에서 만들고 받는다 */}
 
-      {TRACKED_LINKS ? (
-      <Card>
-        <SectionTitle
-          title="클릭 추적 링크"
-          description="DM·프로필 링크에 이 주소를 쓰면 대시보드에서 클릭 수를 볼 수 있어요. (배포 후 공개 주소에서 동작)"
-        />
-        {link ? (
-          <div className="flex items-center gap-2">
-            <code className="flex-1 truncate rounded-xl border border-line bg-surface-2 px-3 py-2 text-sm">{link}</code>
-            <CopyButton text={link} />
-          </div>
-        ) : (
-          <p className="text-sm text-faint">업로드 문구 탭에서 수익링크를 넣으면 만들어져요.</p>
-        )}
-      </Card>
-      ) : null}
+      {/* 메이 12/26 「클릭 추적 링크도 안 쓰니까 빼」 */}
 
       <Card>
         <SectionTitle title="업로드 체크리스트" />
