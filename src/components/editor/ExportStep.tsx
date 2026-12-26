@@ -238,6 +238,22 @@ export function ExportStep({ project, renderer, goVoice }: StepProps & { rendere
       </Card>
       ) : null}
 
+      {/* 메이 12/26: 머닝 블록은 사이트에서 바로 못 만든다 → 쿠팡 링크 복사 + 머닝 페이지 목록 열기 (PC에서 등록) */}
+      <Card>
+        <SectionTitle title="머닝에 링크 등록" description="쿠팡 링크를 복사하고 머닝에서 내 페이지에 블록을 만들어 붙여 넣으세요." />
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          {project.product.affiliateUrl ? (
+            <code className="flex-1 truncate rounded-xl border border-line bg-surface-2 px-3 py-2 text-sm">{project.product.affiliateUrl}</code>
+          ) : (
+            <p className="flex-1 text-sm text-faint">업로드 문구 탭에서 쿠팡 링크를 넣으면 여기서 복사할 수 있어요.</p>
+          )}
+          <CopyButton text={project.product.affiliateUrl} label="쿠팡 링크 복사" />
+          <a className={buttonClass({ variant: "primary", size: "sm" })} href="https://moneying.biz/my/multilink" target="_blank" rel="noreferrer">
+            머닝 등록하러 가기
+          </a>
+        </div>
+      </Card>
+
       <Card>
         <SectionTitle title="업로드 체크리스트" />
         <ol className="list-decimal space-y-1.5 pl-5 text-sm text-muted">
