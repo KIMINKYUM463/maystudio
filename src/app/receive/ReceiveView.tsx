@@ -30,6 +30,19 @@ async function saveToPhone(f: ReceivedFile) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
+function TextBox({ title, text }: { title: string; text: string }) {
+  if (!text.trim()) return null;
+  return (
+    <div className="flex flex-col gap-2 rounded-lg bg-surface-2 p-3">
+      <div className="flex items-center justify-between">
+        <span className="text-sm font-semibold">{title}</span>
+        <CopyButton text={text} label={`${title} 복사`} />
+      </div>
+      <p className="max-h-40 overflow-auto whitespace-pre-wrap text-xs text-muted">{text}</p>
+    </div>
+  );
+}
+
 export function ReceiveView() {
   const room = useSearchParams().get("r") ?? "";
   const [status, setStatus] = useState<ReceiveStatus>({ phase: "connecting" });
@@ -68,16 +81,9 @@ export function ReceiveView() {
               {f.type.startsWith("video/") ? "영상 저장" : "썸네일 저장"} ({mb(f.file.size)})
             </Button>
           ))}
-          {status.caption ? (
-            <div className="flex flex-col gap-2 rounded-lg bg-surface-2 p-3">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-semibold">캡션</span>
-                <CopyButton text={status.caption} label="캡션 복사" />
-              </div>
-              <p className="max-h-40 overflow-auto whitespace-pre-wrap text-xs text-muted">{status.caption}</p>
-            </div>
-          ) : null}
-          <p className="text-xs text-faint">인스타 앱 → + → 릴스에서 저장한 영상을 고르고, 캡션을 붙여 넣으면 돼요.</p>
+          <TextBox title="캡션" text={status.caption} />
+          <TextBox title="고정 댓글" text={status.pinned} />
+          <p className="text-xs text-faint">인스타 앱 → + → 릴스에서 저장한 영상을 고르고 캡션을 붙여 넣어요. 올린 뒤 댓글에 고정 댓글을 붙여 넣고 고정하면 돼요.</p>
         </div>
       ) : null}
     </Card>

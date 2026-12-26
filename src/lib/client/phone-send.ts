@@ -77,7 +77,7 @@ export type SendStatus =
   | { phase: "error"; message: string };
 
 /** PC side: waits in the room, then streams the files to whichever phone says hello. Returns a stop function. */
-export function startPhoneSend(room: string, files: SendFile[], caption: string, onStatus: (s: SendStatus) => void): () => void {
+export function startPhoneSend(room: string, files: SendFile[], texts: { caption: string; pinned: string }, onStatus: (s: SendStatus) => void): () => void {
   const sig = new SignalRoom(room);
   let pc: RTCPeerConnection | null = null;
   let stopped = false;
@@ -106,7 +106,7 @@ export function startPhoneSend(room: string, files: SendFile[], caption: string,
   };
 
   const pump = async (ch: RTCDataChannel) => {
-    ch.send(JSON.stringify({ meta: files.map((f) => ({ name: f.name, type: f.type, size: f.blob.size })), caption }));
+    ch.send(JSON.stringify({ meta: files.map((f) => ({ name: f.name, type: f.type, size: f.blob.size })), caption: texts.caption, pinned: texts.pinned }));
     let sent = 0;
     for (const [i, f] of files.entries()) {
       const buf = await f.blob.arrayBuffer();
@@ -150,7 +150,7 @@ export type ReceivedFile = { name: string; type: string; file: File };
 export type ReceiveStatus =
   | { phase: "connecting" }
   | { phase: "receiving"; got: number; total: number }
-  | { phase: "done"; files: ReceivedFile[]; caption: string }
+  | { phase: "done"; files: ReceivedFile[]; caption: string; pinned: string }
   | { phase: "error"; message: string };
 
 /** Phone side: says hello in the room, answers the PC's offer and collects the files. */
@@ -169,15 +169,17 @@ export function startPhoneReceive(room: string, onStatus: (s: ReceiveStatus) => 
     ch.binaryType = "arraybuffer";
     let meta: { name: string; type: string; size: number }[] = [];
     let caption = "";
+    let pinned = "";
     let parts: ArrayBuffer[] = [];
     let got = 0;
     const out: ReceivedFile[] = [];
     ch.onmessage = (m) => {
       if (typeof m.data === "string") {
-        const msg = JSON.parse(m.data) as { meta?: typeof meta; caption?: string; end?: number };
+        const msg = JSON.parse(m.data) as { meta?: typeof meta; caption?: string; pinned?: string; end?: number };
         if (msg.meta) {
           meta = msg.meta;
           caption = msg.caption ?? "";
+          pinned = msg.pinned ?? "";
           onStatus({ phase: "receiving", got: 0, total: meta.reduce((n, f) => n + f.size, 0) });
         } else if (typeof msg.end === "number") {
           const info = meta[msg.end];
@@ -186,7 +188,7 @@ export function startPhoneReceive(room: string, onStatus: (s: ReceiveStatus) => 
           if (out.length === meta.length) {
             finished = true;
             ch.send("ok");
-            onStatus({ phase: "done", files: out, caption });
+            onStatus({ phase: "done", files: out, caption, pinned });
           }
         }
         return;
