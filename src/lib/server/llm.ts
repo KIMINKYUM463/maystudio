@@ -157,7 +157,8 @@ export async function callProvider(settings: Settings, system: string, user: str
       const data = (await postJson(
         "https://api.anthropic.com/v1/messages",
         { model: settings.anthropicModel, max_tokens: 2000, system, messages: [{ role: "user", content: user }] },
-        { "x-api-key": settings.anthropicKey, "anthropic-version": "2023-06-01" },
+        // 메이 12/26: 웹사이트판은 이 코드가 브라우저 안에서 돈다 — 이 표시가 없으면 Anthropic이 브라우저 요청을 막는다(사전 확인 400)
+        { "x-api-key": settings.anthropicKey, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" },
       )) as { content?: Array<{ type: string; text?: string }> };
       return data.content?.find((c) => c.type === "text")?.text ?? "";
     }
