@@ -1,10 +1,11 @@
 "use client";
 
 import { openSettings } from "@/components/settings/SettingsDialog";
-import { useState, type DragEvent } from "react";
+import { useState, type DragEvent, type TouchEvent } from "react";
 import { toast } from "@/components/toast";
 import { Badge, Button, Card, Field, inputClass, SectionTitle, cx } from "@/components/ui";
 import { api, errorMessage, projectFileUrl } from "@/lib/client/api";
+import { startTouchDrag } from "@/lib/client/touch-drag";
 import { ScriptFrameDialog } from "./ScriptFrameDialog";
 import { FEATURED_FRAMES, SCRIPT_FRAME_INFO, SCRIPT_FRAMES } from "@/lib/script/script-frames";
 import { SCENE_DURATIONS } from "@/lib/script/generator";
@@ -524,6 +525,10 @@ const SHOT_MIME = "application/x-may-shot";
 function shotDrag(sceneId: string, index: number, onMoveShot: (from: ShotRef, to: ShotRef) => void, setOver: (v: boolean) => void) {
   return {
     draggable: true,
+    // 휴대폰: 꾹 눌러 끌기 (PC 끌기는 손가락으로 안 된다, 메이 12/26)
+    "data-touch-drop": JSON.stringify({ sceneId, index }),
+    style: { WebkitTouchCallout: "none", WebkitUserSelect: "none", userSelect: "none" } as const,
+    onTouchStart: (e: TouchEvent<HTMLElement>) => startTouchDrag(e, { sceneId, index } as ShotRef, onMoveShot),
     onDragStart: (e: DragEvent) => {
       e.dataTransfer.setData(SHOT_MIME, JSON.stringify({ sceneId, index }));
       e.dataTransfer.effectAllowed = "move";
