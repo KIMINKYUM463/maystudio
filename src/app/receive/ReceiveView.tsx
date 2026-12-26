@@ -1,0 +1,85 @@
+"use client";
+
+import { useSearchParams } from "next/navigation";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { CopyButton } from "@/components/CopyButton";
+import { Button, Card, ProgressBar, Spinner } from "@/components/ui";
+import { phoneSendReady, startPhoneReceive, type ReceivedFile, type ReceiveStatus } from "@/lib/client/phone-send";
+
+const noop = () => () => {};
+const mb = (n: number) => `${(n / 1024 / 1024).toFixed(1)}MB`;
+
+/** 휴대폰 사진첩에 넣기: 공유 창(아이폰 「동영상 저장」·갤럭시 「갤러리」), 안 되면 내려받기. */
+async function saveToPhone(f: ReceivedFile) {
+  const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+  if (nav.canShare?.({ files: [f.file] })) {
+    try {
+      await navigator.share({ files: [f.file] });
+      return;
+    } catch (error) {
+      if ((error as DOMException).name === "AbortError") return;
+    }
+  }
+  const url = URL.createObjectURL(f.file);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = f.name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+export function ReceiveView() {
+  const room = useSearchParams().get("r") ?? "";
+  const [status, setStatus] = useState<ReceiveStatus>({ phase: "connecting" });
+  const ready = useSyncExternalStore(noop, phoneSendReady, () => true);
+  useEffect(() => {
+    if (!room || !phoneSendReady()) return;
+    return startPhoneReceive(room, setStatus);
+  }, [room]);
+
+  if (!room) return <p className="py-20 text-center text-muted">컴퓨터 화면의 QR 코드를 휴대폰 카메라로 다시 찍어 주세요.</p>;
+  if (!ready) return <p className="py-20 text-center text-muted">이 브라우저에서는 받을 수 없어요. 기본 카메라로 QR을 찍어 사파리나 크롬에서 열어 주세요.</p>;
+
+  return (
+    <Card className="flex flex-col gap-4 p-5">
+      <h1 className="text-lg font-bold">컴퓨터에서 영상 받기</h1>
+      {status.phase === "connecting" ? (
+        <p className="flex items-center gap-2 text-sm text-muted">
+          <Spinner /> 컴퓨터와 연결하는 중이에요…
+        </p>
+      ) : null}
+      {status.phase === "receiving" ? (
+        <div className="flex flex-col gap-2">
+          <p className="text-sm">
+            받는 중… {mb(status.got)} / {mb(status.total)}
+          </p>
+          <ProgressBar value={status.total ? status.got / status.total : 0} />
+          <p className="text-xs text-faint">다 받을 때까지 이 화면을 켜 두세요.</p>
+        </div>
+      ) : null}
+      {status.phase === "error" ? <p className="text-sm text-danger">{status.message}</p> : null}
+      {status.phase === "done" ? (
+        <div className="flex flex-col gap-3">
+          <p className="text-sm">{`다 받았어요! 아래 버튼을 누르고 공유 창에서 "동영상 저장"(갤럭시는 "갤러리" 또는 "저장")을 골라 주세요.`}</p>
+          {status.files.map((f) => (
+            <Button key={f.name} variant={f.type.startsWith("video/") ? "primary" : "secondary"} onClick={() => void saveToPhone(f)}>
+              {f.type.startsWith("video/") ? "영상 저장" : "썸네일 저장"} ({mb(f.file.size)})
+            </Button>
+          ))}
+          {status.caption ? (
+            <div className="flex flex-col gap-2 rounded-lg bg-surface-2 p-3">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-semibold">캡션</span>
+                <CopyButton text={status.caption} label="캡션 복사" />
+              </div>
+              <p className="max-h-40 overflow-auto whitespace-pre-wrap text-xs text-muted">{status.caption}</p>
+            </div>
+          ) : null}
+          <p className="text-xs text-faint">인스타 앱 → + → 릴스에서 저장한 영상을 고르고, 캡션을 붙여 넣으면 돼요.</p>
+        </div>
+      ) : null}
+    </Card>
+  );
+}
