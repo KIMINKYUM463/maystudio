@@ -76,7 +76,7 @@ export function PhoneSendButton({ videoUrl, thumbUrl, caption, pinned, fileBase 
                 <p className="text-sm">휴대폰 기본 카메라로 이 QR을 찍고, 뜨는 주소를 눌러 주세요.</p>
               </>
             )}
-            {status.phase === "waiting" ? <p className="text-xs text-faint">보내는 동안 이 창을 닫지 마세요. 같은 와이파이면 가장 잘 돼요.</p> : null}
+            {status.phase === "waiting" ? <p className="text-xs text-faint">보내는 동안 이 창을 닫지 마세요. 와이파이가 달라도 돼요.</p> : null}
             {status.phase === "connecting" ? (
               <p className="flex items-center gap-2 text-sm text-muted">
                 <Spinner /> 휴대폰과 연결하는 중…
