@@ -111,32 +111,52 @@ export function startPhoneSend(room: string, files: SendFile[], texts: { caption
   let started = false;
   let relayTimer: ReturnType<typeof setTimeout> | undefined;
   const total = files.reduce((n, f) => n + f.blob.size, 0);
-  sig.onError = (message) => onStatus({ phase: "error", message });
+  // 찾기 서버와 중계 둘 다 막혔을 때만 오류를 보인다
+  let sigDown = false;
+  let relayDown = false;
+  const NET_ERR = "인터넷 연결이 막혀 있어요. 휴대폰 데이터(LTE)나 다른 인터넷으로 바꾼 뒤 QR을 다시 만들어 주세요.";
+  sig.onError = () => {
+    sigDown = true;
+    if (relayDown && !stopped) onStatus({ phase: "error", message: NET_ERR });
+  };
 
   const onReply = (data: unknown) => {
     if (data === "ok") onStatus({ phase: "done" });
   };
 
+  // 중계는 처음부터 열어 둔다: 찾기 서버(Supabase)가 막힌 망에서도 휴대폰과 만나게 (메이 12/26 가게 PC)
+  let relayReady = false;
   const goRelay = () => {
-    if (started || stopped || ws) return;
+    if (started || stopped || !ws || !relayReady) return;
     clearTimeout(relayTimer);
     pc?.close();
     sig.send({ kind: "relay" });
+    void pump(socketPipe(ws));
+  };
+  const openSendRelay = () => {
     const sock = openRelay(room, "send");
     ws = sock;
     sock.onopen = () => sock.send("hi");
-    sock.onmessage = (e) => {
-      if (e.data === "ready") void pump(socketPipe(sock));
-      else onReply(e.data);
+    sock.onerror = () => {
+      relayDown = true;
+      if (sigDown && !stopped) onStatus({ phase: "error", message: NET_ERR });
     };
-    sock.onerror = () => !stopped && onStatus({ phase: "error", message: "휴대폰과 연결하지 못했어요. 인터넷 연결을 확인하고 QR을 다시 찍어 주세요." });
+    sock.onmessage = (e) => {
+      if (e.data === "ready") {
+        relayReady = true;
+        if (!started) {
+          onStatus({ phase: "connecting" });
+          clearTimeout(relayTimer);
+          relayTimer = setTimeout(goRelay, pc ? DIRECT_WAIT : 3000);
+        }
+      } else onReply(e.data);
+    };
   };
+  openSendRelay();
 
   const begin = async () => {
+    if (started) return;
     pc?.close();
-    ws?.close();
-    ws = null;
-    started = false;
     clearTimeout(relayTimer);
     onStatus({ phase: "connecting" });
     const peer = new RTCPeerConnection({ iceServers: ICE });
@@ -152,7 +172,7 @@ export function startPhoneSend(room: string, files: SendFile[], texts: { caption
     ch.onmessage = (e) => onReply(e.data);
     await peer.setLocalDescription(await peer.createOffer());
     sig.send({ kind: "offer", sdp: peer.localDescription!.sdp });
-    relayTimer = setTimeout(goRelay, DIRECT_WAIT);
+    if (relayReady) relayTimer = setTimeout(goRelay, DIRECT_WAIT);
   };
 
   const pump = async (pipe: Pipe) => {
@@ -214,7 +234,13 @@ export function startPhoneReceive(room: string, onStatus: (s: ReceiveStatus) => 
   const peer = new RTCPeerConnection({ iceServers: ICE });
   let ws: WebSocket | null = null;
   let finished = false;
-  sig.onError = (message) => onStatus({ phase: "error", message });
+  let sigDown = false;
+  let relayDown = false;
+  const NET_ERR = "인터넷 연결이 막혀 있어요. 휴대폰 데이터(LTE)로 바꾼 뒤 QR을 다시 찍어 주세요.";
+  sig.onError = () => {
+    sigDown = true;
+    if (relayDown && !finished) onStatus({ phase: "error", message: NET_ERR });
+  };
   peer.onicecandidate = (e) => e.candidate && sig.send({ kind: "ice", candidate: e.candidate.toJSON() });
 
   // Same message format on both paths: JSON meta → binary chunks → JSON {end} per file.
@@ -266,24 +292,30 @@ export function startPhoneReceive(room: string, onStatus: (s: ReceiveStatus) => 
         await peer.setLocalDescription(await peer.createAnswer());
         sig.send({ kind: "answer", sdp: peer.localDescription!.sdp });
       } else if (s.kind === "ice") await peer.addIceCandidate(s.candidate).catch(() => {});
-      else if (s.kind === "relay" && !ws && !finished) {
-        peer.close();
-        const sock = openRelay(room, "recv");
-        ws = sock;
-        const handle = receiver((d) => sock.send(d));
-        sock.onopen = () => sock.send("ready");
-        sock.onmessage = (m) => handle(m.data);
-        sock.onerror = () => !finished && onStatus({ phase: "error", message: "컴퓨터와 연결하지 못했어요. 인터넷 연결을 확인하고 QR을 다시 찍어 주세요." });
-      } else if (s.kind === "bye" && !finished) onStatus({ phase: "error", message: "컴퓨터에서 보내기를 멈췄어요. 컴퓨터 화면에서 다시 시작해 주세요." });
+      else if (s.kind === "relay") peer.close();
+      else if (s.kind === "bye" && !finished) onStatus({ phase: "error", message: "컴퓨터에서 보내기를 멈췄어요. 컴퓨터 화면에서 다시 시작해 주세요." });
     } catch (error) {
       onStatus({ phase: "error", message: error instanceof Error ? error.message : String(error) });
     }
   };
   onStatus({ phase: "connecting" });
+  // 중계도 처음부터 열어 둔다 (찾기 서버가 막혀도 만날 수 있게)
+  const sock = openRelay(room, "recv");
+  ws = sock;
+  const handleRelay = receiver((d) => sock.send(d));
+  sock.onopen = () => sock.send("ready");
+  sock.onerror = () => {
+    relayDown = true;
+    if (sigDown && !finished) onStatus({ phase: "error", message: NET_ERR });
+  };
+  sock.onmessage = (m) => {
+    if (typeof m.data !== "string") peer.close();
+    handleRelay(m.data);
+  };
   const myId = newRoomId();
   sig.send({ kind: "hello", id: myId });
   // 컴퓨터가 아직 방에 안 들어왔을 수도 있어서 몇 번 더 부른다
-  const again = setInterval(() => !finished && !ws && peer.connectionState === "new" && sig.send({ kind: "hello", id: myId }), 3000);
+  const again = setInterval(() => !finished && peer.connectionState === "new" && sig.send({ kind: "hello", id: myId }), 3000);
   return () => {
     clearInterval(again);
     sig.close();
