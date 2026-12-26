@@ -448,7 +448,7 @@ async function fetchPage(url) {
   // 인기 숙소는 날짜마다 다 차 있을 때가 많다(드립앤드롭: 12/16·17·24 매진, 21 있음) → 날짜를 바꿔 더 (시간이 남는 만큼만)
   if (/\/tp\/products\//.test(url) && !/checkIn=/.test(url)) {
     for (const days of [11, 15, 22]) {
-      if (!result.ok || result.rooms || Date.now() + PAGE_TIMEOUT_MS + LOAD_TIMEOUT_MS > end) break
+      if (!result.ok || result.rooms || result.notStay || Date.now() + PAGE_TIMEOUT_MS + LOAD_TIMEOUT_MS > end) break
       const again = await fetchPageOnce(withStayDates(url, days))
       if (again.ok) result = again.rooms ? again : result
     }
@@ -568,13 +568,16 @@ async function fetchPageOnce(url) {
         func: () => {
           // 쿠팡: 상품 데이터 / 여기어때: Next.js 페이지 데이터(__NEXT_DATA__)
           const product = !!document.querySelector("#travel-detail-product-data, #__NEXT_DATA__, meta[property='og:title']")
-          const isStay = /\/tp\/products\//.test(location.pathname)
+          // 메이 12/26 주렁주렁: 입장권(TICKET)·투어도 /tp/products/ 주소라 객실 목록을 날짜 4개로 기다리다 1분 반이 걸렸다 → 숙소일 때만 기다린다
+          const type = (/"productType":"([A-Z_]+)"/.exec(document.querySelector("#travel-detail-product-data")?.textContent || "") || [])[1] || ""
+          const isStay = /\/tp\/products\//.test(location.pathname) && (!type || /STAY|ACCOMMODATION|LODGING|HOTEL/.test(type))
           const rooms = document.querySelectorAll(".lodging-room-result li.lodging-room").length
           const noRooms = /이용가능한 객실이 없어요/.test(document.body?.innerText || "")
           return {
             // 숙소 상품이면 객실 목록(또는 "객실 없음")이 뜰 때까지 기다린다
             ready: product && (!isStay || rooms > 0 || noRooms),
             rooms,
+            notStay: !isStay,
             html: document.documentElement.outerHTML,
             url: location.href,
             blocked: /보안 확인|자동입력 방지|Access Denied|로봇이 아닙니다|captcha/i.test(document.body?.innerText || ""),
@@ -601,7 +604,7 @@ async function fetchPageOnce(url) {
             /* 방 사진을 못 모아도 객실·가격은 이미 있다 */
           }
         }
-        return { ok: true, html: result.html, url: result.url, rooms: result.rooms }
+        return { ok: true, html: result.html, url: result.url, rooms: result.rooms, notStay: result.notStay }
       }
       await new Promise((r) => setTimeout(r, 1000))
     }
