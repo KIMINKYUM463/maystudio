@@ -1,6 +1,7 @@
 "use client";
 
 import { CopyButton } from "@/components/CopyButton";
+import { PhoneSendButton } from "./PhoneSendButton";
 import { useState } from "react";
 import { Button, buttonClass, Card, ProgressBar, SectionTitle, cx } from "@/components/ui";
 import { errorMessage, projectFileUrl, shortLinkUrl, TRACKED_LINKS } from "@/lib/client/api";
@@ -178,6 +179,7 @@ export function ExportStep({ project, renderer, goVoice }: StepProps & { rendere
               <button type="button" onClick={() => save(videoUrl, `${fileBase}.mp4`)} className={buttonClass({ variant: "primary" })}>
                 영상 다운로드 (MP4)
               </button>
+              <PhoneSendButton videoUrl={videoUrl} thumbUrl={thumbUrl} caption={project.copy.caption} pinned={project.copy.pinnedComment} fileBase={fileBase} />
               {thumbUrl ? (
                 <button type="button" onClick={() => save(thumbUrl, `${fileBase}_cover.jpg`)} className={buttonClass()}>
                   썸네일 이미지 다운로드

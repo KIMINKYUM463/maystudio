@@ -156,11 +156,15 @@ export async function callProvider(settings: Settings, system: string, user: str
     case "anthropic": {
       const data = (await postJson(
         "https://api.anthropic.com/v1/messages",
-        { model: settings.anthropicModel, max_tokens: 2000, system, messages: [{ role: "user", content: user }] },
+        // 메이 12/26 웹 주렁주렁: Opus 5.5는 생각이 늘 켜져 있고 그 토큰도 max_tokens에 들어간다 — 2000이면 대본이 「카피바」에서 끊겼다
+        { model: settings.anthropicModel, max_tokens: 16000, system, messages: [{ role: "user", content: user }] },
         // 메이 12/26: 웹사이트판은 이 코드가 브라우저 안에서 돈다 — 이 표시가 없으면 Anthropic이 브라우저 요청을 막는다(사전 확인 400)
         { "x-api-key": settings.anthropicKey, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" },
-      )) as { content?: Array<{ type: string; text?: string }> };
-      return data.content?.find((c) => c.type === "text")?.text ?? "";
+      )) as { stop_reason?: string; content?: Array<{ type: string; text?: string }> };
+      // 끊긴 답·거절은 대본으로 쓰지 않는다(다음 시도·설정 AI로 넘어감)
+      if (data.stop_reason === "max_tokens") throw new Error("Claude 답이 길이 제한에서 끊겼어요.");
+      if (data.stop_reason === "refusal") throw new Error("Claude가 이 요청을 거절했어요.");
+      return data.content?.filter((c) => c.type === "text").map((c) => c.text ?? "").join("") ?? "";
     }
     case "gemini": {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(settings.geminiModel)}:generateContent`;
