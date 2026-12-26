@@ -3,7 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { CopyButton } from "@/components/CopyButton";
-import { Button, buttonClass, Card, ProgressBar, Spinner } from "@/components/ui";
+import { Button, Card, ProgressBar, Spinner } from "@/components/ui";
 import { phoneSendReady, startPhoneReceive, type ReceivedFile, type ReceiveStatus } from "@/lib/client/phone-send";
 
 const noop = () => () => {};
@@ -107,15 +107,6 @@ export function ReceiveView() {
             : null}
           <TextBox title="캡션" text={status.caption} />
           <TextBox title="고정 댓글" text={status.pinned} />
-          {/* 메이 12/26: 머닝 블록은 사이트에서 바로 못 만든다 → 쿠팡 링크 복사 + 머닝 페이지 목록 열기 */}
-          <div className="flex flex-col gap-2 rounded-lg bg-surface-2 p-3">
-            <span className="text-sm font-semibold">머닝에 링크 넣기</span>
-            {status.link ? <CopyButton text={status.link} label="쿠팡 링크 복사" /> : <p className="text-xs text-muted">숏폼에 쿠팡 링크를 넣으면 여기서 복사할 수 있어요.</p>}
-            <a className={buttonClass({ variant: "secondary", size: "sm" })} href="https://moneying.biz/my/multilink" target="_blank" rel="noreferrer">
-              머닝 등록하러 가기
-            </a>
-            <p className="text-xs text-faint">{`링크를 복사하고 "머닝 등록하러 가기"를 눌러 내 페이지에 블록을 만들어 붙여 넣어요.`}</p>
-          </div>
           <p className="text-xs text-faint">인스타 앱 → + → 릴스에서 저장한 영상을 고르고 캡션을 붙여 넣어요. 올린 뒤 댓글에 고정 댓글을 붙여 넣고 고정하면 돼요.</p>
         </div>
       ) : null}
