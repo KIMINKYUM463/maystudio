@@ -217,6 +217,8 @@ export function WebBackend({ children }: { children: ReactNode }) {
     void (async () => {
       // The password screen comes before any folder is chosen (login reloads the page afterwards).
       if (location.pathname === "/login") return setPhase("ready");
+      // 휴대폰으로 받기(메이 12/26): 휴대폰은 폴더 없이 바로 받는 화면만 연다
+      if (location.pathname.startsWith("/receive")) return setPhase("ready");
       if (!("serviceWorker" in navigator) || !navigator.storage?.getDirectory) return setPhase("unsupported");
       installRuntime();
       const saved = await kv<DirHandle | "browser">("dataDir").catch(() => undefined);
