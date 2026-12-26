@@ -4,8 +4,39 @@
     {
       "name": "maystudio",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev"],
+      "runtimeArgs": [
+        "run",
+        "dev"
+      ],
       "port": 3000
+    },
+    {
+      "name": "maystudio-dev",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "C:/Users/a/Downloads/maystudio/maystudio/start-dev.bat"
+      ],
+      "port": 3001
+    },
+    {
+      "name": "maystudio-web",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "scripts/dev-web.mjs",
+        "3002"
+      ],
+      "port": 3002
+    },
+    {
+      "name": "maystudio-web-prod",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "scripts/dev-web.mjs",
+        "3003",
+        "start"
+      ],
+      "port": 3003
     }
   ]
 }

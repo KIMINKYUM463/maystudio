@@ -22,7 +22,7 @@ import { CoverLogo,
   Logo,
   Overlay,
   Pill,
-  PREMOUNT_FRAMES,
+  usePremountFrames,
   PriceBadge,
   SAFE_TOP,
 } from "./components";
@@ -72,6 +72,7 @@ export const TravelShort: React.FC<VideoProps> = (props) => (
 const TravelShortBody: React.FC<VideoProps> = (props) => {
   const { scenes, style, product, bgmSrc, logoSrc } = props;
   const fontsReady = useFonts(props.style);
+  const premountFor = usePremountFrames();
   const theme = themeFor(style);
   if (!fontsReady) return <Blank />;
   const views = scenes.map((scene) => (
@@ -92,7 +93,7 @@ const TravelShortBody: React.FC<VideoProps> = (props) => {
             <Series.Sequence
               key={scene.id}
               durationInFrames={scene.durationInFrames}
-              premountFor={PREMOUNT_FRAMES}
+              premountFor={premountFor}
             >
               {views[i]}
             </Series.Sequence>
@@ -110,7 +111,7 @@ const TravelShortBody: React.FC<VideoProps> = (props) => {
               ) : null}
               <TransitionSeries.Sequence
                 durationInFrames={scene.durationInFrames}
-                premountFor={PREMOUNT_FRAMES}
+                premountFor={premountFor}
               >
                 {views[i]}
               </TransitionSeries.Sequence>

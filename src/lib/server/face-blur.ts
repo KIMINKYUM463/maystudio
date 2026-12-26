@@ -79,7 +79,8 @@ export async function blurNewFaces(projectId: string): Promise<{ project: Projec
   if (!FACE_MOSAIC_ENABLED) return { project: await getProject(projectId), blurred: 0 };
   const [project, settings] = await Promise.all([getProject(projectId), getSettings()]);
   const pending = project.assets.filter((a) => !a.faceChecked);
-  if (!pending.length) return { project, blurred: 0 };
+  // shortcut: 웹사이트판엔 모자이크(sharp)가 아직 없어서, 얼굴 찾기 AI 요금만 나가지 않게 건너뜀. 브라우저용 모자이크를 만들면 지울 것.
+  if (!pending.length || typeof window !== "undefined") return { project, blurred: 0 };
   const found: { index: number; faces: FaceBox[] }[] = [];
   const local = await detectWithOpenCv(pending.map((a) => projectFilePath(projectId, a.file)));
   if (local) {

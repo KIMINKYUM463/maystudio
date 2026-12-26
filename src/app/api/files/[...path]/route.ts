@@ -18,6 +18,9 @@ const MIME: Record<string, string> = {
 
 type Ctx = { params: Promise<{ path: string[] }> };
 
+const IN_BROWSER = typeof window !== "undefined";
+const RANGE_CHUNK = 2 * 1024 * 1024;
+
 /** Serves media under data/projects and data/catalog only, with Range support for video/audio seeking. */
 export async function GET(request: Request, { params }: Ctx) {
   const segments = (await params).path;
@@ -55,16 +58,25 @@ export async function GET(request: Request, { params }: Ctx) {
   const range = request.headers.get("range")?.match(/^bytes=(\d*)-(\d*)$/);
   if (range) {
     const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
-    const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+    let end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+    // 메이 12/13 아이폰 「이 페이지를 열 수 없음」(음성 생성·장면 편집에서 탭이 꺼짐): 웹사이트판은 파일을 통째로 메모리에 읽어
+    // 넘긴다. 영상·소리 태그는 「bytes=0-」처럼 끝까지 달라고 해서, 클립마다·되감을 때마다 파일 전체가 메모리에 올라갔다.
+    // 한 번에 2MB까지만 준다 — 브라우저는 206 을 받으면 나머지를 이어서 요청한다.
+    if (IN_BROWSER) end = Math.min(end, start + RANGE_CHUNK - 1);
     if (start >= size || start > end) {
       return new Response(null, { status: 416, headers: { "Content-Range": `bytes */${size}` } });
     }
-    const stream = Readable.toWeb(createReadStream(file, { start, end })) as ReadableStream;
+    const stream = toWeb(createReadStream(file, { start, end }));
     return new Response(stream, {
       status: 206,
       headers: { ...headers, "Content-Range": `bytes ${start}-${end}/${size}`, "Content-Length": String(end - start + 1) },
     });
   }
-  const stream = Readable.toWeb(createReadStream(file)) as ReadableStream;
+  const stream = toWeb(createReadStream(file));
   return new Response(stream, { headers: { ...headers, "Content-Length": String(size) } });
+}
+
+/** The website edition's fs returns a web stream already (and the browser stream polyfill has no toWeb). */
+function toWeb(stream: unknown): ReadableStream {
+  return stream instanceof ReadableStream ? stream : (Readable.toWeb(stream as Readable) as ReadableStream);
 }

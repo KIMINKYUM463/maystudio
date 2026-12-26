@@ -44,3 +44,13 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 /data-dev/
+
+# 수강생용 압축 파일
+/dist/
+
+/supabase/.temp/
+/.next-web/
+
+.vercel
+.env*
+/.next-desktop/

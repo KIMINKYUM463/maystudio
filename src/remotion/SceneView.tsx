@@ -1,6 +1,7 @@
 import React, { useMemo } from "react";
+import { Audio } from "@remotion/media";
+import { AbsoluteFill, interpolate, useCurrentFrame, useVideoConfig } from "remotion";
 import { useLite } from "./lite";
-import { AbsoluteFill, Audio, interpolate, useCurrentFrame, useVideoConfig } from "remotion";
 import { timeChunks } from "../lib/script/subtitles";
 import type { Style } from "../lib/types";
 import type { VideoProduct, VideoScene } from "../lib/video/props";
