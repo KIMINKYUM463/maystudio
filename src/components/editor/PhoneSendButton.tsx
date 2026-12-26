@@ -14,7 +14,7 @@ const mb = (n: number) => `${(n / 1024 / 1024).toFixed(1)}MB`;
  * 메이 12/26 「컴퓨터에 받은 걸 폰으로 옮기는 걸 어려워해」 → QR 받기.
  * 누르면 QR이 뜨고, 휴대폰 카메라로 찍으면 이 브라우저가 영상·썸네일·캡션을 휴대폰으로 바로 보낸다(어디에도 올리지 않음).
  */
-export function PhoneSendButton({ videoUrl, thumbUrl, caption, fileBase }: { videoUrl: string; thumbUrl: string | null; caption: string; fileBase: string }) {
+export function PhoneSendButton({ videoUrl, thumbUrl, caption, pinned, fileBase }: { videoUrl: string; thumbUrl: string | null; caption: string; pinned: string; fileBase: string }) {
   const [open, setOpen] = useState(false);
   const [preparing, setPreparing] = useState(false);
   const [qr, setQr] = useState("");
@@ -42,7 +42,7 @@ export function PhoneSendButton({ videoUrl, thumbUrl, caption, fileBase }: { vid
       setReceiveUrl(link);
       setQr(qrSvg(link, 220));
       stopRef.current?.();
-      stopRef.current = startPhoneSend(room, files, caption, setStatus);
+      stopRef.current = startPhoneSend(room, files, { caption, pinned }, setStatus);
       setOpen(true);
     } catch (error) {
       toast.error(`영상을 준비하지 못했어요: ${errorMessage(error)}`);
