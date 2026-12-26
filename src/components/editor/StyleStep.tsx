@@ -279,15 +279,7 @@ export function StyleStep({
         <SectionTitle
           title="글꼴 선택"
           description="자막 글꼴, 전환 효과, 카메라 속도가 함께 바뀌어요. 미리보기는 이 숙소 사진으로 보여드려요."
-          action={
-            <Button
-              size="sm"
-              variant="primary"
-              onClick={() => setDecorOpen(true)}
-            >
-              채널 꾸미기
-            </Button>
-          }
+          // 메이 12/26 「글꼴에 채널꾸미기 버튼은 없애줘」: 버튼만 뺐다(창 코드는 남김)
         />
         {/* Mounted only while open: it holds six live video players. */}
         {decorOpen ? (
