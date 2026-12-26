@@ -9,17 +9,11 @@ import { phoneSendReady, startPhoneReceive, type ReceivedFile, type ReceiveStatu
 const noop = () => () => {};
 const mb = (n: number) => `${(n / 1024 / 1024).toFixed(1)}MB`;
 
-/** 휴대폰 사진첩에 넣기: 공유 창(아이폰 「동영상 저장」·갤럭시 「갤러리」), 안 되면 내려받기. */
-async function saveToPhone(f: ReceivedFile) {
-  const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
-  if (nav.canShare?.({ files: [f.file] })) {
-    try {
-      await navigator.share({ files: [f.file] });
-      return;
-    } catch (error) {
-      if ((error as DOMException).name === "AbortError") return;
-    }
-  }
+// 메이 12/26 「갤럭시는 저장 버튼이 없어」: 안드로이드 공유 창엔 "저장"이 없다 → 안드로이드는 바로 내려받기(갤러리에 보임), 아이폰은 공유 창 "동영상 저장".
+const isAndroid = () => /Android/i.test(navigator.userAgent);
+const noopSub = () => () => {};
+
+function download(f: ReceivedFile) {
   const url = URL.createObjectURL(f.file);
   const a = document.createElement("a");
   a.href = url;
@@ -29,6 +23,22 @@ async function saveToPhone(f: ReceivedFile) {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
+
+/** 공유 창으로 보내기 (아이폰 저장 · 인스타·카톡 바로 보내기). 공유가 안 되면 내려받기. */
+async function shareFile(f: ReceivedFile) {
+  const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+  if (nav.canShare?.({ files: [f.file] })) {
+    try {
+      await navigator.share({ files: [f.file] });
+      return;
+    } catch (error) {
+      if ((error as DOMException).name === "AbortError") return;
+    }
+  }
+  download(f);
+}
+
+const saveToPhone = (f: ReceivedFile) => (isAndroid() ? download(f) : shareFile(f));
 
 function TextBox({ title, text }: { title: string; text: string }) {
   if (!text.trim()) return null;
@@ -47,6 +57,7 @@ export function ReceiveView() {
   const room = useSearchParams().get("r") ?? "";
   const [status, setStatus] = useState<ReceiveStatus>({ phase: "connecting" });
   const ready = useSyncExternalStore(noop, phoneSendReady, () => true);
+  const android = useSyncExternalStore(noopSub, isAndroid, () => false);
   useEffect(() => {
     if (!room || !phoneSendReady()) return;
     return startPhoneReceive(room, setStatus);
@@ -75,12 +86,25 @@ export function ReceiveView() {
       {status.phase === "error" ? <p className="text-sm text-danger">{status.message}</p> : null}
       {status.phase === "done" ? (
         <div className="flex flex-col gap-3">
-          <p className="text-sm">{`다 받았어요! 아래 버튼을 누르고 공유 창에서 "동영상 저장"(갤럭시는 "갤러리" 또는 "저장")을 골라 주세요.`}</p>
+          <p className="text-sm">
+            {android
+              ? `다 받았어요! "영상 저장"을 누르면 휴대폰에 저장돼요. 갤러리 앱에서 볼 수 있어요. "인스타·Edits로 보내기"를 누르면 뜨는 창에서 Instagram이나 Edits를 고르면 돼요.`
+              : `다 받았어요! 아래 버튼을 누르고 공유 창에서 "동영상 저장"을 골라 주세요.`}
+          </p>
           {status.files.map((f) => (
             <Button key={f.name} variant={f.type.startsWith("video/") ? "primary" : "secondary"} onClick={() => void saveToPhone(f)}>
               {f.type.startsWith("video/") ? "영상 저장" : "썸네일 저장"} ({mb(f.file.size)})
             </Button>
           ))}
+          {android
+            ? status.files
+                .filter((f) => f.type.startsWith("video/"))
+                .map((f) => (
+                  <Button key={`share-${f.name}`} variant="secondary" onClick={() => void shareFile(f)}>
+                    인스타·Edits로 보내기
+                  </Button>
+                ))
+            : null}
           <TextBox title="캡션" text={status.caption} />
           <TextBox title="고정 댓글" text={status.pinned} />
           <p className="text-xs text-faint">인스타 앱 → + → 릴스에서 저장한 영상을 고르고 캡션을 붙여 넣어요. 올린 뒤 댓글에 고정 댓글을 붙여 넣고 고정하면 돼요.</p>
