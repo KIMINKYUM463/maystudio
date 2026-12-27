@@ -170,7 +170,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
       // 웹사이트판은 쿠팡이 사이트 서버를 막아서(403) 도우미가 없으면 폰 복사 칸을 연다
       // 메이 12/27 「휴대폰에서 숙소정보 수집이 너무 복잡해」: 메이 맥이 숙소지도 숙소들의 쿠팡 자료를 받아 두었으면 그걸로 바로 가져온다.
       // 없을 때만 「메이」 즐겨찾기 복사 칸을 연다.
-      let savedPage: CopiedPage | null = null;
+      let savedPage: Awaited<ReturnType<typeof fetchSavedCoupangPage>> = null;
       if (viaHelper && webFolder() && /coupang\.com/.test(target) && !(await helperPresent(2000))) {
         savedPage = await fetchSavedCoupangPage(target);
         if (!savedPage) {
@@ -208,7 +208,12 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
       }
       // 메이 12/14 「객실 칸을 못 찾았으면 없이라도 사진을 가져와야지」: the page still has the main photos.
       if (savedPage) {
-        toast.info("저장해 둔 쿠팡 숙소 자료로 바로 가져와요. 객실(방마다) 사진은 빠지니, 필요하면 「장면 사진」에서 직접 올려 주세요.");
+        const day = savedPage.roomsDate ? `${Number(savedPage.roomsDate.slice(5, 7))}월 ${Number(savedPage.roomsDate.slice(8, 10))}일` : "";
+        toast.info(
+          savedPage.rooms
+            ? `저장해 둔 쿠팡 숙소 자료로 바로 가져와요 (객실 ${savedPage.rooms}개).${day ? ` 가격은 ${day} 1박 기준이라 오늘과 다를 수 있어요.` : ""}`
+            : "저장해 둔 쿠팡 숙소 자료로 바로 가져와요. 객실(방마다) 사진은 빠지니, 필요하면 「장면 사진」에서 직접 올려 주세요.",
+        );
       } else if (helperPage && /coupang\.com\/(m\/)?tp\/products\//.test(target) && !/lodging-room["\s]|may-room-photos/.test(helperPage.html)) {
         toast.info("객실 칸을 찾지 못해서 메인 사진만 받아왔어요. 객실 사진이 필요하면 다른 날짜로 다시 가져오거나 사진을 직접 올려 주세요.");
       }
