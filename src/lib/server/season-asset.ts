@@ -75,6 +75,26 @@ export async function crop916(bytes: Buffer, focusX = 0.5): Promise<Buffer> {
   return sharp(base).extract({ left, top, width, height }).jpeg({ quality: 92 }).toBuffer();
 }
 
+/**
+ * 메이 12/27 「동물에 맞추면 동물 전체 모습이 나와야 하는데 몸이 다 잘려 있고」: 사람을 지우는 광고 사진은 좁은 9:16 띠로 자르면 동물이 잘린다.
+ * 동물 폭(subjectW)이 다 들어가게 넓게 자른 뒤 9:16 세로 틀 가운데에 놓고, 위아래는 흐린 채움으로 둔다 — AI가 그 칸만 같은 장소로 이어 그린다.
+ * 동물이 9:16 띠 안에 다 들어가면 그냥 crop916.
+ */
+export async function frameSubject916(bytes: Buffer, focusX: number, subjectW?: number): Promise<{ bytes: Buffer; padded: boolean }> {
+  if (!subjectW) return { bytes: await crop916(bytes, focusX), padded: false };
+  const base = await sharp(bytes).rotate().toBuffer();
+  const { width: w = 0, height: h = 0 } = await sharp(base).metadata();
+  const strip = Math.min(w, Math.round((h * 9) / 16));
+  const need = Math.min(w, Math.round(subjectW * w * 1.2));
+  if (!w || !h || need <= strip) return { bytes: await crop916(bytes, focusX), padded: false };
+  const left = Math.max(0, Math.min(w - need, Math.round(focusX * w - need / 2)));
+  const middle = await sharp(base).extract({ left, top: 0, width: need, height: h }).toBuffer();
+  const H = Math.round((need * 16) / 9);
+  const fill = await sharp(middle).resize(need, H, { fit: "cover" }).blur(40).modulate({ brightness: 0.9 }).toBuffer();
+  const out = await sharp(fill).composite([{ input: middle, top: Math.round((H - h) / 2), left: 0 }]).jpeg({ quality: 92 }).toBuffer();
+  return { bytes: out, padded: true };
+}
+
 /** Season image model on the Gemini API: Nano Banana 3 (메이 12/14 — 같은 값 48원, 가족 사진 4명을 2.1보다 잘 맞춤; Pro는 12/22 지원 중단). */
 export const GEMINI_SEASON_MODEL = process.env.MAYSTUDIO_SEASON_MODEL ?? "gemini-nano-banana-3";
 
@@ -139,12 +159,18 @@ export async function startSeasonImage(id: string, assetId: string): Promise<Sea
   // Always repaint from the photo before any earlier season image, so seasons can be switched cleanly.
   const source = asset.preSeasonFile ?? asset.file;
   const raw = await fs.readFile(projectFilePath(id, source));
-  const bytes = await crop916(raw, source === asset.file ? await ensureFocusX(id, assetId, raw) : 0.5);
   // 메이 12/21: 사람이 있는 사진(수강생이 올린 것 등)은 사람을 지우지 않고 그대로 둔다 — 아직 안 본 사진은 AI가 한 번 본다
   // 메이 12/21 「대본에 따라 사람 모습 · 기본으로 다 적용」: 대본 문장으로 누가 무엇을 하는지 먼저 정한다
   const planned = (await planScenePeople(id, [assetId]).catch(() => project)).assets.find((a) => a.id === assetId) ?? asset;
   const checked = planned.people || planned.hasPeople !== undefined ? planned : (await ensurePeopleChecked(id, [assetId]).catch(() => project)).assets.find((a) => a.id === assetId) ?? planned;
+  // 메이 12/27: 사람 배치를 먼저 정한 뒤 자른다 — 사람을 지우는 광고 사진은 자를 위치가 동물 쪽으로 바뀐다
+  const after = await getProject(id);
+  if (!after.scenes.some((s) => s.assetId === assetId || s.extraAssetIds.includes(assetId)) && project.scenes.some((s) => s.assetId === assetId || s.extraAssetIds.includes(assetId)))
+    throw new BadRequestError("모델이 화면 대부분인 광고 사진이라, 사람을 빼면 남는 게 없어서 장면에서 뺐어요.");
   const people = assetPeople(checked);
+  const removing = people === "none" && assetShowsPeople(checked) && isOtherPeoplePhoto(checked);
+  const framed = await frameSubject916(raw, source === asset.file ? await ensureFocusX(id, assetId, raw) : 0.5, removing ? checked.subjectW : undefined);
+  const bytes = framed.bytes;
   const familyPhoto =
     people === "family" && settings.familyPhotoFile ? await fs.readFile(resolveDataPath(settings.familyPhotoFile)).catch(() => null) : null;
   const base = buildSeasonPrompt(season, sceneLineFor(project, assetId), {
@@ -169,14 +195,18 @@ export async function startSeasonImage(id: string, assetId: string): Promise<Sea
     ? (await callProvider(settings, PROMPT_KO_TO_ENGLISH, asset.imagePromptKo.trim(), false).catch(() => asset.imagePromptKo!.trim())).replace(/\s+/g, " ").trim().slice(0, 500)
     : "";
   const withOwn = own ? `${base} The creator's own description of this picture (follow it first): ${own}` : base;
-  const prompt = fix ? `${withOwn} Fix from review: ${fix}` : withOwn;
+  const filled = framed.padded && !removing
+    ? `${withOwn} The top and bottom of this picture are only blurred filler: repaint them as the same place continuing naturally, with no new roof, sky, people or structures.`
+    : withOwn;
+  const prompt = fix ? `${filled} Fix from review: ${fix}` : filled;
   // Gemini key first: Nano Banana 3 straight from Google (about 48원, newer than Replicate's nano-banana at 55원).
   if (settings.geminiKey.trim()) {
     const jobId = `gemini-${newId()}`;
     await setJob(id, assetId, jobId);
     try {
       const image = await geminiSeasonImage(settings.geminiKey.trim(), bytes, prompt, familyPhoto, seasonModelFor(project, assetId, season, asset.label));
-      await rejectUnrelated(bytes, image);
+      // 사람을 지우는 광고 사진은 대본 장면으로 새 구도를 그리므로 원본 구도 비교를 하지 않는다 (메이 12/27)
+      if (!removing) await rejectUnrelated(bytes, image);
       return { project: await attachSeasonImage(id, assetId, jobId, image), status: "succeeded" };
     } catch (error) {
       await setJob(id, assetId, undefined);
@@ -265,8 +295,8 @@ export async function pollSeasonImage(id: string, assetId: string): Promise<Seas
     const source = asset.preSeasonFile ?? asset.file;
     const raw = await fs.readFile(projectFilePath(id, source)).catch(() => null);
     if (raw) {
-      const sent = await crop916(raw, source === asset.file ? await ensureFocusX(id, assetId, raw).catch(() => 0.5) : 0.5).catch(() => raw);
-      if ((await layoutMatch(sent, buffer).catch(() => 1)) < MIN_LAYOUT_MATCH) {
+      const sent = await frameSubject916(raw, source === asset.file ? await ensureFocusX(id, assetId, raw).catch(() => 0.5) : 0.5, asset.people === "none" && isOtherPeoplePhoto(asset) ? asset.subjectW : undefined).then((f) => f.bytes).catch(() => raw);
+      if (!(asset.people === "none" && assetShowsPeople(asset) && isOtherPeoplePhoto(asset)) && (await layoutMatch(sent, buffer).catch(() => 1)) < MIN_LAYOUT_MATCH) {
         return {
           project: await setJob(id, assetId, undefined),
           status: "failed",

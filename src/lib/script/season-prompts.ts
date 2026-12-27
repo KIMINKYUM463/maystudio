@@ -164,6 +164,26 @@ export function doorPrompt(season: ConcreteSeason, opts: PeopleOptions = {}): st
     .replace(" , ", ", ");
 }
 
+/** 쿠팡 광고 모델·후기 속 사람을 모두 지우고 장소·동물만 남기는 짧은 문장 (메이 12/27). */
+export function removePeoplePrompt(season: ConcreteSeason, opts: PeopleOptions = {}): string {
+  // 메이 12/27 「단순히 계절감만 넣으려고 이미지를 변경하는 게 아니잖아 — 대본대로 변경할 수 있어서 하는 건데」:
+  // 원본 구도에 묶지 않고, 이 사진은 장소·동물이 실제로 어떻게 생겼는지만 참고해 대본 장면을 새 세로 사진으로 그린다
+  const scene = opts.action?.trim();
+  return [
+    `Make a NEW vertical 9:16 photo for a travel reel${scene ? ` showing: ${scene}` : " showing the animal or attraction in this place"}.`,
+    "Use the attached photo only as a reference for what this place and its animals really look like (the same enclosure, rocks, walls, glass, fences, lights and plants, the same kind of animal with the same colours), not for its framing. Indoors stays indoors; do not invent a different place, landscape or background.",
+    "NO people at all: no faces, no hands, no arms, no clothes or bags — the people in the reference photo are someone else's and must not appear.",
+    // 메이 12/27 「잘린 거 그대로 생성하는 게 아니라 동물이 다 나오게」
+    "Frame it so the animal is large and clear with its whole body (head, legs, tail) inside the picture — never cut off at the edge. A natural eye-level phone photo.",
+    // 메이 12/27 「8번은 왜 그러냐 몸이 붙어 있어」 · 2번 나무에 없던 새가 생김
+    "If there are several animals, each one is a separate, complete animal with a little space between them — their bodies never merge, overlap into one or share legs. Draw only the animals that are really in the reference photo; never add an animal that is not there (a place with no animal stays without one).",
+    ...seasonLines(season, opts.label, opts.place).slice(0, 1),
+    "Natural, sharp detail like a real photo. Do not write any words, letters, captions or subtitles anywhere in the image. No text, no logos, no watermarks, no borders or blank bands.",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 /** 쿠팡 광고 모델·후기 속 남을 다른 사람(또는 우리 가족)으로 바꿔 그리는 짧은 문장 (메이 12/26, 시험에서 한 번에 바뀐 형식). */
 export function swapPeoplePrompt(season: ConcreteSeason, opts: PeopleOptions = {}): string {
   const doing = opts.action?.trim() ? ` What they are doing: ${opts.action.trim()}` : " They do the same thing in the same spot as the people in the photo.";
@@ -200,6 +220,9 @@ export function buildSeasonPrompt(season: ConcreteSeason, sceneLine = "", opts: 
   // 메이 12/26 주렁주렁: 긴 계절 문장(「사진 그대로·아무것도 빼지 말기」) 속에서는 광고 모델 얼굴이 두 번 다 그대로 나왔다.
   // 짧은 전용 문장으로는 한 번에 다른 사람으로 바뀌었다 → 남의 사진 속 사람은 이 문장으로만 그린다.
   if (opts.otherPeople && opts.hasPeople && opts.people && opts.people !== "none") return swapPeoplePrompt(season, opts);
+  // 메이 12/27 「레퍼런스에 사람 나온 장면만 가족으로 하고 나머진 사람 빼줘」: 남의 사진에서 사람을 지울 때도 짧은 전용 문장
+  // (긴 계절 문장의 「아무것도 빼지 말기」와 부딪치지 않게)
+  if (opts.otherPeople && opts.hasPeople && opts.people === "none") return removePeoplePrompt(season, opts);
   return [
     "Redraw this exact photo of a travel accommodation as the same place in another season. It is already cropped to vertical 9:16: keep this exact framing and camera angle, taken from the same spot.",
     ...seasonLines(season, opts.label, opts.place).map((line) => (steamy ? `${line} ${STEAM_LINE}` : line)),

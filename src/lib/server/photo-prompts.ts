@@ -209,7 +209,7 @@ ${ref ? `Also list in "missing" (Korean, at most 3, each under 40 characters) th
 Output JSON only: {"photos":[{"index":0,"people":"hand","action":"..."}],"missing":[]}`;
 const scenePlanSchema = z.object({
   missing: z.array(z.string().max(120)).max(6).default([]),
-  photos: z.array(z.object({ index: z.number().int().min(0), people: z.enum(["none", "door", "hand", "family", "photo"]), action: z.string().max(300).default(""), doorType: z.enum(["hinged", "sliding"]).optional() })),
+  photos: z.array(z.object({ index: z.number().int().min(0), people: z.enum(["none", "door", "hand", "family", "photo"]), action: z.string().max(300).default(""), doorType: z.enum(["hinged", "sliding"]).optional(), subjectX: z.number().min(0).max(1).optional(), subjectW: z.number().min(0).max(1).optional(), keep: z.boolean().optional() })),
 });
 
 /** 레퍼런스 장면표에서 사람이 나오는 컷 수 (손만 나오는 컷은 빼고). 장면표가 없으면 null. */
@@ -288,7 +288,7 @@ export async function planScenePeople(projectId: string, assetIds: string[]): Pr
       const small = await sharp(bytes).rotate().resize(512, 512, { fit: "inside" }).jpeg({ quality: 70 }).toBuffer();
       photos.push({ index, mime: "image/jpeg", data: small.toString("base64") });
       // 메이 12/27: 쿠팡 광고 모델·후기 손님이 찍힌 사진은 사람을 우리 가족으로 바꿔 그릴 수 있다고 알려 준다 (가족 자리에 먼저 고려)
-      const models = asset.hasPeople && isOtherPeoplePhoto(asset) ? " — already shows ad models (strangers): a good place for \"family\" if the reference has people doing this" : "";
+      const models = asset.hasPeople && isOtherPeoplePhoto(asset) ? " — shows ad models (strangers): answer \"family\" only if the reference shows people doing this same thing here; otherwise \"none\" (the models are removed and we draw a new picture of the place without them: then \"action\" is one English sentence of what that new picture shows for the script line, e.g. \"a capybara standing on the rocks of its indoor enclosure, its whole body visible\"). For this photo also give \"subjectX\": the horizontal centre (0 = left edge, 1 = right edge) of the animal or attraction itself, not the people, \"subjectW\": the width of that animal or attraction as a share of the photo width (0–1, its whole body including tail and legs), and \"keep\": false if, with the people removed, that animal or attraction would be too small, cut off or mostly hidden to carry the picture on its own (the models fill most of the photo), else true" : "";
       listed.push(`index ${index} — name: ${asset.label || "-"} — script line: ${sceneLineOf(project, asset.id)}${models}`);
     } catch {
       // unreadable photo: left as it is
@@ -315,6 +315,9 @@ export async function planScenePeople(projectId: string, assetIds: string[]): Pr
   let doorUsed = true;
   const plan = new Map<string, { door: boolean; doorType: "hinged" | "sliding"; people: "none" | "pov" | "family" | "photo"; hand: boolean; action: string; line: string }>();
   let familyAllowed = familyLeft;
+  // 메이 12/27 주렁주렁 10장 시험: 사람을 지운 광고 사진은 자를 위치를 동물에 맞추고(subjectX), 사람을 빼면 남는 게 없는 사진(keep:false)은 장면에서 뺀다
+  const focus = new Map<string, { x: number; w?: number }>();
+  const drop = new Set<string>();
   for (const p of answer.data.photos) {
     const asset = todo[p.index];
     if (!asset) continue;
@@ -322,16 +325,20 @@ export async function planScenePeople(projectId: string, assetIds: string[]): Pr
     // 대본에 「문 열고/문만 열면」이 있으면 그 문장의 첫 사진(사람 없는 사진)은 꼭 문 컷 — AI가 매번 다르게 골랐다
     const door = !doorUsed && !asset.hasPeople && (p.people === "door" || DOOR_LINE.test(sceneLineOf(project, asset.id)));
     if (door) doorUsed = true;
-    // 메이 12/27 「사진에 사람이 있는 걸 살리는 건 직접 수강생이 사진을 넣었을 때」: 쿠팡 광고 모델·후기 손님 사진은
-    // 레퍼런스대로 가족으로 바꿀 수 있고, 가족 자리가 없으면 지금처럼 같은 동작의 다른 한국인으로 새로 그린다(photo + otherPeople)
+    // 메이 12/27 「사진에 사람이 있는 걸 살리는 건 직접 수강생이 사진을 넣었을 때」 · 「레퍼런스에 사람 나온 장면만 가족으로 하고 나머진 사람 빼줘」:
+    // 쿠팡 광고 모델·후기 손님 사진은 레퍼런스에 사람이 나온 장면일 때만 우리 가족으로, 나머지는 사람을 지운 장소 컷으로
     const strangers = Boolean(asset.hasPeople) && isOtherPeoplePhoto(asset);
-    let people: "none" | "pov" | "family" | "photo" = strangers ? (p.people === "family" ? "family" : "photo") : asset.hasPeople ? "photo" : door || p.people === "hand" ? "pov" : p.people === "door" ? "family" : p.people;
-    // AI가 가족을 더 많이 골라도 한 편에 FAMILY_PER_REEL장까지만 — 넘는 사진은 사람 없는 장소 컷으로 (광고 모델 사진은 다른 한국인으로)
+    let people: "none" | "pov" | "family" | "photo" = strangers ? (p.people === "family" ? "family" : "none") : asset.hasPeople ? "photo" : door || p.people === "hand" ? "pov" : p.people === "door" ? "family" : p.people;
+    // AI가 가족을 더 많이 골라도 한 편에 FAMILY_PER_REEL장까지만 — 넘는 사진은 사람 없는 장소 컷으로
     if (people === "family") {
       if (familyAllowed > 0) familyAllowed -= 1;
-      else people = strangers ? "photo" : "none";
+      else people = "none";
     }
-    plan.set(asset.id, { door, doorType: (p.doorType ?? (/미닫이|슬라이딩/.test(asset.label) ? "sliding" : "hinged")) as "hinged" | "sliding", people, hand: people === "pov", action: people === "none" || (door && p.people !== "door") || (!door && p.people === "door") ? "" : p.action.trim(), line: sceneLineOf(project, asset.id) });
+    if (strangers && people === "none") {
+      if (p.keep === false) drop.add(asset.id);
+      else if (typeof p.subjectX === "number") focus.set(asset.id, { x: p.subjectX, w: p.subjectW });
+    }
+    plan.set(asset.id, { door, doorType: (p.doorType ?? (/미닫이|슬라이딩/.test(asset.label) ? "sliding" : "hinged")) as "hinged" | "sliding", people, hand: people === "pov", action: (people === "none" && !strangers) || (door && p.people !== "door") || (!door && p.people === "door") ? "" : p.action.trim(), line: sceneLineOf(project, asset.id) });
   }
   if (!plan.size) return project;
   const missing = answer.data.missing.map((m) => m.trim()).filter(Boolean).slice(0, 3);
@@ -339,9 +346,12 @@ export async function planScenePeople(projectId: string, assetIds: string[]): Pr
   const planned = await updateProject(projectId, (p) => ({
     ...p,
     refMissing: missing.length ? missing : undefined,
+    scenes: drop.size ? dropFromScenes(p, drop) : p.scenes,
     assets: p.assets.map((a) => {
       const got = plan.get(a.id);
       if (!got) return a;
+      const f = focus.get(a.id);
+      if (f) a = { ...a, focusX: f.x, subjectW: f.w };
       const door = DOOR_TEST && got.door;
       const next = { ...a, people: got.people, sceneHand: got.hand, sceneDoor: door ? got.doorType : undefined, sceneAction: got.action || undefined, sceneFor: got.line };
       // 문 컷 영상: 우리 규칙 그대로 — 손잡이를 쥔 손이 문을 당겨 열고 대본 속 장소로 들어간다 (수강생이 직접 쓴 한국어 영상 프롬프트가 먼저)
@@ -352,6 +362,19 @@ export async function planScenePeople(projectId: string, assetIds: string[]): Pr
   return addDoorShots(projectId).catch(() => planned);
 }
 
+
+/** 메이 12/27: 사람을 빼면 남는 게 없는 광고 사진을 장면에서 뺀다 — 장면의 다른 사진을 앞으로, 다른 사진이 없으면 안 쓴 사람 없는 사진으로 바꾼다(그것도 없으면 그대로). */
+function dropFromScenes(project: Project, drop: Set<string>): Project["scenes"] {
+  const used = new Set(project.scenes.flatMap((s) => [s.assetId, ...s.extraAssetIds]).filter(Boolean) as string[]);
+  const spare = project.assets.filter((a) => !used.has(a.id) && !a.hasPeople && a.hasPeople !== undefined && !a.videoFile).map((a) => a.id);
+  return project.scenes.map((s) => {
+    const extras = s.extraAssetIds.filter((x) => !drop.has(x));
+    if (!s.assetId || !drop.has(s.assetId)) return { ...s, extraAssetIds: extras };
+    if (extras.length) return { ...s, assetId: extras[0], extraAssetIds: extras.slice(1) };
+    const swap = spare.shift();
+    return swap ? { ...s, assetId: swap, extraAssetIds: extras } : s;
+  });
+}
 
 const DOOR_FIND = (line: string, ref = "") => `A Korean travel reel says: "${line}" (about opening a door and going out). These photos are the stay's indoor photos, each labelled "index N".
 Find the ONE photo that shows, from inside, the door you go out through to reach what the line describes (a glass sliding door, a terrace door, an entrance door) — even if it is only at the edge of the photo.
