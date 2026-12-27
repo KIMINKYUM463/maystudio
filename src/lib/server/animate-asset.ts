@@ -60,7 +60,7 @@ export function wantsFixedCamera(prompt: string): boolean {
 const PROMPT_TYPE_IDS = new Set<string>(["hotspring", "pool", "night", "fire", "kiln", "food", "interior", "view", "nature"]);
 
 export type AnimateStatus = "starting" | "processing" | "succeeded" | "failed";
-export type AnimateResult = { project: Project; status: AnimateStatus; error?: string };
+export type AnimateResult = { project: Project; status: AnimateStatus; error?: string; note?: string };
 
 /** 이미 한 번 다시 만든 작업 (두 번째 실패는 그대로 알린다). */
 const RETRIED_JOBS = new Set<string>();
@@ -84,10 +84,29 @@ async function setJob(id: string, assetId: string, animateJobId: string | undefi
 // 12/28: 폰에서 사파리가 뒤로 가면(카톡·사진 찍기) 받던 요청이 끝나지도 실패하지도 않고 멈출 수 있다 → 90초 넘은 받기는 버리고 새로 받는다
 const fetching = new Map<string, { job: Promise<Project>; since: number }>();
 const FETCH_STALE_MS = 90_000;
+const fetchNotes = new Map<string, { text: string; since: number }>();
+function fetchNote(jobId: string): string | undefined {
+  const n = fetchNotes.get(jobId);
+  return n ? `${n.text} ${Math.round((Date.now() - n.since) / 1000)}초` : undefined;
+}
 function fetchAndAttach(id: string, assetId: string, jobId: string, url: string, settings: Awaited<ReturnType<typeof getSettings>>, full: boolean): Promise<Project> {
   const known = fetching.get(jobId);
   if (known && Date.now() - known.since < FETCH_STALE_MS) return known.job;
-  const job = downloadPredictionFile(url, { settings, id: jobId }).then((buffer) => attachClip(id, assetId, jobId, buffer, full));
+  // 12/28: 폰에서 어디서 막히는지 화면에 보이게 단계를 적어 둔다 (받는 중 → 저장 중 → 실패 이유)
+  fetchNotes.set(jobId, { text: "영상 받는 중", since: Date.now() });
+  const job = downloadPredictionFile(url, { settings, id: jobId }).then(
+    (buffer) => {
+      fetchNotes.set(jobId, { text: `받음 ${(buffer.byteLength / 1e6).toFixed(1)}MB · 저장 중`, since: Date.now() });
+      return attachClip(id, assetId, jobId, buffer, full).catch((error: unknown) => {
+        fetchNotes.set(jobId, { text: `저장 실패: ${error instanceof Error ? error.message : String(error)}`, since: Date.now() });
+        throw error;
+      });
+    },
+    (error: unknown) => {
+      fetchNotes.set(jobId, { text: `받기 실패: ${error instanceof Error ? error.message : String(error)}`, since: Date.now() });
+      throw error;
+    },
+  );
   const entry = { job, since: Date.now() };
   fetching.set(jobId, entry);
   const done = () => void (fetching.get(jobId) === entry && fetching.delete(jobId));
@@ -299,7 +318,7 @@ export async function pollAssetAnimate(id: string, assetId: string): Promise<Ani
     const url = outputFileUrl(prediction.output);
     if (!url) return { project: await setJob(id, assetId, undefined), status: "failed", error: missingOutputMessage(prediction) };
     const attached = await attachedWithin(fetchAndAttach(id, assetId, asset.animateJobId, url, settings, startsOnPhoto(prediction)), 20_000);
-    return attached ? { project: attached, status: "succeeded" } : { project, status: "processing" };
+    return attached ? { project: attached, status: "succeeded" } : { project, status: "processing", note: fetchNote(asset.animateJobId) };
   }
   // 메이 12/16: Replicate 쪽 일시 오류(internal error 등)는 같은 입력으로 한 번 알아서 다시 만든다 (실패한 작업은 요금이 안 나간다)
   if (prediction.status === "failed" && !RETRIED_JOBS.has(asset.animateJobId) && isTransientFailure(prediction.error)) {

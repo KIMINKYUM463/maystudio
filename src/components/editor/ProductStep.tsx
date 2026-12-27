@@ -20,7 +20,7 @@ import { isHotWaterLabel, isPoolLabel, buildSeasonPrompt, assetPeople, assetShow
   isOtherPeoplePhoto, needsNewImageFirst, OTHER_PEOPLE_VIDEO_BLOCK, assetVideoPeople, isSharedBath, resolveSeason, SEASON_LABELS, type PeopleMode } from "@/lib/script/season-prompts";
 import { replicateReady, visionReady } from "@/lib/settings-view";
 import { CATEGORIES, MAX_ASSETS, SEASONS, type Category, type Product, type Project, type Season } from "@/lib/types";
-import { animatePath, AssetVideoClip, keepPolling, REPLICATE_KEEP_NOTICE, stopAnimate, VIDEO_ACCEPT, waitForAnimate, type AnimateResult } from "./AssetVideoClip";
+import { animatePath, AnimateNote, AssetVideoClip, keepPolling, REPLICATE_KEEP_NOTICE, stopAnimate, VIDEO_ACCEPT, waitForAnimate, type AnimateResult } from "./AssetVideoClip";
 import type { StepProps } from "./useProjectEditor";
 import { PhoneCoupangImport, type CopiedPage } from "./PhoneCoupangImport";
 import { webFolder } from "@/lib/client/web-folder";
@@ -133,6 +133,21 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
   const [assetOver, setAssetOver] = useState<number | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const { product, assets } = project;
+  // 메이 12/28 「새로고침해도 계속 만드는 중」: 받기는 「이 컷 고치기」 창이 열려 있을 때만 다시 시작돼서, 새로고침한 뒤
+  // 사진 목록에서는 아무도 다 만든 영상을 받으러 가지 않았다 → 목록에서도 만드는 중인 사진은 저절로 받으러 간다.
+  const resuming = useRef(new Set<string>());
+  const pendingJobs = assets.filter((a) => a.animateJobId).map((a) => `${a.id}:${a.animateJobId}`).join(",");
+  useEffect(() => {
+    if (batching) return;
+    for (const key of pendingJobs ? pendingJobs.split(",") : []) {
+      if (resuming.current.has(key)) continue;
+      resuming.current.add(key);
+      const assetId = key.slice(0, key.indexOf(":"));
+      void waitForAnimate(editor, project.id, assetId)
+        .then(() => toast.success("다 만든 AI 영상을 받아서 붙였어요."))
+        .catch((error) => toast.error(errorMessage(error)));
+    }
+  }, [pendingJobs, batching, editor, project.id]);
   const canReplicate = replicateReady(settings);
   // 메이 12/25: 설정 모델이 Gemini Omni면 버튼·안내에 「제미나이」로 (Replicate 아님)
   const omniVideo = settings?.replicateModel === OMNI_MODEL_ID;
@@ -1310,6 +1325,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                     {asset.videoFile ? null : asset.animateJobId || asset.seasonJobId ? (
                       <span className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/40 text-xs font-bold text-white">
                         {asset.seasonJobId ? "계절 이미지 만드는 중…" : "만드는 중…"}
+                        {asset.animateJobId ? <AnimateNote assetId={asset.id} /> : null}
                         {asset.animateJobId ? (
                           // 메이 12/13: 「만드는 중」에서 안 넘어가면 버튼이 막혀 다시 만들 수 없었다.
                           <button
