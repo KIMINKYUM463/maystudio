@@ -77,6 +77,17 @@ async function setJob(id: string, assetId: string, animateJobId: string | undefi
  * finish the same job at once: only the one that still sees the job pending attaches; the others drop
  * their copy, so the photo never points at a file another poller deleted.
  */
+/**
+ * 메이 12/27 폰 「리플리케이트에선 다 만들어졌는데 내 폰엔 만드는 중」: 여러 컷이 한꺼번에 끝나면 휴대폰이 10MB 넘는 영상을 동시에 여러 개 받다가
+ * 멈췄다(컴퓨터 웹에선 같은 영상이 바로 붙음) → 다 만든 영상은 한 번에 하나씩 받는다.
+ */
+let downloadQueue: Promise<unknown> = Promise.resolve();
+function oneAtATime<T>(job: () => Promise<T>): Promise<T> {
+  const run = downloadQueue.catch(() => undefined).then(job);
+  downloadQueue = run.catch(() => undefined);
+  return run;
+}
+
 async function attachClip(id: string, assetId: string, jobId: string, buffer: Buffer, full = false): Promise<Project> {
   const videoFile = await saveVideoClip(id, assetId, await smoothClip(buffer), { full });
   let previous: string | undefined;
@@ -237,9 +248,10 @@ export async function stopAssetAnimate(id: string, assetId: string): Promise<Ani
     const url = outputFileUrl(prediction.output);
     if (url) {
       try {
-        return { project: await attachClip(id, assetId, jobId, await downloadPredictionFile(url, { settings, id: jobId }), startsOnPhoto(prediction)), status: "succeeded" };
+        return { project: await attachClip(id, assetId, jobId, await oneAtATime(() => downloadPredictionFile(url, { settings, id: jobId })), startsOnPhoto(prediction)), status: "succeeded" };
       } catch {
-        /* could not take it — clear the job below so the photo can be made again */
+        // 메이 12/27 폰: 다 만든 영상을 못 받았는데 작업을 지워 버려 「멈췄어요」만 뜨고 영상이 사라졌다 → 작업은 남기고 다시 누르게 한다
+        throw new BadRequestError("다 만든 영상을 받지 못했어요. 와이파이에 연결한 뒤 잠시 후 다시 눌러 주세요. (만든 뒤 1시간 안에 받아야 해요)");
       }
     }
   } else if (prediction && (prediction.status === "starting" || prediction.status === "processing")) {
@@ -272,7 +284,8 @@ export async function pollAssetAnimate(id: string, assetId: string): Promise<Ani
   if (prediction.status === "succeeded") {
     const url = outputFileUrl(prediction.output);
     if (!url) return { project: await setJob(id, assetId, undefined), status: "failed", error: missingOutputMessage(prediction) };
-    return { project: await attachClip(id, assetId, asset.animateJobId, await downloadPredictionFile(url, { settings, id: asset.animateJobId }), startsOnPhoto(prediction)), status: "succeeded" };
+    const jobId = asset.animateJobId;
+    return { project: await attachClip(id, assetId, jobId, await oneAtATime(() => downloadPredictionFile(url, { settings, id: jobId })), startsOnPhoto(prediction)), status: "succeeded" };
   }
   // 메이 12/16: Replicate 쪽 일시 오류(internal error 등)는 같은 입력으로 한 번 알아서 다시 만든다 (실패한 작업은 요금이 안 나간다)
   if (prediction.status === "failed" && !RETRIED_JOBS.has(asset.animateJobId) && isTransientFailure(prediction.error)) {

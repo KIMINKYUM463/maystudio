@@ -80,8 +80,15 @@ export function useProjectEditor(id: string) {
     const patch = toPatch(current, dirty.current);
     dirty.current.clear();
     setSaveState("saving");
+    // 메이 12/27 폰 「멈추기 버튼도 작동을 하지 않음」: 화면이 꺼졌다 켜지면 저장 요청 하나가 끝나지 않아서, 그 뒤 모든 버튼(영상 확인·멈추기)이
+    // 이 저장을 기다리며 멈췄다 → 저장은 30초까지만 기다리고, 못 끝나면 실패로 보고 다음 저장 때 다시 보낸다.
+    const save = () =>
+      Promise.race([
+        api(`/api/projects/${id}`, { method: "PATCH", json: patch, keepalive: true }),
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error("저장 응답이 늦어요 (timed out)")), 30_000)),
+      ]);
     queue.current = queue.current.then(() =>
-      api(`/api/projects/${id}`, { method: "PATCH", json: patch, keepalive: true }).then(
+      save().then(
         () => setSaveState(dirty.current.size ? "saving" : "saved"),
         (error) => {
           // Re-queue the failed fields so the next edit or flush retries them.
