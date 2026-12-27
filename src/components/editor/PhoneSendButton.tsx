@@ -15,7 +15,24 @@ const mb = (n: number) => `${(n / 1024 / 1024).toFixed(1)}MB`;
  * 메이 12/26 「컴퓨터에 받은 걸 폰으로 옮기는 걸 어려워해」 → QR 받기.
  * 누르면 QR이 뜨고, 휴대폰 카메라로 찍으면 이 브라우저가 영상·썸네일·캡션을 휴대폰으로 바로 보낸다(어디에도 올리지 않음).
  */
-export function PhoneSendButton({ videoUrl, thumbUrl, caption, pinned, fileBase }: { videoUrl: string; thumbUrl: string | null; caption: string; pinned: string; fileBase: string }) {
+export function PhoneSendButton({
+  videoUrl,
+  thumbUrl,
+  caption,
+  pinned,
+  fileBase,
+  getFiles,
+  kind = "reel",
+}: {
+  videoUrl?: string;
+  thumbUrl?: string | null;
+  caption: string;
+  pinned: string;
+  fileBase: string;
+  /** 캐러셀처럼 여러 장을 보낼 때 (메이 12/27 「캐러셀에도 qr 받기」) */
+  getFiles?: () => Promise<SendFile[]>;
+  kind?: "reel" | "carousel";
+}) {
   const [open, setOpen] = useState(false);
   const [preparing, setPreparing] = useState(false);
   const [qr, setQr] = useState("");
@@ -32,10 +49,12 @@ export function PhoneSendButton({ videoUrl, thumbUrl, caption, pinned, fileBase 
   async function start() {
     setPreparing(true);
     try {
-      const files: SendFile[] = [];
-      const video = await (await fetch(videoUrl)).blob();
-      files.push({ name: `${fileBase}.mp4`, type: "video/mp4", blob: video });
-      if (thumbUrl) {
+      const files: SendFile[] = getFiles ? await getFiles() : [];
+      if (!getFiles && videoUrl) {
+        const video = await (await fetch(videoUrl)).blob();
+        files.push({ name: `${fileBase}.mp4`, type: "video/mp4", blob: video });
+      }
+      if (!getFiles && thumbUrl) {
         const thumb = await (await fetch(thumbUrl)).blob().catch(() => null);
         if (thumb) files.push({ name: `${fileBase}_썸네일.jpg`, type: thumb.type || "image/jpeg", blob: thumb });
       }
@@ -44,10 +63,10 @@ export function PhoneSendButton({ videoUrl, thumbUrl, caption, pinned, fileBase 
       setReceiveUrl(link);
       setQr(qrSvg(link, 220));
       stopRef.current?.();
-      stopRef.current = startPhoneSend(room, files, { caption, pinned }, setStatus);
+      stopRef.current = startPhoneSend(room, files, { caption, pinned, kind }, setStatus);
       setOpen(true);
     } catch (error) {
-      toast.error(`영상을 준비하지 못했어요: ${errorMessage(error)}`);
+      toast.error(`${kind === "carousel" ? "캐러셀" : "영상"}을 준비하지 못했어요: ${errorMessage(error)}`);
     } finally {
       setPreparing(false);
     }
@@ -69,7 +88,7 @@ export function PhoneSendButton({ videoUrl, thumbUrl, caption, pinned, fileBase 
           <div className="flex w-full max-w-sm flex-col items-center gap-4 rounded-2xl bg-surface p-6 text-center shadow-xl">
             <h2 className="text-lg font-bold">휴대폰으로 받기</h2>
             {status.phase === "done" ? (
-              <p className="text-sm">{`휴대폰으로 다 보냈어요! 휴대폰 화면에서 "영상 저장"을 눌러 주세요.`}</p>
+              <p className="text-sm">{kind === "carousel" ? `휴대폰으로 다 보냈어요! 휴대폰 화면에서 "모두 저장"을 눌러 주세요.` : `휴대폰으로 다 보냈어요! 휴대폰 화면에서 "영상 저장"을 눌러 주세요.`}</p>
             ) : (
               <>
                 <div className="rounded-lg border border-line p-2" data-receive-url={receiveUrl} dangerouslySetInnerHTML={{ __html: qr }} />
