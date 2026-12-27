@@ -21,6 +21,7 @@ import {
   type SceneKind,
 } from "@/lib/types";
 import { CAMERA_LABELS } from "@/remotion/camera";
+import { isReviewRefOnly, REVIEW_REF_NOTE } from "@/lib/script/season-prompts";
 import type { StepProps } from "./useProjectEditor";
 
 const KIND_LABELS: Record<SceneKind, string> = {
@@ -523,6 +524,9 @@ function PhotoGrid({
                 <span className="absolute top-0.5 left-0.5 rounded bg-black/70 px-1 text-[10px] font-bold text-white">{i + 1}</span>
                 {a.videoFile ? <span className="absolute top-0.5 right-0.5 rounded bg-black/70 px-1 text-[10px] text-white">🎬</span> : null}
                 <span className="absolute inset-x-0 bottom-0 truncate bg-black/55 px-1 text-[10px] text-white">{a.label || "사진"}</span>
+                {isReviewRefOnly(a) ? (
+                  <span className="absolute inset-x-0 top-0 bg-amber-500/90 text-center text-[10px] font-bold text-white">후기 · 참고용</span>
+                ) : null}
                 {takenBy?.has(a.id) ? (
                   <span className="absolute inset-0 flex items-center justify-center bg-black/45 text-xs font-bold text-white">{takenBy.get(a.id)}번 장면</span>
                 ) : null}
@@ -617,6 +621,11 @@ function AssetPicker({
         {current?.videoFile ? (
           <span className="absolute top-1 left-1 rounded bg-black/70 px-1 text-[10px] text-white">🎬</span>
         ) : null}
+        {current && isReviewRefOnly(current) ? (
+          <span className="absolute inset-x-0 top-0 bg-amber-500/90 py-0.5 text-center text-[10px] font-bold text-white" title={REVIEW_REF_NOTE}>
+            후기 · 참고용
+          </span>
+        ) : null}
         {extras.length ? (
           <span className="absolute right-1 bottom-1 rounded bg-black/70 px-1 text-[10px] font-bold text-white">+{extras.length}컷</span>
         ) : null}
@@ -667,6 +676,8 @@ function AssetPicker({
           takenBy={takenBy}
           onClose={() => setOpen(null)}
           onPick={(id) => {
+            // 메이 12/27: 후기 사진을 고르면 구도 참고용이라고 알려 준다
+            if (isReviewRefOnly(assets.find((a) => a.id === id) ?? {})) toast.info(REVIEW_REF_NOTE);
             if (open === "main") onChange(id);
             else onExtrasChange([...extras, id]);
             setOpen(null);
