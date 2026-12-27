@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { OwnPromptBox } from "./OwnPromptBox";
 import { CopyButton } from "@/components/CopyButton";
 import { toast } from "@/components/toast";
@@ -16,7 +16,27 @@ export const ANIMATE_POLL_MS = 2500;
 /** 메이 12/13: Replicate는 만든 결과를 1시간만 보관한다. */
 export const REPLICATE_KEEP_NOTICE = "리플리케이트 서버에서는 생성 후 1시간만 보관되고 삭제처리되니 오래 작업 시 영상을 다운로드 해두세요!";
 
-export type AnimateResult = { project: Project; status: "starting" | "processing" | "succeeded" | "failed"; error?: string };
+export type AnimateResult = { project: Project; status: "starting" | "processing" | "succeeded" | "failed"; error?: string; note?: string };
+
+/** 12/28: what the wait is doing now (받는 중 · 저장 중 · 실패 이유), shown on the photo so a phone screenshot says where it stuck. */
+const notes = new Map<string, string>();
+const noteSubs = new Set<() => void>();
+function setAnimateNote(assetId: string, text?: string) {
+  if (text) notes.set(assetId, text);
+  else notes.delete(assetId);
+  for (const sub of noteSubs) sub();
+}
+export function AnimateNote({ assetId }: { assetId: string }) {
+  const text = useSyncExternalStore(
+    (sub) => {
+      noteSubs.add(sub);
+      return () => void noteSubs.delete(sub);
+    },
+    () => notes.get(assetId),
+    () => undefined,
+  );
+  return text ? <span className="max-w-[90%] text-center text-[10px] font-normal leading-tight">{text}</span> : null;
+}
 
 export function animatePath(projectId: string, assetId: string): string {
   return `/api/projects/${projectId}/assets/${encodeURIComponent(assetId)}/animate`;
@@ -24,7 +44,9 @@ export function animatePath(projectId: string, assetId: string): string {
 
 /** POST then poll until the mp4 is attached (or Replicate reports failure). */
 export async function waitForAnimate(editor: StepProps["editor"], projectId: string, assetId: string): Promise<AnimateResult> {
-  return keepPolling(() => editor.run(() => api<AnimateResult>(animatePath(projectId, assetId))), "AI 영상 만들기가 실패했어요.");
+  return keepPolling(() => editor.run(() => api<AnimateResult>(animatePath(projectId, assetId))), "AI 영상 만들기가 실패했어요.", (text) =>
+    setAnimateNote(assetId, text),
+  );
 }
 
 /**
@@ -69,7 +91,23 @@ function nextCheck(ms: number): Promise<void> {
   });
 }
 
-export async function keepPolling<T extends { status: string; error?: string }>(check: () => Promise<T>, failText: string): Promise<T> {
+export async function keepPolling<T extends { status: string; error?: string; note?: string }>(
+  check: () => Promise<T>,
+  failText: string,
+  onNote?: (text?: string) => void,
+): Promise<T> {
+  try {
+    return await pollLoop(check, failText, onNote);
+  } finally {
+    onNote?.(undefined);
+  }
+}
+
+async function pollLoop<T extends { status: string; error?: string; note?: string }>(
+  check: () => Promise<T>,
+  failText: string,
+  onNote?: (text?: string) => void,
+): Promise<T> {
   let misses = 0;
   let serverErrors = 0;
   while (true) {
@@ -77,7 +115,9 @@ export async function keepPolling<T extends { status: string; error?: string }>(
     try {
       result = await withTimeout(check());
       misses = 0;
+      onNote?.(result.note);
     } catch (error) {
+      onNote?.(`확인 실패 ${misses + serverErrors + 1}번째: ${error instanceof Error ? error.message : String(error)}`);
       // 다 만든 영상을 받아 붙이다 한 번 실패한 것도(서버 오류) 몇 번 더 확인한다 — 그대로 멈추면 「만드는 중」에 묶인다
       if (isPassingNetworkError(error)) {
         if (++misses > 20) throw error;
@@ -221,6 +261,7 @@ export function AssetVideoClip({
       <div className="flex items-center gap-1">
         {asset.videoFile ? <Badge tone="success">🎬 영상</Badge> : null}
         {asset.animateJobId ? <Badge>만드는 중</Badge> : null}
+        {asset.animateJobId ? <AnimateNote assetId={asset.id} /> : null}
         {asset.animateJobId ? (
           <button
             type="button"
