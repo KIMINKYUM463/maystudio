@@ -6,10 +6,20 @@ import { FONT } from "./theme";
 let loaded: Promise<unknown> | null = null;
 
 /** 글꼴 하나를 못 받아도(401·끊김 등) 영상이 멈추지 않게: 그 글꼴만 기본 글꼴로 두고 계속 간다. */
+// 메이 12/27 폰 렌더링 실패 「delayRender "Loading fonts" was called but not cleared after 28000ms」: 휴대폰에서 몇 MB 글꼴 받기가
+// 끝나지 않으면 영상 전체가 멈췄다 → 글꼴마다 12초까지만 기다리고, 못 받은 글꼴은 기본 글꼴로 두고 계속 만든다.
+const FONT_WAIT_MS = 12_000;
 function load(family: string, file: string, weight: string): Promise<unknown> {
-  return loadFont({ family, url: staticFile(file), weight }).catch((error: unknown) => {
+  const font = loadFont({ family, url: staticFile(file), weight }).catch((error: unknown) => {
     console.warn(`글꼴을 불러오지 못했어요: ${file}`, error);
   });
+  const late = new Promise<void>((resolve) =>
+    setTimeout(() => {
+      console.warn(`글꼴이 늦어서 기본 글꼴로 계속해요: ${file}`);
+      resolve();
+    }, FONT_WAIT_MS),
+  );
+  return Promise.race([font, late]);
 }
 const extra = new Map<string, Promise<unknown>>();
 

@@ -404,7 +404,19 @@ export function VideoEditorDialog({
                               className="mt-2 w-full resize-none rounded-xl border border-line bg-surface-2 px-3 py-2 text-sm leading-relaxed outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
                             />
                             {[scene.assetId, ...scene.extraAssetIds].map((aid, k) => {
-                              const asset = aid ? project.assets.find((a) => a.id === aid && a.videoFile) : undefined;
+                              const any = aid ? project.assets.find((a) => a.id === aid) : undefined;
+                              // 메이 12/27 양양 파르나스: AI 영상이 없는 사진 컷은 목록에서 빠져 「메인 사진만 나온다」로 보였다 → 사진 컷도 보여 준다
+                              if (any && !any.videoFile)
+                                return (
+                                  <div key={`${aid}-${k}`} className="mt-2 flex items-center gap-3 rounded-xl border border-line bg-surface-2 p-2">
+                                    <div className="aspect-[9/16] w-10 shrink-0 rounded-md bg-surface-3 bg-cover bg-center" style={{ backgroundImage: `url(${projectFileUrl(project.id, any.file)})` }} />
+                                    <p className="min-w-0 text-xs">
+                                      <span className="font-semibold">{`컷 ${k + 1}${any.label ? ` · ${any.label}` : ""}`}</span>
+                                      <span className="block text-muted">사진 컷이에요. 영상이 없어서 길이 조절 없이 사진 그대로 나와요.</span>
+                                    </p>
+                                  </div>
+                                );
+                              const asset = any?.videoFile ? any : undefined;
                               return asset ? (
                                 <ClipTrim
                                   key={`${aid}-${k}`}
