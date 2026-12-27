@@ -30,6 +30,9 @@ export async function relayRequest(input: RequestInfo | URL, init?: RequestInit)
   // 넘기지 않아 제미나이 파일 올리기(resumable)가 깨졌다. 이 주소는 제미나이가 이 사이트에서 바로 부르는 걸 허용하므로(CORS)
   // 중계 없이 브라우저에서 바로 보낸다. 키는 학생 브라우저 → 구글로만 간다.
   if (url.host === "generativelanguage.googleapis.com" && url.pathname.startsWith("/upload/")) return null;
+  // 메이 12/28 폰 「영상 받는 중에서 안 넘어감」(주소를 사파리로 열면 바로 재생됨): 다 만든 영상 파일(10MB 안팎)을 중계로 받으면
+  // 폰에서 끝나지 않았다. 이 주소는 어디서든 받게 열려 있어서(CORS *) 키 없이 브라우저가 바로 받는다.
+  if (url.host === "replicate.delivery" && (req.method === "GET" || req.method === "HEAD")) return null;
   const headers = new Headers();
   for (const [k, v] of req.headers) headers.set(KEY_HEADERS.includes(k) ? `x-target-${k}` : k, v);
   headers.set("authorization", `Bearer ${ANON}`);
