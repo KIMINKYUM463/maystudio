@@ -343,6 +343,8 @@ async function fetchInPieces(url: string, onProgress?: DownloadProgress): Promis
   let got = 0;
   const mb = (n: number) => (n / 1e6).toFixed(1);
   onProgress?.(`받는 중 0/${mb(total)}MB`);
+  // 12/28 아이폰 사파리 「확인 실패: Load failed」: 사파리는 조각 받기(range) 전에 허락을 먼저 묻는데(preflight)
+  // 이 파일 서버가 허락 답을 안 줘서 조각 받기가 전부 실패했다 → 실패하면 바로 통째로 받는다.
   const pieces = await Promise.all(
     Array.from({ length: PIECES }, (_, i) => {
       const start = i * size;
@@ -350,9 +352,10 @@ async function fetchInPieces(url: string, onProgress?: DownloadProgress): Promis
       return fetchPiece(url, start, end, (n) => {
         got += n;
         onProgress?.(`받는 중 ${mb(got)}/${mb(total)}MB`);
-      });
+      }, 1);
     }),
-  );
+  ).catch(() => null);
+  if (!pieces) return fetchWhileMoving(url, onProgress);
   const out = new Uint8Array(total);
   let at = 0;
   for (const piece of pieces) {
