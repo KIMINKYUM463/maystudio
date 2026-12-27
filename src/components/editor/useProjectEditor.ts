@@ -16,7 +16,7 @@ function toPatch(project: Project, keys: Iterable<EditableKey>): ProjectPatch {
   const patch: ProjectPatch = {};
   for (const key of keys) {
     if (key === "assets")
-      patch.assets = project.assets.map(({ id, label, videoPrompt, imagePromptKo, videoPromptKo, videoMove, final, people, review, reviewFixes, reviewNote, revision, clipEndSec, clipStartSec }) => ({
+      patch.assets = project.assets.map(({ id, label, videoPrompt, imagePromptKo, videoPromptKo, videoMove, final, people, review, reviewFixes, reviewNote, revision, clipEndSec, clipStartSec, focusX }) => ({
         id,
         label,
         ...(videoPrompt !== undefined ? { videoPrompt } : {}),
@@ -32,6 +32,8 @@ function toPatch(project: Project, keys: Iterable<EditableKey>): ProjectPatch {
         ...(revision !== undefined ? { revision } : {}),
         ...(clipEndSec !== undefined ? { clipEndSec } : {}),
         ...(clipStartSec !== undefined ? { clipStartSec } : {}),
+        // 메이 12/27: 장면 사진 칸에서 밀어서 정한 자를 위치
+        ...(focusX !== undefined ? { focusX } : {}),
       }));
     else if (key === "style") {
       const style = { ...project.style };

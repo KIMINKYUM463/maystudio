@@ -27,6 +27,7 @@ import { webFolder } from "@/lib/client/web-folder";
 import { fetchSavedCoupangPage } from "@/lib/client/coupang-saved";
 import { RefVideoCard } from "./RefVideoCard";
 import { OwnPromptBox } from "./OwnPromptBox";
+import { CropStrip, queueFocus } from "./CropStrip";
 
 type SeasonResult = { project: Project; status: "starting" | "processing" | "succeeded" | "failed"; error?: string };
 
@@ -1285,8 +1286,18 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                         label={`${asset.label} AI 영상`}
                       />
                     ) : (
-                      // eslint-disable-next-line @next/next/no-img-element -- user media served by our own API
-                      <img src={projectFileUrl(project.id, asset.file)} alt={asset.label} className="size-full object-cover" />
+                      // 메이 12/27: 가로 사진은 실제로 쓰일 9:16 부분만 밝게, 좌우로 밀어 자를 위치를 정한다
+                      <CropStrip
+                        src={projectFileUrl(project.id, asset.file)}
+                        alt={asset.label}
+                        focusX={asset.focusX}
+                        onFocus={(focusX) => editor.change("assets", (list) => list.map((a) => (a.id === asset.id ? { ...a, focusX } : a)))}
+                        onNeedFocus={() =>
+                          void queueFocus(() => photoFocusX(project.id, asset)).then((focusX) =>
+                            editor.change("assets", (list) => list.map((a) => (a.id === asset.id && typeof a.focusX !== "number" ? { ...a, focusX } : a))),
+                          )
+                        }
+                      />
                     )}
                     {asset.videoFile ? null : asset.animateJobId || asset.seasonJobId ? (
                       <span className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/40 text-xs font-bold text-white">

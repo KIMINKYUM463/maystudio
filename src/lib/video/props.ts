@@ -20,7 +20,7 @@ export function transitionFramesFor(template: TemplateId): number {
 export const NARRATION_TAIL_SEC = 0.08;
 
 /** One cut inside a scene: the photo, plus its AI clip when one was uploaded. */
-export type VideoShot = { imageSrc: string; videoSrc: string | null; videoSec?: number; /** clip starts on the photo: no lead trim */ full?: boolean; /** 「여기까지만 쓰기」 */ endSec?: number; /** 「여기부터 쓰기」 */ startSec?: number };
+export type VideoShot = { imageSrc: string; videoSrc: string | null; videoSec?: number; /** clip starts on the photo: no lead trim */ full?: boolean; /** 「여기까지만 쓰기」 */ endSec?: number; /** 「여기부터 쓰기」 */ startSec?: number; /** 메이 12/27: 가로 사진을 세로로 자를 위치 (장면 사진 칸에서 민 자리, 0~1) + 사진 가로÷세로 */ crop?: { x: number; ratio: number } };
 
 /** The clip length saved in its file name by saveVideoClip ("…-clip-xxxx-d4.03.mp4"). */
 export function clipSecFromFile(file: string | undefined): number | undefined {
@@ -105,7 +105,7 @@ export function buildVideoProps(project: Project, resolveFile: (file: string) =>
     const shots = [scene.assetId, ...scene.extraAssetIds].flatMap((assetId) => {
       const asset = assetId ? assetsById.get(assetId) : undefined;
       if (!asset) return [];
-      return [{ imageSrc: resolveFile(asset.file), videoSrc: asset.videoFile ? resolveFile(asset.videoFile) : null, videoSec: clipSecFromFile(asset.videoFile), ...(asset.videoFile && /-full(-d\d|\.)/.test(asset.videoFile) ? { full: true } : {}), endSec: asset.videoFile && asset.clipEndSec ? asset.clipEndSec : undefined, startSec: asset.videoFile && asset.clipStartSec ? asset.clipStartSec : undefined }];
+      return [{ imageSrc: resolveFile(asset.file), videoSrc: asset.videoFile ? resolveFile(asset.videoFile) : null, videoSec: clipSecFromFile(asset.videoFile), ...(asset.videoFile && /-full(-d\d|\.)/.test(asset.videoFile) ? { full: true } : {}), endSec: asset.videoFile && asset.clipEndSec ? asset.clipEndSec : undefined, startSec: asset.videoFile && asset.clipStartSec ? asset.clipStartSec : undefined, ...(typeof asset.focusX === "number" && asset.width && asset.height ? { crop: { x: asset.focusX, ratio: asset.width / asset.height } } : {}) }];
     });
     return {
       id: scene.id,

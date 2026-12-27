@@ -8,6 +8,8 @@ function mergeAssets(current: Project["assets"], patch: NonNullable<ProjectPatch
     if (!asset) return [];
     byId.delete(p.id);
     return [{ ...asset, label: p.label ?? asset.label, videoPrompt: p.videoPrompt ?? asset.videoPrompt, imagePromptKo: p.imagePromptKo ?? asset.imagePromptKo, videoPromptKo: p.videoPromptKo ?? asset.videoPromptKo, videoMove: p.videoMove ?? asset.videoMove, final: p.final ?? asset.final, people: p.people ?? asset.people, place: p.place ?? asset.place, clipEndSec: p.clipEndSec ?? asset.clipEndSec, clipStartSec: p.clipStartSec ?? asset.clipStartSec,
+      // 메이 12/27: 장면 사진 칸에서 밀어서 정한 자를 위치
+      focusX: p.focusX ?? asset.focusX,
       // 검수 표시는 화면이 본 회차가 서버와 같을 때만 받는다: 다시 만들어져 「좋음」으로 돌아간 뒤 예전 화면의 자동 저장이
       // 「영상만 다시」를 되살리지 않게 (메이 12/11)
       ...((p.revision ?? 0) === (asset.revision ?? 0)
