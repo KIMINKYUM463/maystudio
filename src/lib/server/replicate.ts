@@ -237,10 +237,38 @@ function browserFetch(url: string, job?: { settings: Settings; id: string }): Pr
   return fetchWithRetry(`/media/replicate-file?url=${encodeURIComponent(url)}`, {}, 90_000);
 }
 
-export async function downloadPredictionFile(url: string, job?: { settings: Settings; id: string }): Promise<Buffer> {
+/** 12/28 폰 진단: 「연결 중」 → 「받는 중 3.2/10.2MB」로 어디서 멈추는지 화면에 보이게 알린다. */
+export type DownloadProgress = (text: string) => void;
+
+async function readWithProgress(res: Response, onProgress?: DownloadProgress): Promise<ArrayBuffer> {
+  const total = Number(res.headers.get("content-length")) || 0;
+  if (!onProgress || !res.body) return res.arrayBuffer();
+  const reader = res.body.getReader();
+  const parts: Uint8Array[] = [];
+  let got = 0;
+  const mb = (n: number) => (n / 1e6).toFixed(1);
+  onProgress(`받는 중 0${total ? `/${mb(total)}` : ""}MB`);
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value);
+    got += value.byteLength;
+    onProgress(`받는 중 ${mb(got)}${total ? `/${mb(total)}` : ""}MB`);
+  }
+  const out = new Uint8Array(got);
+  let at = 0;
+  for (const part of parts) {
+    out.set(part, at);
+    at += part.byteLength;
+  }
+  return out.buffer;
+}
+
+export async function downloadPredictionFile(url: string, job?: { settings: Settings; id: string }, onProgress?: DownloadProgress): Promise<Buffer> {
+  onProgress?.("연결 중");
   const res = (await browserFetch(url, job)) ?? (await fetchWithRetry(url, {}, 90_000));
   if (!res.ok) throw new BadRequestError(`영상을 받지 못했어요 (${res.status}).`);
-  const buffer = Buffer.from(await res.arrayBuffer());
+  const buffer = Buffer.from(await readWithProgress(res, onProgress));
   if (buffer.byteLength < 32) throw new BadRequestError("받은 영상 파일이 비어 있어요.");
   return buffer;
 }
