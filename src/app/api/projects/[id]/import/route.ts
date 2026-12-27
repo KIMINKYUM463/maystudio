@@ -35,7 +35,8 @@ const bodySchema = z.object({
   /** Also the best review's guest photos (Coupang). */
   withReviewPhotos: z.boolean().default(true),
   /** The listing as the 메이 Flow 도우미 saw it in the user's browser (Coupang rooms/prices only show there). */
-  html: z.string().max(3_000_000).optional(),
+  // 메이 12/27 수강생 「html Too big」: 요즘 쿠팡 페이지가 3MB를 넘는다 — 받아서 군더더기를 덜어 낸 뒤 읽는다(parseHelperPage)
+  html: z.string().max(40_000_000).optional(),
   htmlUrl: z.string().optional(),
 });
 

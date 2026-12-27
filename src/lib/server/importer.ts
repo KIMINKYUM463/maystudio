@@ -15,7 +15,17 @@ export function parseHelperPage(rawUrl: string, html: string): ImportResult {
     // dev only: keep the last page the helper brought, to debug site changes
     void import("node:fs/promises").then((fs) => fs.writeFile("data/last-helper-page.html", html).catch(() => {}));
   }
-  return parseProductHtml(html.slice(0, 3_000_000), url.toString());
+  return parseProductHtml(slimHtml(html).slice(0, 3_000_000), url.toString());
+}
+
+/** 큰 페이지에서 읽을 필요 없는 것(인라인 이미지 data:·style·svg·주석)을 덜어 낸다 — 상품 정보·사진 주소는 그대로. */
+function slimHtml(html: string): string {
+  if (html.length <= 3_000_000) return html;
+  return html
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "")
+    .replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi, "")
+    .replace(/data:[a-z]+\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]{200,}/gi, "data:,");
 }
 
 export async function fetchProductPage(rawUrl: string): Promise<ImportResult> {
