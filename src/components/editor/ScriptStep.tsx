@@ -84,6 +84,16 @@ export function ScriptStep({ project, editor, settings, part = "text" }: StepPro
     }
   }
 
+  /** 다른 장면에 이미 들어간 사진 → 몇 번 장면인지 (고르기 창에서 못 누르게) */
+  const takenBy = (sceneId: string) => {
+    const map = new Map<string, number>();
+    project.scenes.forEach((s, k) => {
+      if (s.id === sceneId) return;
+      for (const id of [s.assetId, ...s.extraAssetIds]) if (id && !map.has(id)) map.set(id, k + 1);
+    });
+    return map;
+  };
+
   const updateScene = (id: string, patch: Partial<Scene>) =>
     editor.change("scenes", (list) => list.map((s) => (s.id === id ? { ...s, ...patch } : s)));
 
@@ -371,6 +381,7 @@ export function ScriptStep({ project, editor, settings, part = "text" }: StepPro
                     assets={assets}
                     value={scene.assetId}
                     extras={scene.extraAssetIds}
+                    takenBy={takenBy(scene.id)}
                     onChange={(assetId) => updateScene(scene.id, { assetId })}
                     onExtrasChange={(extraAssetIds) => updateScene(scene.id, { extraAssetIds })}
                   />
@@ -472,12 +483,14 @@ function PhotoGrid({
   projectId,
   assets,
   disabled,
+  takenBy,
   onPick,
   onClose,
 }: {
   projectId: string;
   assets: Project["assets"];
   disabled?: Set<string>;
+  takenBy?: Map<string, number>;
   onPick: (assetId: string) => void;
   onClose: () => void;
 }) {
@@ -493,6 +506,7 @@ function PhotoGrid({
       <ul className="grid grid-cols-4 gap-1.5 sm:grid-cols-6">
         {assets.map((a, i) => {
           const off = disabled?.has(a.id);
+          const taken = !off && takenBy?.has(a.id);
           return (
             <li key={a.id}>
               <button
@@ -502,13 +516,16 @@ function PhotoGrid({
                 title={a.label}
                 className={cx(
                   "relative block aspect-[4/5] w-full overflow-hidden rounded-md bg-surface-3 outline-none ring-accent focus-visible:ring-2",
-                  off ? "opacity-35" : "hover:ring-2",
+                  off ? "opacity-35" : taken ? "opacity-45 hover:opacity-100 hover:ring-2" : "hover:ring-2",
                 )}
               >
                 <Thumb projectId={projectId} asset={a} />
                 <span className="absolute top-0.5 left-0.5 rounded bg-black/70 px-1 text-[10px] font-bold text-white">{i + 1}</span>
                 {a.videoFile ? <span className="absolute top-0.5 right-0.5 rounded bg-black/70 px-1 text-[10px] text-white">🎬</span> : null}
                 <span className="absolute inset-x-0 bottom-0 truncate bg-black/55 px-1 text-[10px] text-white">{a.label || "사진"}</span>
+                {takenBy?.has(a.id) ? (
+                  <span className="absolute inset-0 flex items-center justify-center bg-black/45 text-xs font-bold text-white">{takenBy.get(a.id)}번 장면</span>
+                ) : null}
               </button>
             </li>
           );
@@ -557,6 +574,7 @@ function AssetPicker({
   assets,
   value,
   extras,
+  takenBy,
   onChange,
   onExtrasChange,
 }: {
@@ -566,6 +584,8 @@ function AssetPicker({
   assets: Project["assets"];
   value: string | null;
   extras: string[];
+  /** 다른 장면에 이미 들어간 사진 → 흐리게 + 「N번 장면」 표시 (수강생 12/27 잘못 누름 · 메이: 눌러지긴 하게) */
+  takenBy: Map<string, number>;
   onChange: (assetId: string | null) => void;
   onExtrasChange: (extraAssetIds: string[]) => void;
 }) {
@@ -575,6 +595,7 @@ function AssetPicker({
   const current = assets.find((a) => a.id === value);
   const used = new Set([value ?? "", ...extras]);
   const canAdd = value !== null && extras.length < MAX_SCENE_SHOTS - 1 && assets.some((a) => !used.has(a.id));
+  // 못 누르는 사진은 컷 추가일 때 이 장면에 이미 있는 사진뿐. 다른 장면에 쓴 사진은 흐리게만(같은 사진 또 쓸 수 있음, 메이 12/27)
   return (
     <div className="relative flex flex-row flex-wrap items-start gap-2 md:flex-col">
       <button
@@ -643,6 +664,7 @@ function AssetPicker({
           projectId={projectId}
           assets={assets}
           disabled={open === "add" ? used : undefined}
+          takenBy={takenBy}
           onClose={() => setOpen(null)}
           onPick={(id) => {
             if (open === "main") onChange(id);
