@@ -82,13 +82,14 @@ async function setJob(id: string, assetId: string, animateJobId: string | undefi
  * 확인할 때마다 받기를 처음부터 다시 걸어서 받기가 계속 쌓였다 → 한 작업은 한 번만 받고, 받는 동안의 확인은 「만드는 중」으로 바로 답한다.
  */
 // 12/28: 폰에서 사파리가 뒤로 가면(카톡·사진 찍기) 받던 요청이 끝나지도 실패하지도 않고 멈출 수 있다 → 90초 넘은 받기는 버리고 새로 받는다
+// 12/28: 느린 와이파이에서 받는 중인 걸 90초마다 처음부터 다시 받아 버렸다 → 「마지막으로 뭔가 받은 때」부터 2분 조용할 때만 새로 받는다.
 const fetching = new Map<string, { job: Promise<Project>; since: number }>();
-const FETCH_STALE_MS = 90_000;
+const FETCH_STALE_MS = 120_000;
 const fetchNotes = new Map<string, { text: string; since: number }>();
 function fetchNote(jobId: string): string | undefined {
   const n = fetchNotes.get(jobId);
   // 「v1228d」: 폰이 새 코드를 받았는지 캡처만 보고 알 수 있게
-  return n ? `${n.text} · ${Math.round((Date.now() - n.since) / 1000)}초 (v1228d)` : undefined;
+  return n ? `${n.text} · ${Math.round((Date.now() - n.since) / 1000)}초 (v1228e)` : undefined;
 }
 function fetchAndAttach(id: string, assetId: string, jobId: string, url: string, settings: Awaited<ReturnType<typeof getSettings>>, full: boolean): Promise<Project> {
   const known = fetching.get(jobId);
@@ -96,7 +97,11 @@ function fetchAndAttach(id: string, assetId: string, jobId: string, url: string,
   // 12/28: 폰에서 어디서 막히는지 화면에 보이게 단계를 적어 둔다 (받는 중 → 저장 중 → 실패 이유)
   const started = Date.now();
   fetchNotes.set(jobId, { text: "영상 받기 시작", since: started });
-  const job = downloadPredictionFile(url, { settings, id: jobId }, (text) => fetchNotes.set(jobId, { text, since: started })).then(
+  const entry = { job: undefined as unknown as Promise<Project>, since: Date.now() };
+  const job = downloadPredictionFile(url, { settings, id: jobId }, (text) => {
+    entry.since = Date.now();
+    fetchNotes.set(jobId, { text, since: started });
+  }).then(
     (buffer) => {
       fetchNotes.set(jobId, { text: `받음 ${(buffer.byteLength / 1e6).toFixed(1)}MB · 저장 중`, since: Date.now() });
       return attachClip(id, assetId, jobId, buffer, full).catch((error: unknown) => {
@@ -109,7 +114,7 @@ function fetchAndAttach(id: string, assetId: string, jobId: string, url: string,
       throw error;
     },
   );
-  const entry = { job, since: Date.now() };
+  entry.job = job;
   fetching.set(jobId, entry);
   const done = () => void (fetching.get(jobId) === entry && fetching.delete(jobId));
   void job.then(done, done);
