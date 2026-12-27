@@ -89,7 +89,7 @@ const fetchNotes = new Map<string, { text: string; since: number }>();
 function fetchNote(jobId: string): string | undefined {
   const n = fetchNotes.get(jobId);
   // 「v1228d」: 폰이 새 코드를 받았는지 캡처만 보고 알 수 있게
-  return n ? `${n.text} · ${Math.round((Date.now() - n.since) / 1000)}초 (v1228h)` : undefined;
+  return n ? `${n.text} · ${Math.round((Date.now() - n.since) / 1000)}초 (v1228i)` : undefined;
 }
 function fetchAndAttach(id: string, assetId: string, jobId: string, url: string, settings: Awaited<ReturnType<typeof getSettings>>, full: boolean): Promise<Project> {
   const known = fetching.get(jobId);
@@ -322,7 +322,7 @@ export async function pollAssetAnimate(id: string, assetId: string): Promise<Ani
   }
   // 12/28 폰 「확인 실패: Load failed」가 어느 단계인지 몰라서 단계 이름을 붙여 알린다.
   const tag = (step: string) => (error: unknown): never => {
-    throw new Error(`${step}: ${error instanceof Error ? error.message : String(error)} (v1228h)`);
+    throw new Error(`${step}: ${error instanceof Error ? error.message : String(error)} (v1228i)`);
   };
   const prediction = await getPrediction(settings, asset.animateJobId).catch(tag("리플리케이트 상태 확인 실패"));
   if (prediction.status === "succeeded") {

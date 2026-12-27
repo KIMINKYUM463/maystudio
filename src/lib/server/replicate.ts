@@ -293,78 +293,6 @@ async function fetchWhileMoving(url: string, onProgress?: DownloadProgress, trie
   }
 }
 
-/**
- * 메이 12/28 「폰 속도 측정 11~12Mbps」인데 이 파일만 초당 30KB: 같은 와이파이의 맥은 10MB를 1초에 받았다.
- * 연결 하나가 유난히 느린 경우라, 파일을 4조각으로 나눠 동시에 받는다(파일 서버가 조각 받기를 허용: 206).
- * 조각 받기를 안 해 주면 처음 요청 하나로 통째로 받는다.
- */
-const PIECES = 4;
-async function fetchPiece(url: string, start: number, end: number, onBytes: (n: number) => void, tries = 3): Promise<Uint8Array> {
-  for (let attempt = 1; ; attempt++) {
-    const ctrl = new AbortController();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const kick = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => ctrl.abort(new Error("45초 동안 영상이 한 조각도 안 왔어요")), IDLE_MS);
-    };
-    kick();
-    let got = 0;
-    try {
-      const res = await fetch(url, { headers: { range: `bytes=${start}-${end}` }, signal: ctrl.signal });
-      if (res.status !== 206 || !res.body) throw new BadRequestError(`영상을 받지 못했어요 (${res.status}).`);
-      const reader = res.body.getReader();
-      const out = new Uint8Array(end - start + 1);
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        out.set(value, got);
-        got += value.byteLength;
-        onBytes(value.byteLength);
-        kick();
-      }
-      if (got !== out.byteLength) throw new Error("영상 조각이 덜 왔어요");
-      return out;
-    } catch (error) {
-      onBytes(-got);
-      if (attempt >= tries || error instanceof BadRequestError) throw error;
-      await new Promise((resolve) => setTimeout(resolve, 1500 * attempt));
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-}
-
-async function fetchInPieces(url: string, onProgress?: DownloadProgress): Promise<ArrayBuffer> {
-  // 브라우저에선 content-range 머리글을 못 읽어서(CORS) 전체 크기는 HEAD의 content-length로 안다.
-  const head = await fetch(url, { method: "HEAD", signal: AbortSignal.timeout(20_000) }).catch(() => null);
-  const total = head?.ok ? Number(head.headers.get("content-length")) || 0 : 0;
-  if (total < 2_000_000) return fetchWhileMoving(url, onProgress);
-  const size = Math.ceil(total / PIECES);
-  let got = 0;
-  const mb = (n: number) => (n / 1e6).toFixed(1);
-  onProgress?.(`받는 중 0/${mb(total)}MB`);
-  // 12/28 아이폰 사파리 「확인 실패: Load failed」: 사파리는 조각 받기(range) 전에 허락을 먼저 묻는데(preflight)
-  // 이 파일 서버가 허락 답을 안 줘서 조각 받기가 전부 실패했다 → 실패하면 바로 통째로 받는다.
-  const pieces = await Promise.all(
-    Array.from({ length: PIECES }, (_, i) => {
-      const start = i * size;
-      const end = Math.min(total, start + size) - 1;
-      return fetchPiece(url, start, end, (n) => {
-        got += n;
-        onProgress?.(`받는 중 ${mb(got)}/${mb(total)}MB`);
-      }, 1);
-    }),
-  ).catch(() => null);
-  if (!pieces) return fetchWhileMoving(url, onProgress);
-  const out = new Uint8Array(total);
-  let at = 0;
-  for (const piece of pieces) {
-    out.set(piece, at);
-    at += piece.byteLength;
-  }
-  return out.buffer;
-}
-
 export async function downloadPredictionFile(url: string, job?: { settings: Settings; id: string }, onProgress?: DownloadProgress): Promise<Buffer> {
   onProgress?.("연결 중");
   const relayed = browserFetch(url, job);
@@ -374,7 +302,8 @@ export async function downloadPredictionFile(url: string, job?: { settings: Sett
     if (!res.ok) throw new BadRequestError(`영상을 받지 못했어요 (${res.status}).`);
     buffer = Buffer.from(await readWithProgress(res, onProgress));
   } else {
-    buffer = Buffer.from(await fetchInPieces(url, onProgress));
+    // 12/28 아이폰(가게 와이파이)에서 조각 받기를 넣은 뒤 「영상 받기 실패: Load failed」가 반복됐다 → 아이폰에서 끝까지 받힌 걸 확인한 통째로 받기만 쓴다.
+    buffer = Buffer.from(await fetchWhileMoving(url, onProgress));
   }
   if (buffer.byteLength < 32) throw new BadRequestError("받은 영상 파일이 비어 있어요.");
   return buffer;
