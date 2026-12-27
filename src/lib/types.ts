@@ -257,6 +257,8 @@ export const assetSchema = z.object({
   group: z.enum(["water", "signature", "room", "other"]).optional(),
   /** Where a wide photo is cut for a 9:16 video: horizontal centre 0–1 (AI picks it from the label; 메이 can move it). */
   focusX: z.number().min(0).max(1).optional(),
+  /** 메이 12/27: 사람을 지우는 광고 사진의 동물 폭(0–1) — 동물이 다 들어가게 넓게 자르고 위아래를 이어 그린다 */
+  subjectW: z.number().min(0).max(1).optional(),
   /** Faces were looked for (and mosaicked if found); server-managed. */
   faceChecked: z.boolean().optional(),
   /** Untouched copy kept when faces were mosaicked, so the mosaic can be undone; server-managed. */
