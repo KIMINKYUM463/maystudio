@@ -87,14 +87,16 @@ const FETCH_STALE_MS = 90_000;
 const fetchNotes = new Map<string, { text: string; since: number }>();
 function fetchNote(jobId: string): string | undefined {
   const n = fetchNotes.get(jobId);
-  return n ? `${n.text} ${Math.round((Date.now() - n.since) / 1000)}초` : undefined;
+  // 「v1228d」: 폰이 새 코드를 받았는지 캡처만 보고 알 수 있게
+  return n ? `${n.text} · ${Math.round((Date.now() - n.since) / 1000)}초 (v1228d)` : undefined;
 }
 function fetchAndAttach(id: string, assetId: string, jobId: string, url: string, settings: Awaited<ReturnType<typeof getSettings>>, full: boolean): Promise<Project> {
   const known = fetching.get(jobId);
   if (known && Date.now() - known.since < FETCH_STALE_MS) return known.job;
   // 12/28: 폰에서 어디서 막히는지 화면에 보이게 단계를 적어 둔다 (받는 중 → 저장 중 → 실패 이유)
-  fetchNotes.set(jobId, { text: "영상 받는 중", since: Date.now() });
-  const job = downloadPredictionFile(url, { settings, id: jobId }).then(
+  const started = Date.now();
+  fetchNotes.set(jobId, { text: "영상 받기 시작", since: started });
+  const job = downloadPredictionFile(url, { settings, id: jobId }, (text) => fetchNotes.set(jobId, { text, since: started })).then(
     (buffer) => {
       fetchNotes.set(jobId, { text: `받음 ${(buffer.byteLength / 1e6).toFixed(1)}MB · 저장 중`, since: Date.now() });
       return attachClip(id, assetId, jobId, buffer, full).catch((error: unknown) => {
