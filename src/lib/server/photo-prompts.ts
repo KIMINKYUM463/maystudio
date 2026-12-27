@@ -9,6 +9,7 @@ import { askVision, visionReady, type Photo } from "./photo-classify";
 import { BadRequestError } from "./http";
 import { getProject, getSettings, newId, projectFilePath, updateProject } from "./store";
 import { MAX_ASSETS, MAX_SCENE_SHOTS } from "../types";
+import { isOtherPeoplePhoto } from "../script/season-prompts";
 
 /**
  * One video prompt per photo, written by the AI from what the photo shows and the line it plays under.
@@ -276,7 +277,8 @@ export async function planScenePeople(projectId: string, assetIds: string[]): Pr
   // 겨울 이미지 한꺼번에 만들기는 사진을 한 장씩 부르므로, 이미 가족으로 정해진 다른 사진을 세어서 남은 수만 준다.
   // 「자동(레퍼런스대로)」: 레퍼런스에서 사람이 나온 컷 수만큼(최대 2) — 소노벨 청송처럼 사람 없는 레퍼런스면 0장 (클로드 규칙 people-follow-ref)
   const refPeople = refPeopleCuts(refReelFor(project.product));
-  const cap = project.style.peopleMode === "auto" && refPeople !== null ? Math.min(FAMILY_PER_REEL, refPeople) : FAMILY_PER_REEL;
+  // 메이 12/27 「레퍼런스 없으면 자동에서 사람 새로 넣지 않게」: 자동인데 레퍼런스 장면표가 없으면 0장 (사진에 원래 있던 사람은 그대로)
+  const cap = project.style.peopleMode === "auto" ? (refPeople === null ? 0 : Math.min(FAMILY_PER_REEL, refPeople)) : FAMILY_PER_REEL;
   const familyLeft = Math.max(0, cap - project.assets.filter((a) => !todo.includes(a) && a.people === "family" && sceneLineOf(project, a.id)).length);
   const photos: Photo[] = [];
   const listed: string[] = [];
@@ -285,7 +287,9 @@ export async function planScenePeople(projectId: string, assetIds: string[]): Pr
       const bytes = await fs.readFile(projectFilePath(project.id, asset.preSeasonFile ?? asset.file));
       const small = await sharp(bytes).rotate().resize(512, 512, { fit: "inside" }).jpeg({ quality: 70 }).toBuffer();
       photos.push({ index, mime: "image/jpeg", data: small.toString("base64") });
-      listed.push(`index ${index} — name: ${asset.label || "-"} — script line: ${sceneLineOf(project, asset.id)}`);
+      // 메이 12/27: 쿠팡 광고 모델·후기 손님이 찍힌 사진은 사람을 우리 가족으로 바꿔 그릴 수 있다고 알려 준다 (가족 자리에 먼저 고려)
+      const models = asset.hasPeople && isOtherPeoplePhoto(asset) ? " — already shows ad models (strangers): a good place for \"family\" if the reference has people doing this" : "";
+      listed.push(`index ${index} — name: ${asset.label || "-"} — script line: ${sceneLineOf(project, asset.id)}${models}`);
     } catch {
       // unreadable photo: left as it is
     }
@@ -318,11 +322,14 @@ export async function planScenePeople(projectId: string, assetIds: string[]): Pr
     // 대본에 「문 열고/문만 열면」이 있으면 그 문장의 첫 사진(사람 없는 사진)은 꼭 문 컷 — AI가 매번 다르게 골랐다
     const door = !doorUsed && !asset.hasPeople && (p.people === "door" || DOOR_LINE.test(sceneLineOf(project, asset.id)));
     if (door) doorUsed = true;
-    let people: "none" | "pov" | "family" | "photo" = asset.hasPeople ? "photo" : door || p.people === "hand" ? "pov" : p.people === "door" ? "family" : p.people;
-    // AI가 가족을 더 많이 골라도 한 편에 FAMILY_PER_REEL장까지만 — 넘는 사진은 사람 없는 장소 컷으로
+    // 메이 12/27 「사진에 사람이 있는 걸 살리는 건 직접 수강생이 사진을 넣었을 때」: 쿠팡 광고 모델·후기 손님 사진은
+    // 레퍼런스대로 가족으로 바꿀 수 있고, 가족 자리가 없으면 지금처럼 같은 동작의 다른 한국인으로 새로 그린다(photo + otherPeople)
+    const strangers = Boolean(asset.hasPeople) && isOtherPeoplePhoto(asset);
+    let people: "none" | "pov" | "family" | "photo" = strangers ? (p.people === "family" ? "family" : "photo") : asset.hasPeople ? "photo" : door || p.people === "hand" ? "pov" : p.people === "door" ? "family" : p.people;
+    // AI가 가족을 더 많이 골라도 한 편에 FAMILY_PER_REEL장까지만 — 넘는 사진은 사람 없는 장소 컷으로 (광고 모델 사진은 다른 한국인으로)
     if (people === "family") {
       if (familyAllowed > 0) familyAllowed -= 1;
-      else people = "none";
+      else people = strangers ? "photo" : "none";
     }
     plan.set(asset.id, { door, doorType: (p.doorType ?? (/미닫이|슬라이딩/.test(asset.label) ? "sliding" : "hinged")) as "hinged" | "sliding", people, hand: people === "pov", action: people === "none" || (door && p.people !== "door") || (!door && p.people === "door") ? "" : p.action.trim(), line: sceneLineOf(project, asset.id) });
   }
