@@ -78,31 +78,20 @@ async function setJob(id: string, assetId: string, animateJobId: string | undefi
  * their copy, so the photo never points at a file another poller deleted.
  */
 /**
- * 메이 12/27 폰 「리플리케이트에선 다 만들어졌는데 내 폰엔 만드는 중」: 여러 컷이 한꺼번에 끝나면 휴대폰이 10MB 넘는 영상을 동시에 여러 개 받다가
- * 멈췄다(컴퓨터 웹에선 같은 영상이 바로 붙음) → 다 만든 영상은 한 번에 하나씩 받는다.
- */
-let downloadQueue: Promise<unknown> = Promise.resolve();
-function oneAtATime<T>(job: () => Promise<T>): Promise<T> {
-  const run = downloadQueue.catch(() => undefined).then(job);
-  downloadQueue = run.catch(() => undefined);
-  return run;
-}
-
-/**
  * 메이 12/27 폰 「6개 요청했는데 처음 1개만 들어옴」: 폰은 다 만든 영상을 받아 저장하는 데 1분이 넘게 걸릴 때가 있는데,
  * 확인할 때마다 받기를 처음부터 다시 걸어서 받기가 계속 쌓였다 → 한 작업은 한 번만 받고, 받는 동안의 확인은 「만드는 중」으로 바로 답한다.
  */
-const fetching = new Map<string, Promise<Project>>();
+// 12/28: 폰에서 사파리가 뒤로 가면(카톡·사진 찍기) 받던 요청이 끝나지도 실패하지도 않고 멈출 수 있다 → 90초 넘은 받기는 버리고 새로 받는다
+const fetching = new Map<string, { job: Promise<Project>; since: number }>();
+const FETCH_STALE_MS = 90_000;
 function fetchAndAttach(id: string, assetId: string, jobId: string, url: string, settings: Awaited<ReturnType<typeof getSettings>>, full: boolean): Promise<Project> {
-  let job = fetching.get(jobId);
-  if (!job) {
-    job = oneAtATime(() => downloadPredictionFile(url, { settings, id: jobId })).then((buffer) => attachClip(id, assetId, jobId, buffer, full));
-    fetching.set(jobId, job);
-    void job.then(
-      () => fetching.delete(jobId),
-      () => fetching.delete(jobId),
-    );
-  }
+  const known = fetching.get(jobId);
+  if (known && Date.now() - known.since < FETCH_STALE_MS) return known.job;
+  const job = downloadPredictionFile(url, { settings, id: jobId }).then((buffer) => attachClip(id, assetId, jobId, buffer, full));
+  const entry = { job, since: Date.now() };
+  fetching.set(jobId, entry);
+  const done = () => void (fetching.get(jobId) === entry && fetching.delete(jobId));
+  void job.then(done, done);
   return job;
 }
 /** Waits up to `ms` for the clip; null while it is still being fetched. */
