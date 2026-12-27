@@ -24,6 +24,7 @@ import { animatePath, AssetVideoClip, keepPolling, REPLICATE_KEEP_NOTICE, stopAn
 import type { StepProps } from "./useProjectEditor";
 import { PhoneCoupangImport, type CopiedPage } from "./PhoneCoupangImport";
 import { webFolder } from "@/lib/client/web-folder";
+import { fetchSavedCoupangPage } from "@/lib/client/coupang-saved";
 import { RefVideoCard } from "./RefVideoCard";
 import { OwnPromptBox } from "./OwnPromptBox";
 
@@ -167,13 +168,19 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
       // 쿠팡(객실·가격)·여기어때(서버 접속이 막힘)는 도우미가 내 브라우저에서 열어 읽어 온다
       const viaHelper = !copiedPage && /coupang\.com\/(m\/)?tp\/products\/|yeogi\.com\/domestic-accommodations\//.test(target);
       // 웹사이트판은 쿠팡이 사이트 서버를 막아서(403) 도우미가 없으면 폰 복사 칸을 연다
+      // 메이 12/27 「휴대폰에서 숙소정보 수집이 너무 복잡해」: 메이 맥이 숙소지도 숙소들의 쿠팡 자료를 받아 두었으면 그걸로 바로 가져온다.
+      // 없을 때만 「메이」 즐겨찾기 복사 칸을 연다.
+      let savedPage: CopiedPage | null = null;
       if (viaHelper && webFolder() && /coupang\.com/.test(target) && !(await helperPresent(2000))) {
-        setPhoneLink(target);
-        return;
+        savedPage = await fetchSavedCoupangPage(target);
+        if (!savedPage) {
+          setPhoneLink(target);
+          return;
+        }
       }
-      if (viaHelper && !copiedPage)
+      if (viaHelper && !copiedPage && !savedPage)
         toast.info("쿠팡에서 객실·가격·사진을 읽는 중이에요. 보통 30초쯤, 방이 다 찬 숙소는 빈 날짜를 찾느라 3분까지 걸려요.");
-      let helperPage = copiedPage ?? (viaHelper ? await fetchPageWithHelper(target) : null);
+      let helperPage = copiedPage ?? savedPage ?? (viaHelper ? await fetchPageWithHelper(target) : null);
       // 메이 12/13 「이유만 알려 주지 말고 안 나오게」: 도우미를 새로 켜거나 업데이트하면 이 화면에 남은 예전 연결이 끊겨 있다.
       // 화면을 한 번 새로고침하면 새 연결이 붙으므로, 알아서 새로고침하고 같은 링크로 다시 가져온다(한 번만).
       if (viaHelper && !helperPage && staleHelperConnection(lastHelperFetchError)) {
@@ -200,7 +207,9 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
         helperPage = await fetchPageWithHelper(target);
       }
       // 메이 12/14 「객실 칸을 못 찾았으면 없이라도 사진을 가져와야지」: the page still has the main photos.
-      if (helperPage && /coupang\.com\/(m\/)?tp\/products\//.test(target) && !/lodging-room["\s]|may-room-photos/.test(helperPage.html)) {
+      if (savedPage) {
+        toast.info("저장해 둔 쿠팡 숙소 자료로 바로 가져와요. 객실(방마다) 사진은 빠지니, 필요하면 「장면 사진」에서 직접 올려 주세요.");
+      } else if (helperPage && /coupang\.com\/(m\/)?tp\/products\//.test(target) && !/lodging-room["\s]|may-room-photos/.test(helperPage.html)) {
         toast.info("객실 칸을 찾지 못해서 메인 사진만 받아왔어요. 객실 사진이 필요하면 다른 날짜로 다시 가져오거나 사진을 직접 올려 주세요.");
       }
       if (helperPage) {
