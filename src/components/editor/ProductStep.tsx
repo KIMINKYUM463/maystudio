@@ -260,7 +260,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
       if (copiedPage) setPhoneLink(null);
       const filled = imported.fields.filter((f) => f !== "sourceUrl" && f !== "platform").length;
       toast.success(
-        `정보 ${filled}개, 사진 ${imported.images}장을 가져왔어요.${imported.reviewImages ? ` (후기 사진 ${imported.reviewImages}장 포함)` : ""}${imported.detailImages ? ` 쿠팡 대표 사진이 적어서 상세 설명 속 사진 ${imported.detailImages}장을 잘라 넣었어요.` : ""}${imported.blurred ? ` 사람이 나온 사진 ${imported.blurred}장은 얼굴을 모자이크했어요.` : ""}`,
+        `정보 ${filled}개, 사진 ${imported.images}장을 가져왔어요.${imported.reviewImages ? ` (후기 사진 ${imported.reviewImages}장은 손님이 찍은 사진이라 구도 참고용으로만 써요)` : ""}${imported.detailImages ? ` 쿠팡 대표 사진이 적어서 상세 설명 속 사진 ${imported.detailImages}장을 잘라 넣었어요.` : ""}${imported.blurred ? ` 사람이 나온 사진 ${imported.blurred}장은 얼굴을 모자이크했어요.` : ""}`,
       );
       if (imported.otherName) {
         toast.error(
@@ -1360,7 +1360,7 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
                       </span>
                     ) : asset.fromReview ? (
                       <span className="absolute top-2 right-2 rounded-md bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                        후기{asset.originalFile ? " · 모자이크" : ""}
+                        {asset.preSeasonFile ? "후기 → 새 이미지" : "후기 · 참고용"}
                       </span>
                     ) : asset.originalFile ? (
                       <span className="absolute top-2 right-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[10px] font-bold text-white">
