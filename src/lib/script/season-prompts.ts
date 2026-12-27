@@ -294,9 +294,17 @@ export function isOtherPeoplePhoto(asset: { fromSeller?: boolean; fromReview?: b
 export const OTHER_PEOPLE_VIDEO_BLOCK =
   "사진 속에 다른 사람(광고 모델·후기 속 손님)이 있어서 초상권 문제가 생길 수 있어요. 이 사진은 먼저 이미지를 새로 만든 뒤 영상을 만들어 주세요.";
 
-/** 쿠팡 사진에 사람이 있는데 아직 새 이미지로 바꾸지 않았다 → AI 영상 전에 이미지를 먼저 만들어야 한다. */
+/** 메이 12/27: 쿠팡 후기 사진은 손님이 찍은 사진이라 구도 참고용으로만 — 그대로 영상에 넣지 않고 새 이미지로 다시 만든 것만 쓴다. */
+export const REVIEW_REF_NOTE = "후기 사진(손님이 찍은 사진)이라 구도 참고용으로만 사용해요. 이 사진으로 '새 이미지'를 만들어야 영상에 들어가요.";
+
+/** 아직 새 이미지로 안 바꾼 후기 사진 = 참고용 (영상·완성본에 그대로 못 들어감) */
+export function isReviewRefOnly(asset: { fromReview?: boolean; preSeasonFile?: string }): boolean {
+  return Boolean(asset.fromReview && !asset.preSeasonFile);
+}
+
+/** 쿠팡 사진에 사람이 있는데 아직 새 이미지로 바꾸지 않았다 → AI 영상 전에 이미지를 먼저 만들어야 한다. 후기 사진은 사람이 없어도. */
 export function needsNewImageFirst(asset: { fromSeller?: boolean; fromReview?: boolean; label?: string; hasPeople?: boolean; preSeasonFile?: string }): boolean {
-  return isOtherPeoplePhoto(asset) && assetShowsPeople(asset) && !asset.preSeasonFile;
+  return isReviewRefOnly(asset) || (isOtherPeoplePhoto(asset) && assetShowsPeople(asset) && !asset.preSeasonFile);
 }
 
 /** The photo already shows people (AI saw them, or its name says so). */
