@@ -88,6 +88,28 @@ function oneAtATime<T>(job: () => Promise<T>): Promise<T> {
   return run;
 }
 
+/**
+ * 메이 12/27 폰 「6개 요청했는데 처음 1개만 들어옴」: 폰은 다 만든 영상을 받아 저장하는 데 1분이 넘게 걸릴 때가 있는데,
+ * 확인할 때마다 받기를 처음부터 다시 걸어서 받기가 계속 쌓였다 → 한 작업은 한 번만 받고, 받는 동안의 확인은 「만드는 중」으로 바로 답한다.
+ */
+const fetching = new Map<string, Promise<Project>>();
+function fetchAndAttach(id: string, assetId: string, jobId: string, url: string, settings: Awaited<ReturnType<typeof getSettings>>, full: boolean): Promise<Project> {
+  let job = fetching.get(jobId);
+  if (!job) {
+    job = oneAtATime(() => downloadPredictionFile(url, { settings, id: jobId })).then((buffer) => attachClip(id, assetId, jobId, buffer, full));
+    fetching.set(jobId, job);
+    void job.then(
+      () => fetching.delete(jobId),
+      () => fetching.delete(jobId),
+    );
+  }
+  return job;
+}
+/** Waits up to `ms` for the clip; null while it is still being fetched. */
+function attachedWithin(job: Promise<Project>, ms: number): Promise<Project | null> {
+  return Promise.race([job, new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))]);
+}
+
 async function attachClip(id: string, assetId: string, jobId: string, buffer: Buffer, full = false): Promise<Project> {
   const videoFile = await saveVideoClip(id, assetId, await smoothClip(buffer), { full });
   let previous: string | undefined;
@@ -248,8 +270,11 @@ export async function stopAssetAnimate(id: string, assetId: string): Promise<Ani
     const url = outputFileUrl(prediction.output);
     if (url) {
       try {
-        return { project: await attachClip(id, assetId, jobId, await oneAtATime(() => downloadPredictionFile(url, { settings, id: jobId })), startsOnPhoto(prediction)), status: "succeeded" };
-      } catch {
+        const attached = await attachedWithin(fetchAndAttach(id, assetId, jobId, url, settings, startsOnPhoto(prediction)), 40_000);
+        if (attached) return { project: attached, status: "succeeded" };
+        throw new BadRequestError("다 만든 영상을 받는 중이에요. 잠시 후 저절로 붙어요.");
+      } catch (error) {
+        if (error instanceof BadRequestError && /받는 중/.test(error.message)) throw error;
         // 메이 12/27 폰: 다 만든 영상을 못 받았는데 작업을 지워 버려 「멈췄어요」만 뜨고 영상이 사라졌다 → 작업은 남기고 다시 누르게 한다
         throw new BadRequestError("다 만든 영상을 받지 못했어요. 와이파이에 연결한 뒤 잠시 후 다시 눌러 주세요. (만든 뒤 1시간 안에 받아야 해요)");
       }
@@ -284,8 +309,8 @@ export async function pollAssetAnimate(id: string, assetId: string): Promise<Ani
   if (prediction.status === "succeeded") {
     const url = outputFileUrl(prediction.output);
     if (!url) return { project: await setJob(id, assetId, undefined), status: "failed", error: missingOutputMessage(prediction) };
-    const jobId = asset.animateJobId;
-    return { project: await attachClip(id, assetId, jobId, await oneAtATime(() => downloadPredictionFile(url, { settings, id: jobId })), startsOnPhoto(prediction)), status: "succeeded" };
+    const attached = await attachedWithin(fetchAndAttach(id, assetId, asset.animateJobId, url, settings, startsOnPhoto(prediction)), 20_000);
+    return attached ? { project: attached, status: "succeeded" } : { project, status: "processing" };
   }
   // 메이 12/16: Replicate 쪽 일시 오류(internal error 등)는 같은 입력으로 한 번 알아서 다시 만든다 (실패한 작업은 요금이 안 나간다)
   if (prediction.status === "failed" && !RETRIED_JOBS.has(asset.animateJobId) && isTransientFailure(prediction.error)) {

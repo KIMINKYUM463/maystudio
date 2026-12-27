@@ -464,10 +464,8 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
       if (images.length) await sendToFlow(images, "image", fixes);
       if (videos.length && engine === "flow") await sendToFlow(videos, "video", fixes);
       if (videos.length && engine === "replicate") {
-        for (const a of videos) {
-          await editor.run(() => api<AnimateResult>(animatePath(project.id, a.id), { method: "POST", json: { fix: fixes[a.id] } }));
-          await waitForAnimate(editor, project.id, a.id);
-        }
+        for (const a of videos) await editor.run(() => api<AnimateResult>(animatePath(project.id, a.id), { method: "POST", json: { fix: fixes[a.id] } }));
+        await Promise.all(videos.map((a) => waitForAnimate(editor, project.id, a.id)));
         toast.success(`영상 ${videos.length}개를 다시 만들었어요.`);
       }
     } catch (error) {
@@ -692,15 +690,25 @@ export function ProductStep({ project, editor, settings, part = "info" }: StepPr
     setBatching(true);
     let ok = 0;
     try {
+      // 메이 12/27 폰 「6개 요청했는데 처음 1개만 들어옴」: 하나가 다 붙을 때까지 다음을 안 보내서, 한 개 받기가 늦으면 나머지가 시작도 못 했다
+      // → 전부 먼저 보내고(리플리케이트가 동시에 만든다), 다 된 것부터 하나씩 받아 붙인다.
+      const started: typeof targets = [];
       for (const asset of targets) {
         try {
           await editor.run(() => api<AnimateResult>(animatePath(project.id, asset.id), { method: "POST", json: {} }));
-          await waitForAnimate(editor, project.id, asset.id);
-          ok += 1;
+          started.push(asset);
         } catch (error) {
           toast.error(`${asset.label || "사진"}: ${errorMessage(error)}`);
         }
       }
+      await Promise.all(
+        started.map((asset) =>
+          waitForAnimate(editor, project.id, asset.id).then(
+            () => void (ok += 1),
+            (error) => void toast.error(`${asset.label || "사진"}: ${errorMessage(error)}`),
+          ),
+        ),
+      );
       if (ok > 0) toast.success(`AI 영상 ${ok}개를 붙였어요.`);
       if (chosen) setPicked(new Set());
     } finally {
