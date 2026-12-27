@@ -48,15 +48,26 @@ export function isPassingNetworkError(error: unknown): boolean {
  * Replicate deleted it an hour later (메이 12/13 수강생 「signal timed out」 → 「영상 주소를 주지 않았어요」).
  * Now a network hiccup only waits longer and checks again (up to ~5 minutes of failures in a row).
  */
+// 메이 12/27 폰 「리플리케이트에선 다 만들어졌는데 내 폰엔 만드는 중 — 기다려도 안 들어옴」: 화면이 꺼졌다 켜지면
+// 확인 요청 하나가 끝나지 않고 멈춰서 기다림 전체가 멈췄다 → 한 번 확인은 45초까지만 기다리고 다시 확인한다.
+const CHECK_TIMEOUT_MS = 45_000;
+function withTimeout<T>(work: Promise<T>): Promise<T> {
+  return Promise.race([work, new Promise<T>((_, reject) => setTimeout(() => reject(new Error("check timed out")), CHECK_TIMEOUT_MS))]);
+}
+
 export async function keepPolling<T extends { status: string; error?: string }>(check: () => Promise<T>, failText: string): Promise<T> {
   let misses = 0;
+  let serverErrors = 0;
   while (true) {
     let result: T | null = null;
     try {
-      result = await check();
+      result = await withTimeout(check());
       misses = 0;
     } catch (error) {
-      if (!isPassingNetworkError(error) || ++misses > 20) throw error;
+      // 다 만든 영상을 받아 붙이다 한 번 실패한 것도(서버 오류) 몇 번 더 확인한다 — 그대로 멈추면 「만드는 중」에 묶인다
+      if (isPassingNetworkError(error)) {
+        if (++misses > 20) throw error;
+      } else if (++serverErrors > 4) throw error;
     }
     if (result?.status === "succeeded") return result;
     if (result?.status === "failed") throw new Error(result.error || failText);
