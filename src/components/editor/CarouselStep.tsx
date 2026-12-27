@@ -7,6 +7,7 @@ import { toast } from "@/components/toast";
 import { Button, Card, cx, inputClass, SectionTitle } from "@/components/ui";
 import { api, errorMessage, projectFileUrl } from "@/lib/client/api";
 import { saveBlob, saveMany } from "@/lib/client/save-file";
+import { PhoneSendButton } from "./PhoneSendButton";
 import { makeZip } from "@/lib/zip";
 import { themeFor } from "@/remotion/theme";
 import { blankSlide, videoSlideSec, carouselSig, CLIP_ASPECT, fitCharsFor, logoPlaceFor, coverBox, CAROUSEL_LINE_MAX, CAROUSEL_SIZES, slidesFromScript } from "@/lib/carousel";
@@ -747,6 +748,13 @@ export function CarouselStep({ project, editor }: StepProps) {
                   <Button variant="ghost" onClick={() => void saveZip()} disabled={busy === "zip"}>
                     zip으로 받기
                   </Button>
+                  <PhoneSendButton
+                    kind="carousel"
+                    caption={carousel.caption}
+                    pinned={carousel.pinnedComment}
+                    fileBase="carousel"
+                    getFiles={async () => (await collectFiles()).items.map((it) => ({ name: it.name, type: it.blob.type || (it.name.endsWith(".mp4") ? "video/mp4" : "image/jpeg"), blob: it.blob }))}
+                  />
                 </> : null}
             </div>
           }

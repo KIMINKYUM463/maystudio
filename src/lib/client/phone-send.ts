@@ -103,7 +103,7 @@ const openRelay = (room: string, role: "send" | "recv") => {
 };
 
 /** PC side: waits in the room, then streams the files to whichever phone says hello. Returns a stop function. */
-export function startPhoneSend(room: string, files: SendFile[], texts: { caption: string; pinned: string }, onStatus: (s: SendStatus) => void): () => void {
+export function startPhoneSend(room: string, files: SendFile[], texts: { caption: string; pinned: string; kind?: "reel" | "carousel" }, onStatus: (s: SendStatus) => void): () => void {
   const sig = new SignalRoom(room);
   let pc: RTCPeerConnection | null = null;
   let ws: WebSocket | null = null;
@@ -179,7 +179,7 @@ export function startPhoneSend(room: string, files: SendFile[], texts: { caption
     if (started) return;
     started = true;
     clearTimeout(relayTimer);
-    pipe.send(JSON.stringify({ meta: files.map((f) => ({ name: f.name, type: f.type, size: f.blob.size })), caption: texts.caption, pinned: texts.pinned }));
+    pipe.send(JSON.stringify({ meta: files.map((f) => ({ name: f.name, type: f.type, size: f.blob.size })), caption: texts.caption, pinned: texts.pinned, kind: texts.kind ?? "reel" }));
     let sent = 0;
     for (const [i, f] of files.entries()) {
       const buf = await f.blob.arrayBuffer();
@@ -225,7 +225,7 @@ export type ReceivedFile = { name: string; type: string; file: File };
 export type ReceiveStatus =
   | { phase: "connecting" }
   | { phase: "receiving"; got: number; total: number }
-  | { phase: "done"; files: ReceivedFile[]; caption: string; pinned: string }
+  | { phase: "done"; files: ReceivedFile[]; caption: string; pinned: string; kind: "reel" | "carousel" }
   | { phase: "error"; message: string };
 
 /** Phone side: says hello in the room, answers the PC's offer and collects the files (directly, or through the relay). */
@@ -248,6 +248,7 @@ export function startPhoneReceive(room: string, onStatus: (s: ReceiveStatus) => 
     let meta: { name: string; type: string; size: number }[] = [];
     let caption = "";
     let pinned = "";
+    let kind: "reel" | "carousel" = "reel";
     let parts: ArrayBuffer[] = [];
     let got = 0;
     const out: ReceivedFile[] = [];
@@ -255,11 +256,12 @@ export function startPhoneReceive(room: string, onStatus: (s: ReceiveStatus) => 
     return (data: unknown) => {
       if (typeof data === "string") {
         if (data === "hi") return reply("ready"); // 중계: 컴퓨터가 나중에 들어오면 다시 알림
-        const msg = JSON.parse(data) as { meta?: typeof meta; caption?: string; pinned?: string; end?: number; left?: string };
+        const msg = JSON.parse(data) as { meta?: typeof meta; caption?: string; pinned?: string; kind?: string; end?: number; left?: string };
         if (msg.meta) {
           meta = msg.meta;
           caption = msg.caption ?? "";
           pinned = msg.pinned ?? "";
+          kind = msg.kind === "carousel" ? "carousel" : "reel";
           onStatus({ phase: "receiving", got: 0, total: total() });
         } else if (typeof msg.end === "number") {
           const info = meta[msg.end];
@@ -268,7 +270,7 @@ export function startPhoneReceive(room: string, onStatus: (s: ReceiveStatus) => 
           if (out.length === meta.length) {
             finished = true;
             reply("ok");
-            onStatus({ phase: "done", files: out, caption, pinned });
+            onStatus({ phase: "done", files: out, caption, pinned, kind });
           }
         } else if (msg.left === "send" && !finished) onStatus({ phase: "error", message: "컴퓨터 화면이 닫혔어요. 컴퓨터에서 다시 QR을 띄워 주세요." });
         return;
