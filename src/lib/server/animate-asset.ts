@@ -89,7 +89,7 @@ const fetchNotes = new Map<string, { text: string; since: number }>();
 function fetchNote(jobId: string): string | undefined {
   const n = fetchNotes.get(jobId);
   // 「v1228d」: 폰이 새 코드를 받았는지 캡처만 보고 알 수 있게
-  return n ? `${n.text} · ${Math.round((Date.now() - n.since) / 1000)}초 (v1228e)` : undefined;
+  return n ? `${n.text} · ${Math.round((Date.now() - n.since) / 1000)}초 (v1228f)` : undefined;
 }
 function fetchAndAttach(id: string, assetId: string, jobId: string, url: string, settings: Awaited<ReturnType<typeof getSettings>>, full: boolean): Promise<Project> {
   const known = fetching.get(jobId);
