@@ -27,7 +27,8 @@ export const CameraImage: React.FC<{
   intensity: number;
   accent: string;
   durationInFrames: number;
-}> = ({ src, camera, intensity, accent, durationInFrames }) => {
+  crop?: { x: number; ratio: number };
+}> = ({ src, camera, intensity, accent, durationInFrames, crop }) => {
   const frame = useCurrentFrame();
   const lite = useLite();
   if (!src) {
@@ -54,22 +55,32 @@ export const CameraImage: React.FC<{
           }}
         />
       )}
-      <Img
-        src={src}
-        style={{
-          position: "absolute",
-          inset: 0,
-          width: "100%",
-          height: "100%",
-          objectFit: "cover",
-          transform: `scale(${scale}) translate(${x}%, ${y}%)`,
-          filter: lite ? undefined : GRADE.photo,
-          willChange: "transform",
-        }}
-      />
+      {/* 움직임은 화면 크기 칸에 주고, 사진은 그 안에서 자를 위치대로 놓는다 (넓힌 사진에 translate %를 주면 더 많이 흘러 가장자리가 보임) */}
+      <AbsoluteFill style={{ transform: `scale(${scale}) translate(${x}%, ${y}%)`, willChange: "transform" }}>
+        <Img
+          src={src}
+          style={{
+            position: "absolute",
+            ...cropBox(crop),
+            filter: lite ? undefined : GRADE.photo,
+          }}
+        />
+      </AbsoluteFill>
     </AbsoluteFill>
   );
 };
+
+/**
+ * 가로 사진을 세로 화면에 놓는 자리 (메이 12/27: 장면 사진 칸에서 민 위치대로).
+ * 웹 버전 렌더러는 objectPosition을 무시하므로(12/20 로고) 사진 폭을 키우고 left로 옮긴다. 위치가 없으면 예전처럼 가운데 cover.
+ */
+function cropBox(crop?: { x: number; ratio: number }): React.CSSProperties {
+  const frame = 9 / 16;
+  if (!crop || !(crop.ratio > frame + 0.02)) return { inset: 0, width: "100%", height: "100%", objectFit: "cover" };
+  const k = crop.ratio / frame; // 사진 폭 ÷ 화면 폭
+  const c = Math.min(1 - 0.5 / k, Math.max(0.5 / k, crop.x));
+  return { top: 0, height: "100%", width: `${k * 100}%`, maxWidth: "none", left: `${(0.5 - c * k) * 100}%` };
+}
 
 /** Each quick cut moves differently so a run of photos doesn't feel like a slideshow. */
 const CUT_CAMERAS: CameraMove[] = ["push-in", "pan-right", "pull-out", "pan-left", "drift", "tilt-up"];
@@ -133,7 +144,7 @@ const Shot: React.FC<MediaProps & { shot: VideoShot }> = ({ shot, ...media }) =>
   );
   return (
     <AbsoluteFill>
-      <CameraImage src={shot.imageSrc} {...media} intensity={shot.videoSrc ? 0 : media.intensity} />
+      <CameraImage src={shot.imageSrc} {...media} intensity={shot.videoSrc ? 0 : media.intensity} crop={shot.crop} />
       {shot.videoSrc ? (
         hold ? (
           <>
