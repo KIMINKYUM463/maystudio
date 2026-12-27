@@ -240,20 +240,21 @@ function browserFetch(url: string, job?: { settings: Settings; id: string }): Pr
 /** 12/28 폰 진단: 「연결 중」 → 「받는 중 3.2/10.2MB」로 어디서 멈추는지 화면에 보이게 알린다. */
 export type DownloadProgress = (text: string) => void;
 
-async function readWithProgress(res: Response, onProgress?: DownloadProgress): Promise<ArrayBuffer> {
+async function readWithProgress(res: Response, onProgress?: DownloadProgress, onBytes?: () => void): Promise<ArrayBuffer> {
   const total = Number(res.headers.get("content-length")) || 0;
-  if (!onProgress || !res.body) return res.arrayBuffer();
+  if ((!onProgress && !onBytes) || !res.body) return res.arrayBuffer();
   const reader = res.body.getReader();
   const parts: Uint8Array[] = [];
   let got = 0;
   const mb = (n: number) => (n / 1e6).toFixed(1);
-  onProgress(`받는 중 0${total ? `/${mb(total)}` : ""}MB`);
+  onProgress?.(`받는 중 0${total ? `/${mb(total)}` : ""}MB`);
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
     parts.push(value);
     got += value.byteLength;
-    onProgress(`받는 중 ${mb(got)}${total ? `/${mb(total)}` : ""}MB`);
+    onBytes?.();
+    onProgress?.(`받는 중 ${mb(got)}${total ? `/${mb(total)}` : ""}MB`);
   }
   const out = new Uint8Array(got);
   let at = 0;
@@ -264,11 +265,45 @@ async function readWithProgress(res: Response, onProgress?: DownloadProgress): P
   return out.buffer;
 }
 
+/**
+ * 메이 12/28 폰(가게 와이파이) 「받는 중 3.7/10.2MB · 165초」: 초당 20KB로 느리게 받히는데 90초 제한에 끊겨 처음부터 다시 받았다.
+ * 전체 시간 제한 대신 「45초 동안 한 바이트도 안 오면」 끊고, 그때만 2번 더 다시 받는다.
+ */
+const IDLE_MS = 45_000;
+async function fetchWhileMoving(url: string, onProgress?: DownloadProgress, tries = 3): Promise<ArrayBuffer> {
+  for (let attempt = 1; ; attempt++) {
+    const ctrl = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const kick = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => ctrl.abort(new Error("45초 동안 영상이 한 조각도 안 왔어요")), IDLE_MS);
+    };
+    kick();
+    try {
+      const res = await fetch(url, { signal: ctrl.signal });
+      if (!res.ok) throw new BadRequestError(`영상을 받지 못했어요 (${res.status}).`);
+      return await readWithProgress(res, onProgress, kick);
+    } catch (error) {
+      if (attempt >= tries || error instanceof BadRequestError) throw error;
+      onProgress?.(`다시 연결 중 (${attempt + 1}번째)`);
+      await new Promise((resolve) => setTimeout(resolve, 1500 * attempt));
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+}
+
 export async function downloadPredictionFile(url: string, job?: { settings: Settings; id: string }, onProgress?: DownloadProgress): Promise<Buffer> {
   onProgress?.("연결 중");
-  const res = (await browserFetch(url, job)) ?? (await fetchWithRetry(url, {}, 90_000));
-  if (!res.ok) throw new BadRequestError(`영상을 받지 못했어요 (${res.status}).`);
-  const buffer = Buffer.from(await readWithProgress(res, onProgress));
+  const relayed = browserFetch(url, job);
+  let buffer: Buffer;
+  if (relayed) {
+    const res = await relayed;
+    if (!res.ok) throw new BadRequestError(`영상을 받지 못했어요 (${res.status}).`);
+    buffer = Buffer.from(await readWithProgress(res, onProgress));
+  } else {
+    buffer = Buffer.from(await fetchWhileMoving(url, onProgress));
+  }
   if (buffer.byteLength < 32) throw new BadRequestError("받은 영상 파일이 비어 있어요.");
   return buffer;
 }
