@@ -55,6 +55,20 @@ function withTimeout<T>(work: Promise<T>): Promise<T> {
   return Promise.race([work, new Promise<T>((_, reject) => setTimeout(() => reject(new Error("check timed out")), CHECK_TIMEOUT_MS))]);
 }
 
+/** Waits before the next check — or less, when the page comes back to the front (폰: 다른 앱에 다녀오면 바로 다시 확인). */
+function nextCheck(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onShow);
+      resolve();
+    };
+    const onShow = () => document.visibilityState === "visible" && done();
+    const timer = setTimeout(done, ms);
+    document.addEventListener("visibilitychange", onShow);
+  });
+}
+
 export async function keepPolling<T extends { status: string; error?: string }>(check: () => Promise<T>, failText: string): Promise<T> {
   let misses = 0;
   let serverErrors = 0;
@@ -71,7 +85,7 @@ export async function keepPolling<T extends { status: string; error?: string }>(
     }
     if (result?.status === "succeeded") return result;
     if (result?.status === "failed") throw new Error(result.error || failText);
-    await new Promise((resolve) => setTimeout(resolve, result ? ANIMATE_POLL_MS : Math.min(15_000, ANIMATE_POLL_MS * 2 ** misses)));
+    await nextCheck(result ? ANIMATE_POLL_MS : Math.min(15_000, ANIMATE_POLL_MS * 2 ** misses));
   }
 }
 
