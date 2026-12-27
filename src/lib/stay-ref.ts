@@ -25,9 +25,14 @@ const REELS = data as unknown as Record<string, RefReel>;
 export function refReelFor(product: Pick<Product, "name"> & { refReel?: RefReel }): RefReel | undefined {
   // A reel the creator uploaded and had analyzed wins over the map's precomputed table.
   if (product.refReel?.shots.length) return product.refReel;
-  const stay = findMapStay(product.name.trim());
+  const name = product.name.trim();
+  const stay = findMapStay(name);
   const code = stay?.topReel.url.replace(/\/+$/, "").split("/").pop();
-  return code && REELS[code] ? { ...REELS[code], code } : undefined;
+  if (code && REELS[code]) return { ...REELS[code], code };
+  // 메이 12/27 주렁주렁: 실시간 랭킹에만 있는 숙소(지도 목록에 없음)는 위에서 못 찾는다 → 장면표의 숙소 이름으로 찾는다
+  if (!name) return undefined;
+  const byName = Object.entries(REELS).find(([, r]) => r.name?.trim() === name && r.shots?.length);
+  return byName ? { ...byName[1], code: byName[0] } : undefined;
 }
 
 /** A hot reel's own breakdown + transcript, for 「이 숙소로 만들기」 in 오늘 터진 릴스 (메이 12/22). */
