@@ -13,6 +13,26 @@ const NO_HASH = "UNSIGNED-PAYLOAD";
 
 export class VmakeError extends Error {}
 
+/** 웹판 중계(/api/vmake)가 보내도 되는 주소 — Vmake API · 작업 서버 · 영상 저장소·결과 주소 */
+export const VMAKE_HOSTS = /(^|\.)(vmake\.ai|starii\.com|stariidata\.com|aliyuncs\.com|meitudata\.com|meitu\.com|vmake\.cn)$/i;
+
+const inBrowser = () => typeof window !== "undefined";
+
+/**
+ * 웹판에서는 Vmake·저장소가 이 사이트의 브라우저 요청을 막아서(CORS) 사이트 서버 중계(/api/vmake)로 보낸다.
+ * 서명은 여기서 끝낸 머리글 그대로 넘긴다. 설치판(Node)은 바로 보낸다.
+ */
+async function vfetch(url: string, init: { method: string; headers: Record<string, string>; body?: Uint8Array | string; timeoutMs: number }): Promise<Response> {
+  const signal = AbortSignal.timeout(init.timeoutMs);
+  if (!inBrowser()) return fetch(url, { method: init.method, headers: init.headers, body: init.body as BodyInit | undefined, signal });
+  return fetch("/api/vmake", {
+    method: "POST",
+    headers: { "x-vmake-url": url, "x-vmake-method": init.method, "x-vmake-headers": JSON.stringify(init.headers) },
+    body: init.body as BodyInit | undefined,
+    signal,
+  });
+}
+
 /** 설정에 "AK:…" "SK:…" 처럼 앞 표시째 붙여 넣어도 키만 쓴다 (메이 12/27 — 표시까지 보내서 [10021] 거절). */
 export function cleanVmakeKey(v: string): string {
   return v.trim().replace(/^(ak|sk)\s*[:=]\s*/i, "").trim();
@@ -60,6 +80,11 @@ function ossRegion(endpoint: string, fallback?: string): string {
 type Policy = { url: string; bucket: string; key: string; region?: string; data?: string; credentials: { access_key: string; secret_key: string; session_token?: string } };
 
 export function ossPutRequest(pol: Policy, contentType: string, stamp: string): { url: string; headers: Array<[string, string]> } {
+  return ossRequest(pol, "PUT", {}, contentType, stamp);
+}
+
+/** OSS V4 서명 요청 (query 가 있으면 서명에 넣는다 — 이어 올리기 ?append&position=N) */
+export function ossRequest(pol: Policy, method: string, query: Record<string, string>, contentType: string, stamp: string): { url: string; headers: Array<[string, string]> } {
   const cred = pol.credentials;
   const region = ossRegion(pol.url, pol.region);
   const day = stamp.slice(0, 8);
@@ -68,7 +93,9 @@ export function ossPutRequest(pol: Policy, contentType: string, stamp: string): 
   const sh: Record<string, string> = { "content-type": contentType, "x-oss-content-sha256": NO_HASH, "x-oss-date": stamp };
   if (cred.session_token) sh["x-oss-security-token"] = cred.session_token;
   const canonHeaders = Object.keys(sh).sort().map((k) => `${k}:${sh[k]}\n`).join("");
-  const canon = ["PUT", ossPath(`/${pol.bucket}/${pol.key}`), "", canonHeaders, "", NO_HASH].join("\n");
+  const qkeys = Object.keys(query).sort();
+  const canonQuery = qkeys.map((k) => (query[k] === "" ? enc(k) : `${enc(k)}=${enc(query[k])}`)).join("&");
+  const canon = [method, ossPath(`/${pol.bucket}/${pol.key}`), canonQuery, canonHeaders, "", NO_HASH].join("\n");
   const scope = `${day}/${region}/oss/aliyun_v4_request`;
   const toSign = ["OSS4-HMAC-SHA256", stamp, scope, sha256(canon)].join("\n");
   let k: Buffer = Buffer.from("aliyun_v4" + cred.secret_key);
@@ -81,7 +108,8 @@ export function ossPutRequest(pol: Policy, contentType: string, stamp: string): 
     ["Authorization", `OSS4-HMAC-SHA256 Credential=${cred.access_key}/${scope},Signature=${sig}`],
   ];
   if (cred.session_token) headers.push(["x-oss-security-token", cred.session_token]);
-  return { url: `${ep.protocol}//${host}${ossPath("/" + pol.key)}`, headers };
+  const qs = qkeys.map((k) => (query[k] === "" ? enc(k) : `${enc(k)}=${enc(query[k])}`)).join("&");
+  return { url: `${ep.protocol}//${host}${ossPath("/" + pol.key)}${qs ? `?${qs}` : ""}`, headers };
 }
 
 type Json = Record<string, unknown>;
@@ -95,7 +123,7 @@ async function signed(method: string, url: string, ak: string, sk: string, paylo
   if (payload !== undefined) h.push(["Content-Type", "application/json"]);
   const auth = apiAuth(method, url, h, body, ak, sk, stamp);
   const headers = Object.fromEntries([...h.filter(([n]) => n !== "Host"), ["Authorization", auth]]);
-  const res = await fetch(url, { method, headers, body: payload !== undefined ? body : undefined, signal: AbortSignal.timeout(timeoutMs) });
+  const res = await vfetch(url, { method, headers, body: payload !== undefined ? body : undefined, timeoutMs });
   if (res.status !== 200) throw new VmakeError(`Vmake 연결 실패 HTTP ${res.status}`);
   const json = obj(await res.json());
   const meta = obj(json.meta);
@@ -126,6 +154,40 @@ function merge(a: unknown, b: unknown): unknown {
     return out;
   }
   return b;
+}
+
+const UPLOAD_CHUNK = 3_500_000;
+
+/** 지운 결과 영상 받기 — 웹판은 결과 주소가 브라우저 요청을 막으면 중계로 3.5MB 씩 나눠 받는다 */
+export async function vmakeDownload(url: string): Promise<Uint8Array> {
+  if (inBrowser()) {
+    try {
+      const r = await fetch(url, { signal: AbortSignal.timeout(300_000) });
+      if (r.ok) return new Uint8Array(await r.arrayBuffer());
+    } catch {}
+    const parts: Uint8Array[] = [];
+    let total = Infinity;
+    for (let pos = 0; pos < total; ) {
+      const r = await vfetch(url, { method: "GET", headers: { Range: `bytes=${pos}-${pos + UPLOAD_CHUNK - 1}` }, timeoutMs: 180_000 });
+      if (r.status !== 206 && r.status !== 200) throw new VmakeError(`지운 영상을 못 받았어요 (${r.status})`);
+      const b = new Uint8Array(await r.arrayBuffer());
+      if (r.status === 200) return b;
+      total = Number(r.headers.get("content-range")?.split("/")[1]) || pos + b.byteLength;
+      if (!b.byteLength) break;
+      parts.push(b);
+      pos += b.byteLength;
+    }
+    const out = new Uint8Array(parts.reduce((t, p) => t + p.byteLength, 0));
+    let at = 0;
+    for (const p of parts) {
+      out.set(p, at);
+      at += p.byteLength;
+    }
+    return out;
+  }
+  const got = await fetch(url, { signal: AbortSignal.timeout(300_000) });
+  if (!got.ok) throw new VmakeError(`지운 영상을 못 받았어요 (${got.status})`);
+  return new Uint8Array(await got.arrayBuffer());
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -177,14 +239,25 @@ export async function vmakeErase(
   if (!media) throw new VmakeError("업로드 자리를 못 받았어요");
 
   log(`올리는 중 ${Math.round(data.byteLength / 1024)}KB`);
-  const put = ossPutRequest(up, "application/octet-stream", utcStamp());
-  const putRes = await fetch(put.url, {
-    method: "PUT",
-    headers: Object.fromEntries(put.headers),
-    body: Buffer.from(data),
-    signal: AbortSignal.timeout(Math.round(Math.max(180_000, 120_000 + data.byteLength / 500))),
-  });
-  if (Math.floor(putRes.status / 100) !== 2) throw new VmakeError(`올리기 실패 ${putRes.status}`);
+  if (!inBrowser()) {
+    const put = ossPutRequest(up, "application/octet-stream", utcStamp());
+    const putRes = await fetch(put.url, {
+      method: "PUT",
+      headers: Object.fromEntries(put.headers),
+      body: Buffer.from(data),
+      signal: AbortSignal.timeout(Math.round(Math.max(180_000, 120_000 + data.byteLength / 500))),
+    });
+    if (Math.floor(putRes.status / 100) !== 2) throw new VmakeError(`올리기 실패 ${putRes.status}`);
+  } else {
+    // 웹판: 사이트 서버 중계는 한 번에 4.5MB 까지라 3.5MB 씩 이어 올린다(OSS 이어 쓰기)
+    for (let pos = 0; pos < data.byteLength; pos += UPLOAD_CHUNK) {
+      const part = data.subarray(pos, Math.min(data.byteLength, pos + UPLOAD_CHUNK));
+      const req = ossRequest(up, "POST", { append: "", position: String(pos) }, "application/octet-stream", utcStamp());
+      const r = await vfetch(req.url, { method: "POST", headers: Object.fromEntries(req.headers), body: part, timeoutMs: 180_000 });
+      if (Math.floor(r.status / 100) !== 2) throw new VmakeError(`올리기 실패 ${r.status}`);
+      if (data.byteLength > UPLOAD_CHUNK) log(`올리는 중 ${Math.min(100, Math.round(((pos + part.byteLength) / data.byteLength) * 100))}%`);
+    }
+  }
 
   log("크레딧 차감");
   const cbody: Json = { gid: cat.gid ?? "", task: usedTool, urls: [media], url: media };
