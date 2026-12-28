@@ -1352,7 +1352,7 @@ function SettingsPanel({
       className="settings-modal"
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className="settings-box">
+      <div className={cx("settings-box", guide && "guide-open")}>
         <div className="settings-head">
           <div id="finder-settings-title" className="settings-title">
             {guide ? "📖 키 받는 법" : "🔑 키 설정"}
