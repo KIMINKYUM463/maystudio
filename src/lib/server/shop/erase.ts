@@ -39,7 +39,8 @@ export async function eraseText(projectId: string, settings: Settings, log: (m: 
   const targets = eraseTargets(shop).filter((t) => !shop.cuts[t.index].erasedFile);
   if (!targets.length) throw new BadRequestError("지울 글자 있는 컷이 없어요.");
 
-  if (!FFMPEG) return eraseTextWeb(projectId, settings, shop, targets, log);
+  // 웹사이트판(브라우저 안 서버)은 ffmpeg 가 없다 — 브라우저(WebCodecs)로 자르고 잇는다
+  if (typeof window !== "undefined") return eraseTextWeb(projectId, settings, shop, targets, log);
 
   const tag = `d${shop.draftNo}-${Date.now().toString(36)}`;
   const dirRel = `shop/erased/${tag}`;
