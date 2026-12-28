@@ -1,10 +1,12 @@
 import React from "react";
 import { AbsoluteFill, Freeze, Img, interpolate, OffthreadVideo, Sequence, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import type { TimedChunk } from "../lib/script/subtitles";
-import type { CameraMove, Style } from "../lib/types";
+import type { CameraMove, Style, TextAdjust } from "../lib/types";
 import type { VideoProduct, VideoShot } from "../lib/video/props";
 import { cameraTransform } from "./camera";
 import { useLite } from "./lite";
+import { fontFamilyFor } from "./font-choices";
+import { glowShadow } from "./text-adjust";
 import { FONT, themeFor, type Theme } from "./theme";
 
 /** Instagram Reels overlays its UI here; keep text out of these bands. */
@@ -127,24 +129,38 @@ const Shot: React.FC<MediaProps & { shot: VideoShot }> = ({ shot, ...media }) =>
   // clip is just cut off at the shot's end instead of sped up to show the whole move.
   // 메이 12/14 「온천 리조트인데요 하고 왜 멈추지」 · 12/16: a shot longer than its clip plays it slower (down to 0.3x)
   // instead of stopping on the last frame.
-  const rate = shot.full
+  // 쇼핑숏폼: 끝 0.1초를 안 쓰느라 클립이 컷보다 살짝 짧아 매 컷 끝에 「마지막 화면 멈춤」(Freeze)이 들어갔고, 미리보기에선
+  // 멈춤 화면용 영상을 새로 불러오느라 컷이 바뀔 때마다 깜박였다 (메이 12/28 「장면 전환마다 깜박거려」) → 모자란 만큼 살짝 느리게 틀어 채운다.
+  const rate = shot.rate
+    ? Math.min(shot.rate, Math.max(MIN_CLIP_SPEED, usable / Math.max(0.1, cutSec)))
+    : shot.full
     ? Math.min(1, Math.max(MIN_CLIP_SPEED, usable / Math.max(0.1, cutSec)))
     : Math.min(MAX_CLIP_SPEED, Math.max(MIN_CLIP_SPEED, usable / Math.max(0.1, cutSec)));
   const playFrames = Math.max(1, Math.floor((usable / rate) * fps));
   // 0.3배로도 못 채우면 마지막 화면에서 멈춘다 (사진으로 돌아가거나 비지 않게)
-  const hold = playFrames < media.durationInFrames;
+  // 1프레임 모자란 건 반올림 차이라 멈춤을 넣지 않는다(넣으면 미리보기가 깜박인다)
+  const hold = playFrames < media.durationInFrames - 1;
   const video = (
     <OffthreadVideo
       src={shot.videoSrc ?? ""}
       trimBefore={Math.round(lead * fps)}
       playbackRate={rate}
       muted
-      style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", filter: lite ? undefined : GRADE.clip }}
+      style={{
+        position: "absolute",
+        inset: 0,
+        width: "100%",
+        height: "100%",
+        objectFit: "cover",
+        filter: lite || shot.rate ? undefined : GRADE.clip,
+        transform: shotTransform(shot),
+      }}
     />
   );
   return (
-    <AbsoluteFill>
-      <CameraImage src={shot.imageSrc} {...media} intensity={shot.videoSrc ? 0 : media.intensity} crop={shot.crop} />
+    <AbsoluteFill style={shot.frame ? { overflow: "hidden" } : undefined}>
+      {/* 쇼핑숏폼 영상 컷은 밑그림(원본 표지)을 깔지 않는다: 다음 영상이 1~2프레임 늦게 뜰 때 엉뚱한 표지가 번쩍였다 → 앞 컷이 비쳐 보이게 */}
+      {shot.rate && shot.videoSrc ? null : <CameraImage src={shot.imageSrc} {...media} intensity={shot.videoSrc ? 0 : media.intensity} crop={shot.crop} />}
       {shot.videoSrc ? (
         hold ? (
           <>
@@ -159,10 +175,40 @@ const Shot: React.FC<MediaProps & { shot: VideoShot }> = ({ shot, ...media }) =>
           video
         )
       ) : null}
-      <AbsoluteFill style={{ background: GRADE.vignette }} />
+      {shot.blurBoxes?.map(([x, y, w, h], i) => (
+        // 무료 모자이크: 원본 글자 자리만 흐리게 (반전이면 자리도 뒤집는다)
+        <div
+          key={i}
+          style={{
+            position: "absolute",
+            left: `${(shot.flip ? 1 - x - w : x) * 100}%`,
+            top: `${y * 100}%`,
+            width: `${w * 100}%`,
+            height: `${h * 100}%`,
+            backdropFilter: "blur(18px)",
+            WebkitBackdropFilter: "blur(18px)",
+            background: "rgba(0,0,0,0.08)",
+            borderRadius: 8,
+          }}
+        />
+      ))}
+      {shot.rate ? null : <AbsoluteFill style={{ background: GRADE.vignette }} />}
     </AbsoluteFill>
   );
 };
+
+/** 쇼핑숏폼 컷 확대·위치 + 좌우 반전 (웹 렌더러는 objectPosition 을 무시하므로 transform 으로) */
+export function shotTransform(shot: { flip?: boolean; frame?: { zoom: number; x: number; y: number } }): string | undefined {
+  const parts: string[] = [];
+  if (shot.frame) {
+    const lim = (shot.frame.zoom - 1) / 2;
+    const x = Math.min(lim, Math.max(-lim, shot.frame.x));
+    const y = Math.min(lim, Math.max(-lim, shot.frame.y));
+    parts.push(`translate(${(x * 100).toFixed(2)}%, ${(y * 100).toFixed(2)}%)`, `scale(${shot.frame.zoom})`);
+  }
+  if (shot.flip) parts.push("scaleX(-1)");
+  return parts.length ? parts.join(" ") : undefined;
+}
 
 /**
  * Shots of one scene. With `cutFrames` (where each shot starts), cuts land where a subtitle phrase starts, so the
@@ -180,7 +226,8 @@ export const SceneMedia: React.FC<MediaProps & { shots: VideoShot[]; cutFrames?:
         const length = Math.max(1, (i === shots.length - 1 ? durationInFrames : starts[i + 1]) - from);
         return (
           // 메이 12/17 「영상이 뚝뚝 끊겨」: 컷이 바뀔 때마다 다음 클립을 그제야 불러와 미리보기가 잠깐 멈췄다 → 1초 먼저 불러 둔다
-          <Sequence key={i} from={from} durationInFrames={length} premountFor={PREMOUNT_FRAMES}>
+          // 쇼핑숏폼: 앞 컷을 3프레임 더 남겨 둔다(밑에 깔림) — 다음 영상이 늦게 떠도 빈 화면 대신 앞 컷이 보이게 (메이 12/28 깜박임)
+          <Sequence key={i} from={from} durationInFrames={length + (shot.rate && i < shots.length - 1 ? 3 : 0)} premountFor={PREMOUNT_FRAMES}>
             <Shot
               shot={shot}
               camera={i === 0 ? camera : CUT_CAMERAS[(start + i) % CUT_CAMERAS.length]}
@@ -228,15 +275,16 @@ export const Caption: React.FC<{
     <div
       style={{
         opacity,
-        transform: `translateY(${translateY}px) scale(${scale})`,
+        transform: `translateY(${translateY}px) scale(${scale}) scaleX(var(--cw, 1)) skewX(var(--ck2, 0deg))`,
         fontFamily: theme.captionFont,
         fontWeight: theme.captionWeight,
-        fontSize: size,
-        lineHeight,
-        letterSpacing: theme.letterSpacing,
+        // 썸네일 글자 조절(--c? 변수, 메이 12/28)은 썸네일 안에서만 걸린다. 영상 장면에선 변수가 없어 원래 값.
+        fontSize: `calc(${size}px * var(--cs, 1))`,
+        lineHeight: `var(--cl, ${lineHeight})`,
+        letterSpacing: `var(--ct, ${theme.letterSpacing ?? "normal"})`,
         color: theme.captionColor,
         textAlign: "center",
-        textShadow: theme.textShadow,
+        textShadow: `var(--cg, ${theme.textShadow ?? "none"})`,
         wordBreak: "keep-all",
         overflowWrap: "break-word",
       }}
@@ -248,7 +296,7 @@ export const Caption: React.FC<{
             key={i}
             style={{
               color: highlight ? accent : undefined,
-              WebkitTextStroke: theme.strokeWidth ? `${theme.strokeWidth}px #111` : undefined,
+              WebkitTextStroke: `var(--ck, ${theme.strokeWidth ? `${theme.strokeWidth}px #111` : "0px transparent"})`,
               paintOrder: "stroke fill",
             }}
           >
@@ -407,7 +455,7 @@ export const VideoChannelLogo: React.FC<{ style: Style; theme: Theme; src: strin
  * 로고가 있다가 영상이 시작되면 옮긴 자리로 튀었다 → 위치를 옮겼으면 커버도 영상과 같은 자리·크기로 그린다.
  */
 export const CoverLogo: React.FC<{ style: Style; src: string | null; children: React.ReactNode }> = ({ style, src, children }) =>
-  style.logoOffsetX || style.logoOffsetY ? <VideoChannelLogo style={style} theme={themeFor(style)} src={src} /> : <>{children}</>;
+  style.logoOffCover ? null : style.logoOffsetX || style.logoOffsetY ? <VideoChannelLogo style={style} theme={themeFor(style)} src={src} /> : <>{children}</>;
 
 const ChannelLogo: React.FC<{ style: Style; src: string | null; corner: React.ReactNode }> = ({ style, src, corner }) => {
   const logo = style.logoPosition === "gemini" ? <GeminiSpotLogo src={src} scale={style.logoScale} /> : <>{corner}</>;
@@ -474,7 +522,11 @@ export const Subtitles: React.FC<{
   accent?: string;
   /** 메이 스타일: exact CSS values (weight, letter-spacing, black outline + glow, no band, one line). */
   may?: { weight: number; letterSpacing: number; shadow: string; strokeColor?: string };
-}> = ({ chunks, font, size, centerY, stroke = 0, accent, may }) => {
+  /** 자막 글자 조절 (메이 12/28): 비어 있는 값은 원래 모양 */
+  adjust?: TextAdjust;
+  /** 두께 숫자 (가변 글꼴만, 메이 12/28) */
+  weight?: number;
+}> = ({ chunks, font, size, centerY, stroke = 0, accent, may, adjust, weight }) => {
   const frame = useCurrentFrame();
   const current = chunks.find((c) => frame >= c.from && frame < c.from + c.durationInFrames);
   if (!current) return null;
@@ -483,8 +535,9 @@ export const Subtitles: React.FC<{
   const pop = accent ? interpolate(frame - current.from, [0, 4], [0.9, 1], { extrapolateRight: "clamp" }) : 1;
   return (
     <AbsoluteFill style={{ alignItems: "center", pointerEvents: "none" }}>
-      {/* Soft band behind the subtitle line so it reads over bright skies and busy foliage. */}
-      {may ? null : (
+      {/* Soft band behind the subtitle line so it reads over bright skies and busy foliage.
+          테두리 자막은 테두리로 충분해서 띠를 뺀다 (메이 12/28 「배경에 글로우가 들어가 있는 거 같아」). */}
+      {may || stroke ? null : (
         <AbsoluteFill
           style={{
             background: `linear-gradient(180deg, transparent ${(centerY - 0.12) * 100}%, rgba(0,0,0,0.22) ${centerY * 100}%, transparent ${(centerY + 0.12) * 100}%)`,
@@ -495,25 +548,38 @@ export const Subtitles: React.FC<{
         style={{
           position: "absolute",
           top: `${centerY * 100}%`,
-          transform: `translateY(-50%) scale(${pop})`,
+          transform: `translateY(-50%) scale(${pop}) scaleX(${adjust?.textWidth ?? 1}) skewX(${-(adjust?.slant ?? 0)}deg)`,
           padding: "0 60px",
           fontFamily: font,
-          fontWeight: may ? may.weight : stroke ? 400 : 800,
-          fontSize: size,
-          lineHeight: 1.25,
-          letterSpacing: may ? may.letterSpacing : undefined,
+          fontWeight: weight ?? (may ? may.weight : stroke ? 400 : 800),
+          fontSize: Math.round(size * (adjust?.textScale ?? 1)),
+          lineHeight: adjust?.leading ?? 1.25,
+          letterSpacing: adjust?.tracking != null ? `${adjust.tracking}em` : may ? may.letterSpacing : undefined,
           whiteSpace: may ? "nowrap" : undefined,
           color: "#fff",
           textAlign: "center",
           wordBreak: "keep-all",
           // Stroke is centred on the outline, so 28px draws 14px outside once paint-order puts it behind the fill.
-          WebkitTextStroke: may ? `${stroke}px ${may.strokeColor ?? "#000"}` : stroke ? `${stroke}px #111` : "3px rgba(0,0,0,0.55)",
+          WebkitTextStroke:
+            adjust?.stroke != null
+              ? adjust.stroke > 0
+                ? // 메이 스타일은 원래 테두리 색이 투명이라, 테두리 바를 올리면 검정으로 (메이 12/28 「테두리가 적용이 안 돼」)
+                  `${adjust.stroke * 2}px ${may?.strokeColor && may.strokeColor !== "transparent" ? may.strokeColor : "#000"}`
+                : undefined
+              : may
+                ? `${stroke}px ${may.strokeColor ?? "#000"}`
+                : stroke
+                  ? `${stroke}px #111`
+                  : "3px rgba(0,0,0,0.55)",
           paintOrder: "stroke fill",
-          textShadow: may
-            ? may.shadow
-            : stroke
-              ? "0 6px 0 rgba(0,0,0,0.5)"
-              : "0 2px 3px rgba(0,0,0,0.95), 0 0 14px rgba(0,0,0,0.75), 0 0 36px rgba(0,0,0,0.45)",
+          textShadow:
+            adjust?.glow != null
+              ? glowShadow(adjust.glow)
+              : may
+                ? may.shadow
+                : stroke
+                  ? "0 6px 0 rgba(0,0,0,0.5)"
+                  : "0 2px 3px rgba(0,0,0,0.95), 0 0 14px rgba(0,0,0,0.75), 0 0 36px rgba(0,0,0,0.45)",
         }}
       >
         {accent
@@ -523,6 +589,16 @@ export const Subtitles: React.FC<{
     </AbsoluteFill>
   );
 };
+
+/** 워터마크 「가로 가득」 (메이 12/28): 글꼴로 글자 폭을 재서 화면 폭(양옆 40px 남김)에 맞는 크기. */
+function watermarkFitSize(text: string, family: string, weight: number): number | null {
+  if (typeof document === "undefined") return null;
+  const ctx = document.createElement("canvas").getContext("2d");
+  if (!ctx) return null;
+  ctx.font = `${weight} 100px "${family}"`;
+  const w = ctx.measureText(text).width;
+  return w > 0 ? Math.min(600, Math.floor((100 * 1000) / w)) : null;
+}
 
 export const Overlay: React.FC<{ style: Style; theme: Theme; logoSrc: string | null }> = ({ style, theme, logoSrc }) =>
   theme.overlay === "corner" ? (
@@ -537,13 +613,23 @@ export const Overlay: React.FC<{ style: Style; theme: Theme; logoSrc: string | n
           style={{
             // 메이 12/10 「더 아래로 · 조금 더 크게」: 58% → 70%, 40 → 56px.
             position: "absolute",
-            top: "70%",
+            top: `${(style.watermarkY ?? 0.7) * 100}%`,
             width: "100%",
             textAlign: "center",
-            fontFamily: FONT.sans,
-            fontWeight: 600,
-            fontSize: style.watermarkSize ?? 56,
-            color: "rgba(255,255,255,0.3)",
+            // 메이 12/28 「워터마크도 위치·글자체·불투명도」
+            fontFamily: (style.watermarkFont && fontFamilyFor(style.watermarkFont)) || FONT.sans,
+            fontWeight: style.watermarkFont && style.watermarkFont !== "pretendard" ? 400 : 600,
+            fontSize:
+              (style.watermarkFit &&
+                watermarkFitSize(
+                  style.watermark,
+                  (style.watermarkFont && fontFamilyFor(style.watermarkFont)) || FONT.sans,
+                  style.watermarkFont && style.watermarkFont !== "pretendard" ? 400 : 600,
+                )) ||
+              (style.watermarkSize ?? 56),
+            // 가로 가득일 때만 글자 가운데를 위치에 맞춤 (아니면 예전 자리 그대로)
+            ...(style.watermarkFit ? { lineHeight: 1, transform: "translateY(-50%)", whiteSpace: "nowrap" as const } : {}),
+            color: `rgba(255,255,255,${style.watermarkOpacity ?? 0.3})`,
           }}
         >
           {style.watermark}
@@ -564,11 +650,11 @@ const PillOverlay: React.FC<{ style: Style; logoSrc: string | null }> = ({ style
         style={{
           position: "absolute",
           right: 56,
-          bottom: SAFE_BOTTOM - 70,
-          fontFamily: FONT.sans,
-          fontWeight: 700,
+          ...(style.watermarkY != null ? { top: `${style.watermarkY * 100}%` } : { bottom: SAFE_BOTTOM - 70 }),
+          fontFamily: (style.watermarkFont && fontFamilyFor(style.watermarkFont)) || FONT.sans,
+          fontWeight: style.watermarkFont && style.watermarkFont !== "pretendard" ? 400 : 700,
           fontSize: Math.round(((style.watermarkSize ?? 56) * 34) / 56),
-          color: "rgba(255,255,255,0.75)",
+          color: `rgba(255,255,255,${style.watermarkOpacity ?? 0.75})`,
           textShadow: "0 2px 10px rgba(0,0,0,0.6)",
         }}
       >

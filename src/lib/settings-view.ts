@@ -71,6 +71,14 @@ export function coupangReady(settings: MaskedSettings | null): boolean {
   return Boolean(settings?.configured.coupangAccessKey && settings?.configured.coupangSecretKey);
 }
 
+export function tikhubReady(settings: MaskedSettings | null): boolean {
+  return Boolean(settings?.configured.tikhubKey);
+}
+
+export function vmakeReady(settings: MaskedSettings | null): boolean {
+  return Boolean(settings?.configured.vmakeKey && settings?.configured.vmakeSecret);
+}
+
 export function replicateReady(settings: MaskedSettings | null): boolean {
   // Gemini Omni 1.2 Flash는 Replicate 토큰 없이 Gemini 키로 만든다 (메이 12/25)
   if (settings?.replicateModel === OMNI_MODEL_ID) return Boolean(settings.configured.geminiKey);

@@ -4,7 +4,9 @@ import { AbsoluteFill, Audio, interpolate, useCurrentFrame, useVideoConfig } fro
 import { timeChunks } from "../lib/script/subtitles";
 import type { Style } from "../lib/types";
 import type { VideoProduct, VideoScene } from "../lib/video/props";
+import { useLayer } from "./layer";
 import { Caption, Pill, PriceBadge, SAFE_BOTTOM, SAFE_TOP, SceneMedia, Subtitles, useEntrance } from "./components";
+import { singleWeight, weightFile } from "./font-choices";
 import { FONT, MAY_SUBTITLE, maySubtitleFont, type Theme } from "./theme";
 
 type SceneProps = {
@@ -191,7 +193,8 @@ const CtaScene: React.FC<SceneProps> = ({ scene, style, theme }) => {
 
 /** Bold shorts: heavy gothic with a black outline, dead centre, 2~6 characters at a time. */
 // 메이 12/10 「굵은 고딕 말자막은 사이즈를 좀 더 작게」: 120 → 90 (outline 18 → 14, phrases up to 8 letters).
-export const BOLD_SUBTITLES = { font: FONT.display, size: 90, centerY: 0.5, stroke: 14, maxChars: 8 };
+// 메이 12/28 「테두리 자막도 기본 위치를 메이 스타일과 같게」: 0.5 → 메이 스타일 위치
+export const BOLD_SUBTITLES = { font: FONT.display, size: 90, centerY: MAY_SUBTITLE.centerY, stroke: 14, maxChars: 8 };
 
 const SubtitleScene: React.FC<SceneProps> = ({ scene, theme, style }) => {
   const k = style.subtitleScale ?? 1; // 메이 12/15 자막 크기 바
@@ -207,16 +210,23 @@ const SubtitleScene: React.FC<SceneProps> = ({ scene, theme, style }) => {
     [scene.narration, scene.caption, scene.durationInFrames, maxChars, scene.wordStarts, fps, scene.subtitleSplits],
   );
   if (!theme.subtitles) return null;
+  // 두께 바 (메이 12/28): 다른 두께 파일이면 그 글꼴로, 프리텐다드(가변)는 두께 숫자만
+  const w = style.subtitleAdjust?.weight;
+  const weighted = weightFile(style.font, w);
+  // 프리텐다드(가변)·파일 하나뿐인 글꼴은 두께 숫자로 (400 = 원래, 700 = 두껍게)
+  const weightNum = w != null && (style.font === "pretendard" || singleWeight(style.font)) ? w : undefined;
   if (may) {
     const font = maySubtitleFont(style);
     return (
       <Subtitles
         chunks={chunks}
-        font={font.family}
+        font={weighted?.family ?? font.family}
+        weight={weightNum}
         size={Math.round(font.size * k)}
         centerY={style.subtitleY ?? MAY_SUBTITLE.centerY}
         stroke={Math.round(MAY_SUBTITLE.stroke * k)}
         may={{ weight: font.weight, letterSpacing: font.letterSpacing ?? MAY_SUBTITLE.letterSpacing, shadow: MAY_SUBTITLE.shadow, strokeColor: MAY_SUBTITLE.strokeColor }}
+        adjust={style.subtitleAdjust}
       />
     );
   }
@@ -225,11 +235,13 @@ const SubtitleScene: React.FC<SceneProps> = ({ scene, theme, style }) => {
   return (
     <Subtitles
       chunks={chunks}
-      font={look.font}
+      font={weighted?.family ?? look.font}
+      weight={weightNum}
       size={Math.round(look.size * k)}
       centerY={style.subtitleY ?? look.centerY}
       stroke={Math.round(look.stroke * k)}
       accent={style.motion ? style.accentColor : undefined}
+      adjust={style.subtitleAdjust}
     />
   );
 };
@@ -252,29 +264,37 @@ export const SceneView: React.FC<SceneProps> = (props) => {
         ? CtaScene
         : TextScene;
   const { fps: videoFps } = useVideoConfig();
+  const layer = useLayer();
   const cutFrames = useMemo(() => {
     if (!theme.subtitles || scene.shots.length < 2 || !scene.narration) return undefined;
     const may = style.subtitleStyle === "may";
     const bold = style.subtitleStyle === "bold";
     const maxChars = bold ? BOLD_SUBTITLES.maxChars : may ? MAY_SUBTITLE.maxChars : undefined;
     const chunks = timeChunks(scene.narration, scene.durationInFrames, maxChars, scene.wordStarts, videoFps, scene.subtitleSplits);
+    // 쇼핑숏폼: 컷마다 시작 자막 줄이 정해져 있다.
+    if (scene.cutChunks && scene.cutChunks.length === scene.shots.length) {
+      return scene.cutChunks.map((c, i) => (i === 0 ? 0 : (chunks[Math.min(c, chunks.length - 1)]?.from ?? 0)));
+    }
     if (chunks.length < scene.shots.length) return undefined;
     // Shot i starts with the phrase at an even share of the phrases (2 shots, 6 phrases → phrase 0 and 3).
     return scene.shots.map((_, i) => chunks[Math.round((i * chunks.length) / scene.shots.length)].from);
-  }, [theme.subtitles, scene.shots, scene.narration, scene.durationInFrames, scene.wordStarts, style.subtitleStyle, videoFps]);
+  }, [theme.subtitles, scene.shots, scene.narration, scene.durationInFrames, scene.wordStarts, scene.cutChunks, style.subtitleStyle, videoFps]);
   return (
     <AbsoluteFill>
-      <SceneMedia
-        cutFrames={cutFrames}
-        shots={scene.shots}
-        camera={scene.camera}
-        intensity={theme.cameraIntensity}
-        accent={style.accentColor}
-        durationInFrames={scene.durationInFrames}
-      />
+      {layer !== "overlay" ? (
+        <SceneMedia
+          cutFrames={cutFrames}
+          shots={scene.shots}
+          camera={scene.camera}
+          intensity={theme.cameraIntensity}
+          accent={style.accentColor}
+          durationInFrames={scene.durationInFrames}
+        />
+      ) : null}
       <AbsoluteFill style={{ pointerEvents: "none" }}>
-        <AbsoluteFill style={{ background: theme.scrim, opacity: scrimOpacity }} />
-        <Graphics {...props} />
+        {/* 4K: 화면을 어둡게 하는 막은 화면 쪽(footage)에 같이 굽고, 글자는 overlay 에서만 */}
+        {layer !== "overlay" ? <AbsoluteFill style={{ background: theme.scrim, opacity: scrimOpacity }} /> : null}
+        {layer !== "footage" ? <Graphics {...props} /> : null}
       </AbsoluteFill>
       {scene.audioSrc ? <Audio src={scene.audioSrc} /> : null}
     </AbsoluteFill>

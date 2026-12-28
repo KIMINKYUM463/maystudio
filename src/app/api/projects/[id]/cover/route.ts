@@ -23,6 +23,14 @@ export const PUT = route(async (request: Request, { params }: Ctx) => {
   const form = await request.formData();
   const file = form.get("file");
   if (!(file instanceof File) || file.size === 0) throw new BadRequestError("썸네일로 쓸 화면을 고르세요.");
+  // 쇼핑숏폼 자동 썸네일 화면 (메이 12/28 「썸네일 없더라도 첫 클립 첫 화면으로」) — 사용자가 고른 썸네일 칸은 건드리지 않는다
+  if (form.get("auto") === "1" && project.shop) {
+    const auto = await saveCoverFrame(id, Buffer.from(await file.arrayBuffer()));
+    await deleteProjectFile(id, project.shop.autoCoverFile ?? undefined);
+    const key = String(form.get("key") ?? "").slice(0, 300);
+    const updated = await updateProject(id, (p) => (p.shop ? { ...p, shop: { ...p.shop, autoCoverFile: auto, autoCoverKey: key } } : p));
+    return Response.json({ project: updated });
+  }
   const assetId = String(form.get("assetId") ?? "").slice(0, 64) || null;
   const saved = await saveCoverFrame(id, Buffer.from(await file.arrayBuffer()));
   await deleteProjectFile(id, project.style.coverFrameFile ?? undefined);

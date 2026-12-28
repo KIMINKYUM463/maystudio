@@ -14,9 +14,9 @@ const FramePreview = dynamic(() => import("./FramePreview"), {
 
 /** Looks seen on real channels, each a template + subtitle look combination. */
 const LOOKS: { key: string; label: string; note: string; template: TemplateId; subtitleStyle?: Style["subtitleStyle"] }[] = [
-  { key: "review-serif", label: "명조형", note: "명조 말자막 · 1.1초 컷", template: "review", subtitleStyle: "serif" },
-  { key: "review-bold", label: "굵은 고딕형", note: "굵은 고딕 말자막 · 정중앙", template: "review", subtitleStyle: "bold" },
+  // 명조 말자막은 뺌 (메이 12/28 「여행에서도 명조 말자막 없애야지」) — 예전 숏폼은 그대로 나온다
   { key: "review-may", label: "메이형", note: "콘콘체 말자막 · [광고]", template: "review", subtitleStyle: "may" },
+  { key: "review-bold", label: "테두리 강조형", note: "테두리 강조 · 위쪽", template: "review", subtitleStyle: "bold" },
   { key: "emotional", label: "감성 스테이", note: "명조 · 페이드 · 느린 카메라", template: "emotional" },
   { key: "deal", label: "가성비 특가", note: "굵은 고딕 · 외곽선 · 빠른 전환", template: "deal" },
   { key: "luxury", label: "럭셔리 호캉스", note: "얇은 고딕 · 골드 포인트", template: "luxury" },
@@ -111,7 +111,7 @@ export function ChannelDecorDialog({
                   <button
                     key={look.key}
                     type="button"
-                    onClick={() => setStyle({ template: look.template, ...(look.subtitleStyle ? { subtitleStyle: look.subtitleStyle } : {}) })}
+                    onClick={() => setStyle({ template: look.template, ...(look.subtitleStyle ? { subtitleStyle: look.subtitleStyle, subtitleAdjust: {} } : {}) })}
                     className={cx(
                       "overflow-hidden rounded-2xl border bg-surface text-left transition",
                       selected ? "border-accent ring-2 ring-accent/30" : "border-line hover:border-faint",
@@ -183,8 +183,6 @@ export function ChannelDecorDialog({
               </Group>
               <Group title="화면 표시">
                 <Switch checked={style.showAdLabel} onChange={(showAdLabel) => setStyle({ showAdLabel })} label="'[광고]' 표시" hint="영상 안에도 광고임을 알리는 게 안전해요." />
-                <Switch checked={style.showPriceBadge} onChange={(showPriceBadge) => setStyle({ showPriceBadge })} label="가격 배지" />
-                <Switch checked={style.showName} onChange={(showName) => setStyle({ showName })} label="숙소 이름 공개" hint="꺼두면 '여기 어디예요?' 댓글이 늘어요." />
               </Group>
             </div>
           </div>

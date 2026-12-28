@@ -1,6 +1,6 @@
 import { isRoomFact } from "./room-fact";
 import { isWeakLabel } from "../photo-groups";
-import type { Asset, Copy, Platform, Product, Scene, Style, TemplateId } from "../types";
+import { CAPTION_BULLETS, type Asset, type Copy, type Platform, type Product, type Scene, type Style, type TemplateId } from "../types";
 import { dedupeFeatures } from "./generator";
 import { josa } from "./josa";
 import { proofLine, REVIEW_AUDIENCE } from "./review";
@@ -230,12 +230,12 @@ export function buildCaption({ product, style, assets, scenes }: CopySource, hoo
   return lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
-export function buildPinnedComment(keyword: string, template: TemplateId = "emotional"): string {
+export function buildPinnedComment(keyword: string, template: TemplateId = "emotional", what = "숙소"): string {
   // 메이 2026-12-11 문구 그대로. 키워드가 있으면 첫 줄만 그 키워드로.
   const follow = "⚠️팔로우를 하셔야 DM 오류가 없더라구요 😂";
   return template === "review" || !keyword
-    ? `📌 숙소 정보는 아무 댓글이나 남겨주시면 DM으로 보내드려요!\n${follow}`
-    : `📌 숙소 정보는 댓글에 '${keyword}' 남겨주시면 DM으로 보내드려요!\n${follow}`;
+    ? `📌 ${what} 정보는 아무 댓글이나 남겨주시면 DM으로 보내드려요!\n${follow}`
+    : `📌 ${what} 정보는 댓글에 '${keyword}' 남겨주시면 DM으로 보내드려요!\n${follow}`;
 }
 
 /** DM 자동 응답 (메이 12/10 문구 그대로). Non-Coupang stays keep the same shape with a general disclosure. */
@@ -256,15 +256,160 @@ export function buildCopy(source: CopySource, hookLine: string, keyword: string)
   const { template } = source.style;
   const all = buildHashtags(source.product, template);
   const hashtags = source.style.showPlace ? all : withoutPlaceTags(all, source.product);
+  const caption =
+    template === "review"
+      ? buildReviewCaption(source, hookLine, hashtags)
+      : buildCaption(source, hookLine, keyword, hashtags);
   return {
-    caption:
-      template === "review"
-        ? buildReviewCaption(source, hookLine, hashtags)
-        : buildCaption(source, hookLine, keyword, hashtags),
+    caption,
     hashtags,
+    ...platformCaptions(caption, hashtags, "", { linkNumber: source.copy?.linkNumber, channel: source.style.watermark }),
     commentKeyword: keyword,
     pinnedComment: buildPinnedComment(keyword, template),
     dmTemplate: buildDmTemplate(source.product),
     linkNumber: source.copy?.linkNumber,
   };
+}
+
+
+/**
+ * 인스타 캡션 → 틱톡·유튜브 캡션 (메이 12/28). AI를 다시 부르지 않고 인스타 본문에서 만든다.
+ * - 틱톡: 인스타 본문 그대로(댓글 자동 답글을 틱톡도 켜 두니 댓글 안내 줄 유지) + 해시태그 5개
+ * - 유튜브: 댓글·DM·팔로우·프로필링크 안내 줄은 뺀 본문 + 해시태그 5개 · 제목 = 썸네일 문구 한 줄(없으면 첫 줄)
+ */
+export function platformCaptions(
+  caption: string,
+  hashtags: string[],
+  thumbText: string,
+  opts: { linkNumber?: number; what?: string; channel?: string } = {},
+): {
+  tiktokCaption: string;
+  tiktokHashtags: string[];
+  tiktokPinned: string;
+  youtubeTitle: string;
+  youtubeCaption: string;
+  youtubeHashtags: string[];
+  youtubePinned: string;
+  naverCaption: string;
+  naverHashtags: string[];
+  naverPinned: string;
+} {
+  // 본문과 해시태그는 칸을 나눠 둔다 (메이 12/28 플랫폼 탭) — 복사할 때 「캡션+해시태그」로 같이 복사
+  const body = caption.trim();
+  const tags = hashtags.map((t) => t.replace(/^#+/, "")).filter(Boolean);
+  const ytBody = body
+    .split("\n")
+    .filter((l) => !/댓글|DM|팔로우|프로필\s*링크|프로필링크/.test(l))
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  const naver = naverClip(body, tags);
+  const firstLine = body.split("\n").find((l) => l.trim())?.trim() ?? "";
+  // 유튜브 제목엔 이모티콘 없음 (메이 12/28)
+  const noEmoji = (t: string) => t.replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}\u{20E3}]/gu, "").replace(/\s{2,}/g, " ").trim();
+  const title = noEmoji(thumbText.replace(/\s*\n\s*/g, " ").trim() || firstLine).slice(0, 100);
+  return {
+    // 틱톡: 내용은 인스타와 같고 댓글·DM·팔로우 유도 줄만 뺌 (메이 12/28)
+    tiktokCaption: ytBody,
+    tiktokHashtags: tags.slice(0, 5),
+    tiktokPinned: buildTiktokPinned(opts.linkNumber, opts.what),
+    youtubeTitle: title,
+    youtubeCaption: ytBody,
+    youtubeHashtags: tags.slice(0, 5),
+    youtubePinned: buildYoutubePinned(opts.linkNumber, opts.channel, opts.what),
+    naverCaption: naver.caption,
+    naverHashtags: naver.tags,
+    naverPinned: buildNaverPinned(opts.linkNumber, opts.what),
+  };
+}
+
+/** 틱톡 고정 댓글 (메이 12/28): 프로필링크 번호 검색 안내 + 쿠팡 공정위 문구. 번호가 없으면 00 */
+export function buildTiktokPinned(linkNumber?: number, what = "숙소"): string {
+  const no = linkNumber ? String(linkNumber) : "00";
+  // 여행 (메이 12/28 문구 그대로)
+  if (what !== "제품") return `👈 영상 속 숙소는 프로필 링크에서 "${no}번" 검색하시면 보실 수 있어요😍\n이 포스팅은 쿠팡파트너스 활동의 일환으로 이에 따른 일정액의 수수료를 제공 받습니다`;
+  return `👈 영상 속 ${josa(what, "은")} 프로필링크에서 ${no}번 검색해주세요!\n\n이 포스팅은 쿠팡파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다`;
+}
+
+/** 유튜브 고정 댓글 (메이 12/28 문구 그대로): 채널명 = 워터마크 글자(@ 뺌), 없으면 [내 채널명 입력] */
+export function buildYoutubePinned(linkNumber?: number, channel = "", what = "숙소"): string {
+  const name = channel.replace(/^@+/, "").trim() || "[내 채널명 입력]";
+  const no = linkNumber ? String(linkNumber).padStart(2, "0") : "00";
+  const tail = "구매 시 쿠팡파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다";
+  // 쇼핑 (메이 12/28 「📌 제품 구매 방법을 위에」)
+  if (what === "제품") return `📌 제품 구매 방법\n👈${name} 누르고 프로필 링크에서 '${no}' 검색\n${tail}`;
+  // 여행 (메이 12/28 문구 그대로)
+  return `📌 숙소 예약 방법\n1️⃣ 왼쪽 아래 '👉숙소정보보기❤️' 클릭\n2️⃣ ${name} 누르고 프로필 링크에서 '${no}' 검색\n${tail}`;
+}
+
+/** 네이버 클립 고정 댓글 (메이 12/28 문구 그대로). 쇼핑은 「영상 속 제품은」 */
+export function buildNaverPinned(linkNumber?: number, what = "숙소"): string {
+  const no = linkNumber ? String(linkNumber) : "00";
+  return `이 포스팅은 네이버쇼핑커넥트, 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다\n영상 속 ${josa(what, "은")} 재생 중 화면 아래 클릭하셔서 ❤️${no}번❤️ 검색해주세요!`;
+}
+
+/** 네이버 클립 글자 수 제한 (캡션 + 해시태그 합쳐서) */
+export const NAVER_CLIP_LIMIT = 300;
+const NAVER_CHALLENGE_TAG = "오늘클립챌린지";
+
+/**
+ * 네이버 클립 (메이 12/28): 내용은 인스타와 같고, 해시태그 맨 앞은 #오늘클립챌린지, 캡션+해시태그 300자 안.
+ * 넘치면 덜 중요한 줄부터 뺀다: ❤️ 프로필링크 → 마무리 두 줄 → 두 문장 요약 → 좋은 점 셋째 줄 → 해시태그 뒤쪽.
+ */
+export function naverClip(body: string, tags: string[]): { caption: string; tags: string[] } {
+  let tagList = [NAVER_CHALLENGE_TAG, ...tags.filter((t) => t !== NAVER_CHALLENGE_TAG)].slice(0, 5);
+  const total = (lines: string[]) => clean(lines).length + 2 + tagList.map((t) => `#${t}`).join(" ").length;
+  const clean = (lines: string[]) => lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  let lines = body.split("\n");
+  const bulletRe = /^(?:✔️?|✅|✓|☑️?|•)/u;
+  const blocks = () => {
+    // 빈 줄로 나눈 덩어리: [훅+요약] [좋은 점] [마무리] [📌⚠️❤️]
+    const out: number[][] = [];
+    let cur: number[] = [];
+    lines.forEach((l, i) => {
+      if (!l.trim()) {
+        if (cur.length) out.push(cur);
+        cur = [];
+      } else cur.push(i);
+    });
+    if (cur.length) out.push(cur);
+    return out;
+  };
+  const drop = (pick: (b: number[][]) => number | undefined) => {
+    const i = pick(blocks());
+    if (i === undefined) return false;
+    lines = lines.filter((_, k) => k !== i);
+    return true;
+  };
+  const steps: ((b: number[][]) => number | undefined)[] = [
+    () => { const i = lines.findIndex((l) => /^❤️|프로필\s*링크|프로필링크/.test(l)); return i < 0 ? undefined : i; },
+    (b) => { const c = b.find((blk) => blk.length && !bulletRe.test(lines[blk[0]]) && blk !== b[0] && !/^📌|^⚠️/.test(lines[blk[0]])); return c?.[c.length - 1]; },
+    (b) => (b[0]?.length > 1 ? b[0][b[0].length - 1] : undefined),
+    (b) => { const c = b.find((blk) => bulletRe.test(lines[blk[0]] ?? "") && blk.length > 2); return c?.[c.length - 1]; },
+  ];
+  for (const step of steps) {
+    while (total(lines) > NAVER_CLIP_LIMIT && drop(step)) {
+      /* keep dropping this kind */
+    }
+  }
+  while (total(lines) > NAVER_CLIP_LIMIT && tagList.length > 1) tagList = tagList.slice(0, -1);
+  let caption = clean(lines);
+  const room = NAVER_CLIP_LIMIT - 2 - tagList.map((t) => `#${t}`).join(" ").length;
+  if (caption.length > room) caption = caption.slice(0, Math.max(0, room)).trim();
+  return { caption, tags: tagList };
+}
+
+/** 요약 두 문장은 문장마다 줄을 바꾼다 (메이 12/28 「캡션에 여기 줄바꿈을 해야지」) */
+export function splitSentences(text: string): string {
+  return text.trim().replace(/([.!?…])\s+(?=\S)/g, "$1\n");
+}
+
+/** 캡션 줄 앞 기호 하나를 아무거나 */
+export function randomBullet(): string {
+  return CAPTION_BULLETS[Math.floor(Math.random() * CAPTION_BULLETS.length)];
+}
+
+/** 캡션 줄 앞 기호를 바꾼다 (✔·✅·✓·☑️·• 중 하나로 시작하는 줄만) */
+export function swapCaptionBullet(text: string, bullet: string): string {
+  return text.replace(/^(?:✔️?|✅|✓|☑️?|•)\s*/gmu, `${bullet} `);
 }

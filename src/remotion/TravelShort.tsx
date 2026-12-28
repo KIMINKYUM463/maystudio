@@ -7,8 +7,10 @@ import { fade } from "@remotion/transitions/fade";
 import { slide } from "@remotion/transitions/slide";
 import { wipe } from "@remotion/transitions/wipe";
 import { LiteContext } from "./lite";
+import { coverVars } from "./text-adjust";
 import React, { useEffect, useState } from "react";
-import { AbsoluteFill, Img, Sequence, Series, useDelayRender } from "remotion";
+import { AbsoluteFill, Img, OffthreadVideo, Sequence, Series, useDelayRender } from "remotion";
+import { LayerContext } from "./layer";
 import {
   carouselSlides,
   TRANSITION_FRAMES,
@@ -65,7 +67,9 @@ const Blank: React.FC = () => (
 /** 휴대폰 미리보기(lite)에서는 무거운 효과를 빼도록 아래 컴포넌트들에 알린다 (메이 12/13 아이폰 미리보기 재생 시 탭 꺼짐). */
 export const TravelShort: React.FC<VideoProps> = (props) => (
   <LiteContext.Provider value={Boolean(props.lite)}>
-    <TravelShortBody {...props} />
+    <LayerContext.Provider value={props.layer ?? "all"}>
+      <TravelShortBody {...props} />
+    </LayerContext.Provider>
   </LiteContext.Provider>
 );
 
@@ -84,8 +88,11 @@ const TravelShortBody: React.FC<VideoProps> = (props) => {
     />
   ));
   // Footage + per-scene graphics live inside each SceneView; Overlay is global motion graphics on top.
+  const layer = props.layer ?? "all";
   return (
     <AbsoluteFill style={{ backgroundColor: "#000" }}>
+      {/* 4K overlay: Vmake 로 키운 4K 화면을 밑에 깔고(소리 없음) 그 위에 자막·글자만 그린다 */}
+      {layer === "overlay" && props.bgVideoSrc ? <OffthreadVideo src={props.bgVideoSrc} muted style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : null}
       {theme.transition === "cut" ? (
         <Series>
           {scenes.map((scene, i) => (
@@ -120,10 +127,14 @@ const TravelShortBody: React.FC<VideoProps> = (props) => {
       )}
       <MusicLayer style={style} bgmSrc={bgmSrc} scenes={scenes} />
       <SoundEffects style={style} scenes={scenes} />
-      <MotionLayer style={style} scenes={scenes} product={product} />
-      <ReviewQuoteLayer style={style} scenes={scenes} product={product} />
-      <Overlay style={style} theme={theme} logoSrc={logoSrc} />
-      {style.coverInVideo ? (
+      {layer !== "footage" ? (
+        <>
+          <MotionLayer style={style} scenes={scenes} product={product} />
+          <ReviewQuoteLayer style={style} scenes={scenes} product={product} />
+          <Overlay style={style} theme={theme} logoSrc={logoSrc} />
+        </>
+      ) : null}
+      {style.coverInVideo && layer !== "footage" ? (
         <Sequence durationInFrames={1}>
           <Thumbnail {...props} />
         </Sequence>
@@ -198,7 +209,14 @@ const ReviewCover: React.FC<{
 };
 
 /** Reels cover image: first scene, static caption, price badge. */
-export const Thumbnail: React.FC<VideoProps> = (props) => {
+export const Thumbnail: React.FC<VideoProps> = (props) => (
+  // 썸네일 글자 조절 (메이 12/28): 템플릿 글자가 var(--c?) 로 읽는다
+  <AbsoluteFill style={coverVars(props.style.coverAdjust)}>
+    <ThumbnailBody {...props} />
+  </AbsoluteFill>
+);
+
+const ThumbnailBody: React.FC<VideoProps> = (props) => {
   const { scenes, style, product } = props;
   const fontsReady = useFonts(props.style);
   const theme = themeFor(style);

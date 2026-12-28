@@ -1,4 +1,4 @@
-import { buildCopy, hookLineFor, withoutPlaceTags } from "@/lib/script/copy";
+import { buildCopy, hookLineFor, withoutPlaceTags, platformCaptions, randomBullet, swapCaptionBullet } from "@/lib/script/copy";
 import { applyTextOverrides } from "@/lib/script/generator";
 import { AUTO_KEYWORDS, pickKeyword } from "@/lib/script/keyword";
 import { refitReviewShots, scriptFor, shotSecFor } from "@/lib/script/review";
@@ -162,6 +162,8 @@ export const POST = route(async (request: Request, { params }: Ctx) => {
     copy.caption = copy.caption.replace(copy.hashtags.map((t) => `#${t}`).join(" "), aiHashtags.map((t) => `#${t}`).join(" "));
     copy.hashtags = aiHashtags;
   }
+  copy.caption = swapCaptionBullet(copy.caption, randomBullet());
+  Object.assign(copy, platformCaptions(copy.caption, copy.hashtags, scenes[0]?.caption ?? "", { linkNumber: copy.linkNumber, what: project.shop ? "제품" : "숙소", channel: project.style.watermark }));
 
   const cleared = await clearNarration(project);
   // 메이 12/17: 「가져오기」가 끝나기 전에 대본을 누르면, 대본이 끝날 때 처음 읽은 옛 프로젝트로 덮어써서
