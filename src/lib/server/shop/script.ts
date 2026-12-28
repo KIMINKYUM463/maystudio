@@ -73,6 +73,20 @@ export function pinFemaleChannel(channels: string[], speaker: string, guide: Gui
   return out;
 }
 
+/**
+ * 채널 문서 7절 「이 채널만의 쓰는 법 5가지」의 굵은 제목만 뽑는다 (메이 12/29 「말투 유지는 채널분석에서 나온 중요한 건데」).
+ * 긴 채널 문서 5개를 한꺼번에 주면 5안이 비슷해져서, 안마다 꼭 살릴 특징을 따로 짚어 준다.
+ */
+export function channelWays(doc: string): string[] {
+  const a = doc.indexOf("## 7.");
+  if (a < 0) return [];
+  const b = doc.indexOf("\n## ", a + 5);
+  const part = doc.slice(a, b < 0 ? undefined : b);
+  return [...part.matchAll(/^\d+\.\s*\*\*(.+?)\*\*\s*[—:\-]*\s*(.*)$/gm)]
+    .map((m) => `${m[1].trim()} — ${m[2].replace(/\([^)]*\d{3}[^)]*\)/g, "").trim().slice(0, 110)}`)
+    .slice(0, 5);
+}
+
 /** 채널 문서 10절 「말 속도: 1초에 7.6자」 → 예상 길이 계산용. */
 export function charsPerSec(doc: string): number {
   const m = doc.match(/말 속도:\s*1초에\s*([\d.]+)자/);
@@ -132,12 +146,20 @@ ${/남성/.test(speaker) ? "남성 화자: 채널 대본이 여성 말투여도 
 # 채널 5개 — 채널 하나당 한 안, 그 채널 대본쓰는법의 문장 순서·후킹방법·잇는 말·끝말·CTA 모양대로
 ${channels.map((acc, n) => `\n## 채널 ${n + 1}: ${acc}\n${guide.channels[acc]}`).join("\n")}
 
+# 안마다 꼭 살릴 채널 특징 (채널 분석 7절 「이 채널만의 쓰는 법」) — 안마다 2가지 이상을 문장에 실제로 쓴다
+${channels.map((acc, n) => `${n + 1}안 (${acc}):\n${channelWays(guide.channels[acc] ?? "").map((w, i) => `  ${i + 1}) ${w}`).join("\n")}`).join("\n")}
+5안이 같은 흐름(고민 → 써 봤더니 → 결과 → 비싼 것 없이도)으로 비슷해지면 안 된다. 첫 문장·문장 순서·끝말이 채널마다 달라야 한다.${
+    shop.priceToday
+      ? ""
+      : "\n오늘 가격이 확인 안 됐으니 가격 특징은 금액 없이 쓴다: 「몇 만 원」「외식 한 끼 값」「커피 몇 잔 값」「치킨 값」 같은 금액·값 비유 금지, 「비싼 [장비] 없이도」처럼 비싼 것과 견주기만."
+  }
+
 # 쓸 것
 채널 1~5 순서대로 한 안씩 5안. 4~5문장 · 첫 문장 18자 안팎 · 가운데 문장은 「~는데/~니까/~더니/~길래」로 길게 · 끝말 섞기 · CTA는 마지막 문장에, 댓글 키워드는 작은따옴표로 감싼다(예: 댓글에 '바퀴' 남겨 주세요) · 목표 175자(158~193, 긴 틀만 예외) · 숫자는 아라비아 숫자 · 대본에 [ ] 빈칸 금지.
 보여 주기 전에 스스로 점검: 이 사람이 이 제품을 소개하는 게 자연스러운가 · 원인→결과가 이어지나 · 레퍼 대본과 세 글자 조각 기준 절반 넘게 겹치면 고쳐 쓴다.
 
 JSON 하나만:
-{ "scripts": [ { "channel": "채널 계정", "formula": "T번호 틀 이름", "text": "대본 전문(문장 사이 공백 하나)" } ] }`;
+{ "scripts": [ { "channel": "채널 계정", "formula": "T번호 틀 이름", "ways": "이 안에 쓴 채널 특징 번호(예: 1,3)", "text": "대본 전문(문장 사이 공백 하나)" } ] }`;
   const ss = scriptSettings(settings);
   const raw = extractJson(await callProvider(ss, system, user)) as { scripts?: Array<Record<string, unknown>> };
   let list = (raw.scripts ?? []).slice(0, 5);
@@ -145,7 +167,7 @@ JSON 하나만:
   // 메이 12/29 「대본이 왜 테스트보다 이상하게 나오지?」→「제미나이로 나오게 해줘」: 웹은 제미나이가 쓴다(시험판은 Claude Code).
   // 제미나이 첫 답은 말이 안 이어지는 문장·5안 같은 순서 되풀이가 잦아서, 한 번 더 읽고 고쳐 쓰게 한다. 실패하면 첫 답 그대로.
   if (!(ss as { viaClaudeCode?: boolean }).viaClaudeCode) {
-    const fixed = await reviewScripts(ss, shop, list, speaker).catch((error: unknown) => {
+    const fixed = await reviewScripts(ss, shop, list, speaker, (acc) => channelWays(guide.channels[acc] ?? "")).catch((error: unknown) => {
       console.error("[shop] script review failed — first drafts kept", error);
       return null;
     });
@@ -183,7 +205,7 @@ export function maleFix(text: string): string {
 }
 
 /** 제미나이 대본 5안 고쳐 쓰기 (메이 12/29). 채널·틀은 그대로, 문장만 자연스럽게. */
-async function reviewScripts(settings: ReturnType<typeof scriptSettings>, shop: Shop, drafts: Array<Record<string, unknown>>, speaker: string) {
+async function reviewScripts(settings: ReturnType<typeof scriptSettings>, shop: Shop, drafts: Array<Record<string, unknown>>, speaker: string, waysOf: (acc: string) => string[]) {
   const system = "너는 한국 인스타 쇼핑 릴스 대본을 고치는 편집자야. 각 안의 채널 말투(해설자·나·친구·가족 이야기)는 살린 채, 사람이 실제로 하는 자연스러운 한국어로 고친다.";
   const user = `아래 대본 5안을 하나씩 소리 내어 읽는다고 생각하고 고쳐 써.
 
@@ -195,16 +217,17 @@ ${shop.ref.transcript}
 2. 앞 문장과 뒷 문장이 원인→결과로 이어지게. 갑자기 다른 얘기로 튀거나 앞뒤가 안 맞는 문장(예: "가방 무거운 걱정 덜었어요" 다음에 "헛수고했거든요")은 고친다.
 3. 실제로 할 법한 행동·말만. 어색한 낱말·직역 같은 말("당겨주기만 하면", "싹 마실 수 있더라고요", "주목!")은 사람이 실제로 하는 말로 바꾼다.
 4. 5안이 같은 소구점을 같은 순서·같은 표현으로 되풀이하지 않게. 레퍼의 비유 표현(예: "화장품 팩트처럼")은 5안 중 2안까지만, 나머지는 다른 말로.
-5. 소구점·숫자·사실은 원래 대본에 있던 것만. 새 사실을 지어내지 않는다.
+5. 소구점·숫자·사실은 원래 대본에 있던 것만. 새 사실을 지어내지 않는다.${shop.priceToday ? "" : " 오늘 가격이 확인 안 됐으니 「몇 만 원」「○○ 한 끼 값」「커피 몇 잔 값」 같은 금액·값 비유는 지운다."}
 6. 각 안의 채널·틀(formula)·문장 수·길이(±15자)·끝말 모양·마지막 문장의 댓글 요청과 작은따옴표 키워드(2글자 이하)는 그대로 둔다. ${
     /남성/.test(speaker)
       ? "남성 화자: 각 안은 그 채널 말투 그대로 둔다 — 해설자 말투(「~입니다」「~해 버립니다」「~겠네요」)는 해설자 그대로, 여성 말투(~예요·~더라고요)로 바꾸지 않는다. 「언니」「여자들」「엄마인 저」 같은 말 금지, 가족은 아내·아이로. 「남편」이라는 낱말은 쓰지 않는다(말하는 사람이 남편)."
       : "여성 화자 말투(~예요·~더라고요·~거든요) 유지, \"~습니다\" 금지."
   }
-7. 이미 자연스러운 문장은 건드리지 않는다.
+7. 각 안은 그 채널만의 특징(아래 안마다 적힌 것)을 살린 문장을 지우거나 다른 안처럼 평범하게 바꾸지 않는다. 5안이 서로 비슷해지게 고치지 않는다.
+8. 이미 자연스러운 문장은 건드리지 않는다.
 
 # 대본 5안
-${drafts.map((d, i) => `${i + 1}. [${String(d.channel ?? "")} · ${String(d.formula ?? "")}] ${String(d.text ?? "")}`).join("\n")}
+${drafts.map((d, i) => `${i + 1}. [${String(d.channel ?? "")} · ${String(d.formula ?? "")}] ${String(d.text ?? "")}\n   (이 채널 특징: ${waysOf(String(d.channel ?? "")).map((w) => w.split(" — ")[0]).join(" / ")})`).join("\n")}
 
 JSON 하나만, 순서 그대로:
 { "scripts": [ { "channel": "채널 계정", "formula": "틀 이름", "text": "고친 대본 전문" } ] }`;
