@@ -138,9 +138,19 @@ ${channels.map((acc, n) => `\n## 채널 ${n + 1}: ${acc}\n${guide.channels[acc]}
 
 JSON 하나만:
 { "scripts": [ { "channel": "채널 계정", "formula": "T번호 틀 이름", "text": "대본 전문(문장 사이 공백 하나)" } ] }`;
-  const raw = extractJson(await callProvider(scriptSettings(settings), system, user)) as { scripts?: Array<Record<string, unknown>> };
-  const list = (raw.scripts ?? []).slice(0, 5);
+  const ss = scriptSettings(settings);
+  const raw = extractJson(await callProvider(ss, system, user)) as { scripts?: Array<Record<string, unknown>> };
+  let list = (raw.scripts ?? []).slice(0, 5);
   if (list.length < 3) throw new Error("대본을 다 받지 못했어요. 한 번 더 눌러 주세요.");
+  // 메이 12/29 「대본이 왜 테스트보다 이상하게 나오지?」→「제미나이로 나오게 해줘」: 웹은 제미나이가 쓴다(시험판은 Claude Code).
+  // 제미나이 첫 답은 말이 안 이어지는 문장·5안 같은 순서 되풀이가 잦아서, 한 번 더 읽고 고쳐 쓰게 한다. 실패하면 첫 답 그대로.
+  if (!ss.viaClaudeCode) {
+    const fixed = await reviewScripts(ss, shop, list).catch((error: unknown) => {
+      console.error("[shop] script review failed — first drafts kept", error);
+      return null;
+    });
+    if (fixed && fixed.length === list.length) list = fixed;
+  }
   return list.map((s, k) => {
     const channel = typeof s.channel === "string" && guide.channels[s.channel] ? s.channel : channels[k] ?? "";
     const text = String(s.text ?? "").replace(/\s+/g, " ").trim().slice(0, 600);
@@ -151,6 +161,35 @@ JSON 하나만:
       estSec: Math.round((spokenChars(text) / charsPerSec(guide.channels[channel] ?? "")) * 10) / 10,
     };
   });
+}
+
+/** 제미나이 대본 5안 고쳐 쓰기 (메이 12/29). 채널·틀은 그대로, 문장만 자연스럽게. */
+async function reviewScripts(settings: ReturnType<typeof scriptSettings>, shop: Shop, drafts: Array<Record<string, unknown>>) {
+  const system = "너는 한국 인스타 쇼핑 릴스 대본을 고치는 편집자야. 실제로 이 물건을 써 본 사람이 친구에게 말하듯 자연스러운 한국어로 고친다.";
+  const user = `아래 대본 5안을 하나씩 소리 내어 읽는다고 생각하고 고쳐 써.
+
+# 레퍼 나레이션 (소구점 순서 참고용, 문장은 베끼지 말 것)
+${shop.ref.transcript}
+
+# 고칠 것
+1. 첫 문장만 듣고도 "무슨 물건 얘기인지·왜 궁금한지"가 바로 알아들리게. 물건을 비유로 부를 때(예: "팩트")는 비유라는 게 드러나게 쓰고, 비유를 물건 이름처럼 쓰지 않는다("팩트 하나 친구한테 줬더니" ✗).
+2. 앞 문장과 뒷 문장이 원인→결과로 이어지게. 갑자기 다른 얘기로 튀거나 앞뒤가 안 맞는 문장(예: "가방 무거운 걱정 덜었어요" 다음에 "헛수고했거든요")은 고친다.
+3. 실제로 할 법한 행동·말만. 어색한 낱말·직역 같은 말("당겨주기만 하면", "싹 마실 수 있더라고요", "주목!")은 사람이 실제로 하는 말로 바꾼다.
+4. 5안이 같은 소구점을 같은 순서·같은 표현으로 되풀이하지 않게. 레퍼의 비유 표현(예: "화장품 팩트처럼")은 5안 중 2안까지만, 나머지는 다른 말로.
+5. 소구점·숫자·사실은 원래 대본에 있던 것만. 새 사실을 지어내지 않는다.
+6. 각 안의 채널·틀(formula)·문장 수·길이(±15자)·끝말 모양·마지막 문장의 댓글 요청과 작은따옴표 키워드(2글자 이하)는 그대로 둔다. 여성 화자 말투(~예요·~더라고요·~거든요) 유지, "~습니다" 금지.
+7. 이미 자연스러운 문장은 건드리지 않는다.
+
+# 대본 5안
+${drafts.map((d, i) => `${i + 1}. [${String(d.channel ?? "")} · ${String(d.formula ?? "")}] ${String(d.text ?? "")}`).join("\n")}
+
+JSON 하나만, 순서 그대로:
+{ "scripts": [ { "channel": "채널 계정", "formula": "틀 이름", "text": "고친 대본 전문" } ] }`;
+  const raw = extractJson(await callProvider(settings, system, user)) as { scripts?: Array<Record<string, unknown>> };
+  const out = (raw.scripts ?? []).slice(0, drafts.length);
+  return out.every((s) => typeof s.text === "string" && s.text.trim().length > 40)
+    ? out.map((s, k) => ({ ...drafts[k], text: s.text }))
+    : null;
 }
 
 /** 키트 ④ 끝 · ⑪: 고른 대본의 후킹·핵심 소구점으로 섬네일 문구 10종(두 줄, 줄마다 8자 안팎). "1줄|2줄" 모양. */
