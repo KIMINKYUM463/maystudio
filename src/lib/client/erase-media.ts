@@ -96,6 +96,24 @@ export async function durationFrames(data: Uint8Array): Promise<number> {
   }
 }
 
+/** 영상의 첫 화면을 원래 크기 JPEG 로 (웹판 4K 썸네일 — 4K 영상 0번 화면 = 커버) */
+export async function firstFrameJpeg(data: Blob, quality = 0.92): Promise<Blob | null> {
+  const m = await import("mediabunny");
+  const input = new m.Input({ source: new m.BlobSource(data), formats: m.ALL_FORMATS });
+  try {
+    const track = await input.getPrimaryVideoTrack();
+    if (!track) return null;
+    const sink = new m.CanvasSink(track, { poolSize: 1 });
+    const frame = await sink.getCanvas(await track.getFirstTimestamp());
+    if (!frame) return null;
+    const c = frame.canvas;
+    if (c instanceof OffscreenCanvas) return await c.convertToBlob({ type: "image/jpeg", quality });
+    return await new Promise<Blob | null>((ok) => (c as HTMLCanvasElement).toBlob(ok, "image/jpeg", quality));
+  } finally {
+    input.dispose();
+  }
+}
+
 export async function splitByFrames(data: Uint8Array, counts: number[]): Promise<Array<{ mp4: Uint8Array; jpg: Uint8Array | null }>> {
   const m = await import("mediabunny");
   const out: Array<{ mp4: Uint8Array; jpg: Uint8Array | null }> = [];
