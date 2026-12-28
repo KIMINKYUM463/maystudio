@@ -167,7 +167,7 @@ export const shopCutSchema = z.object({
   clipId: z.string().max(24),
   clipStart: z.number().min(0).max(3600),
   clipEnd: z.number().min(0).max(3600),
-  rate: z.number().min(0.3).max(2).default(1),
+  rate: z.number().min(0.3).max(3).default(1), // 메이 12/29: 길게 고른 구간은 3배까지
   /** 좌우 반전 */
   flip: z.boolean().optional(),
   /** 화면 확대(1~3)·위치(화면 폭·높이 비율, 가운데 0) — 메이 12/28 「비율 안 맞는 영상 확대·드래그로 위치」 */
@@ -188,7 +188,7 @@ export const shopCutSchema = z.object({
       clipId: z.string().max(24),
       clipStart: z.number().min(0).max(3600),
       clipEnd: z.number().min(0).max(3600),
-      rate: z.number().min(0.3).max(2),
+      rate: z.number().min(0.3).max(3),
       flip: z.boolean().optional(),
       zoom: z.number().min(1).max(3).optional(),
       panX: z.number().min(-1).max(1).optional(),

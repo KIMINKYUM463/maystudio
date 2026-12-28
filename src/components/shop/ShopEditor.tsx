@@ -1725,6 +1725,7 @@ function SourcesStep({ project, editor, settings, setShop }: ShopStepProps) {
       }
       let best = 0;
       let kept = 0;
+      let skipped = 0;
       for (const [i, src] of list.entries()) {
         setProgress(`원본 찾는 중 ${i + 1}/${list.length} · 원본 ${found}개`);
         try {
@@ -1763,7 +1764,11 @@ function SourcesStep({ project, editor, settings, setShop }: ShopStepProps) {
           // 메이 12/28 「대조하려고 받은 건 왜 안 담았어? 또 찾아서 담기 눌러야 하잖아」: 원본이 아니어도 돈 내고 받은 건 담아 둔다
           const now = r?.p ?? p;
           const mine = now.shop!.sources.find((s) => s.id === src.id);
-          if (mine?.file) {
+          // 메이 12/29 「또 이상한걸 담았네」: 받은 것 중 같은 제품으로 보이는 것만 담는다 (썸네일 60점↑ 또는 화면 대조 "눈으로 확인")
+          const sameItem =
+            (mine?.coverScore ?? 0) >= 60 || r?.verdict.level === "maybe";
+          if (mine?.file && !sameItem) skipped++;
+          if (mine?.file && sameItem) {
             await split(now.id, mine);
             kept++;
             setShop((s) => ({
@@ -1781,11 +1786,11 @@ function SourcesStep({ project, editor, settings, setShop }: ShopStepProps) {
         found
           ? {
               tone: "found",
-              text: `레퍼 원본 ${found}개를 찾아 담았어요.${kept ? ` 대조하려고 받은 ${kept}개도 같이 담았어요.` : ""}`,
+              text: `레퍼 원본 ${found}개를 찾아 담았어요.${kept ? ` 대조하려고 받은 ${kept}개도 같이 담았어요.` : ""}${skipped ? ` 받아 보니 다른 제품 같은 ${skipped}개는 담지 않았어요.` : ""}`,
             }
           : {
               tone: "none",
-              text: `${list.length}개를 받아서 대조했지만 레퍼 원본은 없었어요 (가장 비슷한 영상 ${best}점). 받은 ${kept}개는 담아 뒀어요. 다른 검색어로 더 찾아 보세요.`,
+              text: `${list.length}개를 받아서 대조했지만 레퍼 원본은 없었어요 (가장 비슷한 영상 ${best}점).${kept ? ` 같은 제품 같은 ${kept}개는 담아 뒀어요.` : ""}${skipped ? ` 다른 제품 같은 ${skipped}개는 담지 않았어요.` : ""} 다른 검색어로 더 찾아 보세요.`,
             },
       );
     } catch (error) {

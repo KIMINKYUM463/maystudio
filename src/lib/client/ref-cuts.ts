@@ -36,6 +36,19 @@ function grayOf(ctx: CanvasRenderingContext2D, source: CanvasImageSource): Uint8
   return gray;
 }
 
+/** 밝기 16칸 분포가 얼마나 바뀌었나 (0~200). 손이 계속 움직이는 영상은 화소 차이가 늘 커서 컷이 묻히는데, 분포는 장면이 바뀔 때만 크게 바뀐다. */
+function histDiff(a: Uint8ClampedArray, b: Uint8ClampedArray): number {
+  const ha = new Array<number>(16).fill(0);
+  const hb = new Array<number>(16).fill(0);
+  for (let i = 0; i < a.length; i++) {
+    ha[a[i] >> 4]++;
+    hb[b[i] >> 4]++;
+  }
+  let d = 0;
+  for (let k = 0; k < 16; k++) d += Math.abs(ha[k] - hb[k]);
+  return (d / a.length) * 100;
+}
+
 function meanDiff(a: Uint8ClampedArray, b: Uint8ClampedArray): number {
   let sum = 0;
   for (let i = 0; i < a.length; i++) sum += Math.abs(a[i] - b[i]);
@@ -70,6 +83,7 @@ async function scanDecoded(file: File, ctx: CanvasRenderingContext2D, onProgress
     for (let t = 0.05; t < duration - 0.05; t += STEP) times.push(t);
     const sink = new CanvasSink(track, { width: W, height: H, fit: "fill" });
     const diffs: number[] = [];
+    const hists: number[] = [];
     const used: number[] = [];
     let prev: Uint8ClampedArray | null = null;
     let i = 0;
@@ -79,13 +93,14 @@ async function scanDecoded(file: File, ctx: CanvasRenderingContext2D, onProgress
       const gray = grayOf(ctx, frame.canvas as CanvasImageSource);
       if (prev) {
         diffs.push(meanDiff(gray, prev));
+        hists.push(histDiff(gray, prev));
         used.push(t);
       }
       prev = gray;
       if (i % 10 === 0) onProgress?.(t / duration);
     }
     if (used.length < times.length * 0.8) throw new Error("decoder skipped frames");
-    return { duration, cuts: pickCuts(diffs, used) };
+    return { duration, cuts: chooseCuts(diffs, hists, used) };
   } finally {
     input.dispose?.();
   }
@@ -106,6 +121,7 @@ async function scanBySeeking(file: File, ctx: CanvasRenderingContext2D, onProgre
     const duration = video.duration;
     if (!Number.isFinite(duration) || duration <= 0) throw new Error("영상 길이를 읽지 못했어요.");
     const diffs: number[] = [];
+    const hists: number[] = [];
     const times: number[] = [];
     let prev: Uint8ClampedArray | null = null;
     for (let t = 0.05; t < duration - 0.05; t += STEP) {
@@ -113,23 +129,34 @@ async function scanBySeeking(file: File, ctx: CanvasRenderingContext2D, onProgre
       const gray = grayOf(ctx, video);
       if (prev) {
         diffs.push(meanDiff(gray, prev));
+        hists.push(histDiff(gray, prev));
         times.push(t);
       }
       prev = gray;
       onProgress?.(t / duration);
     }
-    return { duration, cuts: pickCuts(diffs, times) };
+    return { duration, cuts: chooseCuts(diffs, hists, times) };
   } finally {
     URL.revokeObjectURL(url);
     video.removeAttribute("src");
   }
 }
 
-/** A cut = a frame jump well above the usual motion around it, at least 0.4s after the last cut. */
-export function pickCuts(diffs: number[], times: number[]): number[] {
+/**
+ * 메이 12/29 웹 시험(스퀴지 릴스): 손이 계속 움직이는 영상은 화소 차이 중간값이 커서(21.8 → 기준 87) 진짜 컷(최대 77)이
+ * 하나도 안 잡혀 22초가 컷 1개가 됐다. 그런 영상(중간값×4 > 60)은 밝기 분포 차이로 찾는다.
+ */
+export function chooseCuts(diffs: number[], hists: number[], times: number[]): number[] {
   const sorted = [...diffs].sort((a, b) => a - b);
   const median = sorted[Math.floor(sorted.length / 2)] ?? 0;
-  const floor = Math.max(18, median * 4);
+  return median * 4 > 60 ? pickCuts(hists, times, 3, 8) : pickCuts(diffs, times);
+}
+
+/** A cut = a frame jump well above the usual motion around it, at least 0.4s after the last cut. */
+export function pickCuts(diffs: number[], times: number[], mult = 4, min = 18): number[] {
+  const sorted = [...diffs].sort((a, b) => a - b);
+  const median = sorted[Math.floor(sorted.length / 2)] ?? 0;
+  const floor = Math.max(min, median * mult);
   const cuts: number[] = [];
   for (let i = 0; i < diffs.length; i++) {
     const d = diffs[i];
