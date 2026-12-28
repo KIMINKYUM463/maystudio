@@ -112,6 +112,9 @@ function shopStepDone(
   }
 }
 
+/** 웹사이트판: 컴퓨터 프로그램(ffmpeg)이 필요한 Vmake 글자 지우기·4K 는 아직 컴퓨터판만 */
+const IS_WEB = process.env.NEXT_PUBLIC_MAYSTUDIO_WEB === "1";
+
 const LABELS: Record<ShopStep, string> = {
   find: "아이템 찾기",
   ref: "레퍼 분석",
@@ -3807,7 +3810,7 @@ function EditStepShop({ project, editor, settings, setShop }: ShopStepProps) {
                   setShop({ textMode: e.target.value as Shop["textMode"] })
                 }
               >
-                <option value="vmake">Vmake로 지우기 (유료)</option>
+                {IS_WEB ? null : <option value="vmake">Vmake로 지우기 (유료)</option>}
                 <option value="keep">그대로 두기</option>
               </select>
             </Field>

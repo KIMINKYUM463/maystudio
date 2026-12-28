@@ -42,6 +42,11 @@ const ROUTES: [RegExp, string[], () => Promise<RouteModule>][] = [
   [/^\/api\/projects\/([^/]+)\/carousel\/copy$/, ["id"], () => import("@/app/api/projects/[id]/carousel/copy/route")],
   // 메이 12/22: 업로드 문구 탭 "쿠팡 수익링크 만들기" (쿠팡 요청은 서버 중간 창구 /api/coupang-deeplink 로)
   [/^\/api\/projects\/([^/]+)\/affiliate$/, ["id"], () => import("@/app/api/projects/[id]/affiliate/route")],
+  // 메이 12/29 「웹에 배포하고 테스트」: 쇼핑숏폼 (TikHub·영상 받기·관광공사는 사이트 서버 — WebBackend SERVER_ONLY)
+  [/^\/api\/shop$/, [], () => import("@/app/api/shop/route")],
+  [/^\/api\/projects\/([^/]+)\/shop\/([^/]+)$/, ["id", "action"], () => import("@/app/api/projects/[id]/shop/[action]/route").then((m) => ({ POST: m.POST }))],
+  // 여행: 레퍼런스 블로그 장면
+  [/^\/api\/projects\/([^/]+)\/ref-blog$/, ["id"], () => import("@/app/api/projects/[id]/ref-blog/route")],
 ];
 
 export function matchRoute(pathname: string): { load: () => Promise<RouteModule>; params: Record<string, string | string[]> } | null {
