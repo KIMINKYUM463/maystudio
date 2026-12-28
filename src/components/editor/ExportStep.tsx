@@ -208,7 +208,7 @@ export function ExportStep({ project, editor, renderer, goVoice }: StepProps & {
       </Card>
 
       {/* 메이 12/28 「vmake 로 4k 돌리는 단계」: 완성본 아래 4K 화질 올리기 (쇼핑숏폼) */}
-      {project.shop && process.env.NEXT_PUBLIC_MAYSTUDIO_WEB !== "1" ? <UhdCard project={project} editor={editor} fileBase={fileBase} /> : null}
+      {project.shop ? <UhdCard project={project} editor={editor} fileBase={fileBase} /> : null}
 
       {/* 메이 12/26 「내보내기에서 캐러셀이 아직 들어있네?」: 캐러셀은 7단계(캐러셀)에서 만들고 받는다 */}
 

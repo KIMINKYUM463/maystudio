@@ -35,6 +35,7 @@ const nextConfig: NextConfig = {
           "@/lib/server/render-job": browser("./src/web/render-job.ts"),
           "@/lib/server/carousel-job": browser("./src/web/carousel-job.ts"),
           "@/lib/server/audio-trim": browser("./src/web/audio-trim.ts"),
+          "@/lib/server/shop/uhd": browser("./src/web/uhd-job.ts"),
         }
       : {
           // The computer edition never runs the in-browser server; bundling it would pull server modules into the page.

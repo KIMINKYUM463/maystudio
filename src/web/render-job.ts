@@ -131,7 +131,7 @@ async function run(id: string) {
 type Props = ReturnType<typeof buildVideoProps>;
 
 /** Scene voices → in-memory 16-bit wav blob URLs (decoded by the browser up front). A voice that fails keeps its URL. */
-async function inlineNarration(props: Props): Promise<{ props: Props; release: () => void }> {
+export async function inlineNarration(props: Props): Promise<{ props: Props; release: () => void }> {
   const urls: string[] = [];
   const cache = new Map<string, string>();
   const scenes = await Promise.all(
