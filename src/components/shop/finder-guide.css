@@ -1,0 +1,27 @@
+
+/* 키 받는 법 (메이 12/29) */
+.mayfinder .settings-head-right { display: flex; align-items: center; gap: 6px; }
+.mayfinder .guide-link { background: none; border: none; color: var(--cyan); font-size: .8rem; font-weight: 700; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; padding: 2px 4px; }
+.mayfinder .key-guide { display: flex; flex-direction: column; gap: 18px; font-size: .85rem; line-height: 1.65; }
+.mayfinder .key-guide a { color: var(--cyan); }
+.mayfinder .kg-lead { color: var(--muted); margin: 0; }
+.mayfinder .kg-table { width: 100%; border-collapse: collapse; font-size: .78rem; }
+.mayfinder .kg-table th, .mayfinder .kg-table td { border: 1px solid var(--border); padding: 7px 8px; text-align: left; vertical-align: top; }
+.mayfinder .kg-table th { color: var(--muted); font-weight: 700; }
+.mayfinder .kg-step { border-top: 1px solid var(--border); padding-top: 16px; }
+.mayfinder .kg-step h4 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: .95rem; font-weight: 800; }
+.mayfinder .kg-num { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 999px; background: var(--cyan); color: #fff; font-size: .75rem; }
+.mayfinder .kg-sub { color: var(--muted); font-size: .75rem; font-weight: 600; }
+.mayfinder .key-guide ol, .mayfinder .key-guide ul { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; }
+.mayfinder .kg-img { width: 100%; border-radius: 10px; border: 1px solid var(--border); margin-top: 10px; }
+.mayfinder .kg-cap { color: var(--muted); font-size: .74rem; margin-top: 4px; }
+.mayfinder .kg-tip { background: rgba(57,176,229,.1); border: 1px solid rgba(57,176,229,.25); border-radius: 10px; padding: 8px 10px; font-size: .78rem; margin-top: 8px; }
+.mayfinder .kg-mock { margin-top: 10px; background: #fff; color: #1f2937; border-radius: 10px; padding: 10px 12px; font-size: .75rem; }
+.mayfinder .kg-mock-tabs { display: flex; gap: 12px; border-bottom: 1px solid #e5e7eb; padding-bottom: 6px; margin-bottom: 8px; color: #6b7280; }
+.mayfinder .kg-mock-tabs .on { color: #2563eb; font-weight: 700; }
+.mayfinder .kg-mock-title { font-weight: 700; margin-bottom: 6px; }
+.mayfinder .kg-mock-row { display: flex; align-items: center; gap: 10px; background: #f3f4f6; border-radius: 6px; padding: 6px 8px; }
+.mayfinder .kg-mock-key { font-weight: 700; white-space: nowrap; }
+.mayfinder .kg-mock-val { font-family: ui-monospace, monospace; word-break: break-all; flex: 1; }
+.mayfinder .kg-mock-btn { background: #2563eb; color: #fff; border-radius: 5px; padding: 2px 8px; font-weight: 700; }
+.mayfinder .kg-back { align-self: center; }
