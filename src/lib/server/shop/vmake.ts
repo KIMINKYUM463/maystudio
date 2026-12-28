@@ -1,4 +1,4 @@
-import crypto from "node:crypto";
+import { hex, hmacSha256, sha256Bytes, utf8 } from "./sha256";
 
 /**
  * Vmake 공개 API (스킬 카탈로그 v2) — 영상 한 개를 올려 화면 글자를 지운 결과 주소를 받는다.
@@ -40,7 +40,7 @@ export function cleanVmakeKey(v: string): string {
 
 const utcStamp = () => new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
 const enc = (s: string) => encodeURIComponent(s).replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase());
-const sha256 = (s: string | Buffer) => crypto.createHash("sha256").update(s).digest("hex");
+const sha256 = (s: string | Uint8Array) => hex(sha256Bytes(s));
 
 export function apiAuth(method: string, url: string, headers: Array<[string, string]>, body: string, ak: string, sk: string, stamp: string): string {
   const u = new URL(url);
@@ -53,9 +53,9 @@ export function apiAuth(method: string, url: string, headers: Array<[string, str
   const h = new Map<string, string>();
   for (const [k, v] of headers) h.set(k.toLowerCase(), v.trim());
   const names = [...h.keys()].sort();
-  const lines = [method, p, query, names.map((n) => `${n}:${h.get(n)}`).join("\n"), names.join(";"), sha256(Buffer.from(body, "utf8"))];
+  const lines = [method, p, query, names.map((n) => `${n}:${h.get(n)}`).join("\n"), names.join(";"), sha256(utf8(body))];
   const digest = sha256(lines.join("\n"));
-  const sig = crypto.createHmac("sha256", sk).update(["SDK-HMAC-SHA256", stamp, digest].join("\n")).digest("hex");
+  const sig = hex(hmacSha256(sk, ["SDK-HMAC-SHA256", stamp, digest].join("\n")));
   const plain = `SDK-HMAC-SHA256 Access=${ak}, SignedHeaders=${names.join(";")}, Signature=${sig}`;
   return "Bearer " + Buffer.from(plain).toString("base64");
 }
@@ -98,9 +98,9 @@ export function ossRequest(pol: Policy, method: string, query: Record<string, st
   const canon = [method, ossPath(`/${pol.bucket}/${pol.key}`), canonQuery, canonHeaders, "", NO_HASH].join("\n");
   const scope = `${day}/${region}/oss/aliyun_v4_request`;
   const toSign = ["OSS4-HMAC-SHA256", stamp, scope, sha256(canon)].join("\n");
-  let k: Buffer = Buffer.from("aliyun_v4" + cred.secret_key);
-  for (const part of [day, region, "oss", "aliyun_v4_request"]) k = crypto.createHmac("sha256", k).update(part).digest();
-  const sig = crypto.createHmac("sha256", k).update(toSign).digest("hex");
+  let k: Uint8Array = utf8("aliyun_v4" + cred.secret_key);
+  for (const part of [day, region, "oss", "aliyun_v4_request"]) k = hmacSha256(k, part);
+  const sig = hex(hmacSha256(k, toSign));
   const headers: Array<[string, string]> = [
     ["Content-Type", contentType],
     ["x-oss-date", stamp],
