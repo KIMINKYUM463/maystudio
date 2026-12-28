@@ -1,9 +1,9 @@
 // 웹사이트판: shop/uhd.ts 대신 (메이 12/29 「우리 웹에서 4K」). PC판 scripts/render-4k.ts 와 같은 순서를 브라우저에서 돈다.
 // ① 자막·글자 없이 화면만 렌더 → ② Vmake 4K(사이트 서버 중계) → ③ 4K 화면 위에 자막·글자·나레이션을 2배 크기로 새로 그림.
 // 이 페이지가 열려 있는 동안만 돈다(새로고침하면 멈춤 → 30분 뒤 다시 누를 수 있음).
-import { renderMediaOnWeb, renderStillOnWeb } from "@remotion/web-renderer";
+import { renderMediaOnWeb } from "@remotion/web-renderer";
 import { projectFileUrl } from "@/lib/client/api";
-import { durationFrames } from "@/lib/client/erase-media";
+import { durationFrames, firstFrameJpeg } from "@/lib/client/erase-media";
 import { BadRequestError } from "@/lib/server/http";
 import { vmakeDownload, vmakeErase } from "@/lib/server/shop/vmake";
 import { getProject, getSettings, projectFilePath, updateProject } from "@/lib/server/store";
@@ -12,7 +12,7 @@ import { inlineNarration } from "@/web/render-job";
 import type { Project } from "@/lib/types";
 import type { Shop } from "@/lib/shop/types";
 import { buildVideoProps, FPS, VIDEO_HEIGHT, VIDEO_WIDTH, videoDurationInFrames, type VideoProps } from "@/lib/video/props";
-import { Thumbnail, TravelShort } from "@/remotion/TravelShort";
+import { TravelShort } from "@/remotion/TravelShort";
 
 type Uhd = NonNullable<Shop["uhd"]>;
 const running = new Set<string>();
@@ -110,18 +110,15 @@ async function run(id: string) {
     const video = await render({ ...inlined.props, layer: "overlay", bgVideoSrc: cleanUrl }, { muted: false, scale: 2, onProgress: step("4K 화면에 자막을 넣는 중 (3/3)") });
     await fs.writeFile(projectFilePath(id, "out/video_4k.mp4"), video);
 
+    // 4K 썸네일 = 4K 영상의 0번 화면(커버). 썸네일을 2배로 다시 그리면 7분 넘게 걸렸다(메이 12/29 시험) — 첫 화면을 떼면 몇 초.
     let thumbFile: string | undefined;
-    try {
-      const still = await renderStillOnWeb({
-        composition: { id: "Still", component: Thumbnail as React.FC<never>, width: VIDEO_WIDTH, height: VIDEO_HEIGHT, fps: FPS, durationInFrames: 1, defaultProps: base as never },
-        inputProps: base as never,
-        frame: 0,
-        scale: 2,
-      });
-      await fs.writeFile(projectFilePath(id, "out/thumbnail_4k.jpg"), await still.blob({ format: "jpeg", quality: 0.92 }));
-      thumbFile = "out/thumbnail_4k.jpg";
-    } catch (error) {
+    const cover = await firstFrameJpeg(video).catch((error: unknown) => {
       console.warn("[4k] thumbnail failed", error);
+      return null;
+    });
+    if (cover) {
+      await fs.writeFile(projectFilePath(id, "out/thumbnail_4k.jpg"), cover);
+      thumbFile = "out/thumbnail_4k.jpg";
     }
 
     await setUhd(id, {
