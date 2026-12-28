@@ -336,8 +336,8 @@ export function Dashboard() {
           <>
             <div
               className={cx(
-                "mt-8 inline-flex rounded-full bg-surface-2 p-1",
-                !shopOn && "hidden",
+                "mt-8 rounded-full bg-surface-2 p-1",
+                shopOn ? "inline-flex" : "hidden",
               )}
               role="tablist"
               aria-label="프로젝트 종류"
