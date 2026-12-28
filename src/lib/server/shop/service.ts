@@ -1146,7 +1146,8 @@ export function relinkCuts(cuts: ShopCut[]): ShopCut[] {
     if (e - h > 1) {
       const head = out[h];
       const need = out.slice(h, e).reduce((t, c) => t + (c.end - c.start), 0);
-      const rate = Math.min(1, Math.max(MIN_SLOW_RATE, (head.clipEnd - head.clipStart) / need));
+      // 쓰는 구간을 직접 길게 고른 묶음(첫 컷 속도 > 1)은 빠르게 틀어 다 넣는다 (메이 12/29)
+      const rate = Math.min((head.rate ?? 1) > 1.001 ? MAX_PICK_RATE : 1, Math.max(MIN_SLOW_RATE, (head.clipEnd - head.clipStart) / need));
       let at = head.clipStart;
       for (let k = h; k < e; k += 1) {
         const c = out[k];
@@ -1184,6 +1185,9 @@ export function chainHead(cuts: ShopCut[], index: number): number {
   return h;
 }
 
+/** 쓰는 구간을 컷보다 길게 고르면 이 배속까지 빠르게 틀어 다 보여 준다 */
+const MAX_PICK_RATE = 3;
+
 export async function setCutRange(projectId: string, index: number, clipStart: number, clipEnd: number): Promise<Project> {
   return updateProject(projectId, (p) => {
     const shop = shopOf(p);
@@ -1196,7 +1200,8 @@ export async function setCutRange(projectId: string, index: number, clipStart: n
     const end = Math.max(start, Math.min(clipEnd, max));
     if (end - start < 0.3) throw new BadRequestError("쓰는 구간이 너무 짧아요. 0.3초 넘게 골라 주세요.");
     const need = chainNeed(shop.cuts, index);
-    const rate = Math.min(1, Math.max(MIN_SLOW_RATE, (end - start) / need));
+    // 메이 12/29 「원래 길이보다 더 길게 선택하면 배속해서 지정한 구간을 다 넣어줘야 하는데 기본 속도로만 돼」: 1배에서 막혀 있었다 → 3배까지 빠르게
+    const rate = Math.min(MAX_PICK_RATE, Math.max(MIN_SLOW_RATE, (end - start) / need));
     const cuts = relinkCuts(shop.cuts.map((c, i) => (i === index ? { ...c, clipStart: start, clipEnd: end, rate, erasedFile: undefined, erasedSec: undefined } : c)));
     return { ...p, shop: { ...shop, cuts, checks: checkCuts(cuts), confirmed: false } };
   });

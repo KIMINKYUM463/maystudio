@@ -62,7 +62,12 @@ export async function analyzeShopRef(
   caption = "",
 ) {
   const segs = segments(cuts, durationSec);
-  const raw = await askVideo(geminiKey, video, refPrompt(segs, caption), { durationSec, thinking: "medium", label: "shop-ref" });
+  const answer = await askVideo(geminiKey, video, refPrompt(segs, caption), { durationSec, thinking: "medium", label: "shop-ref" });
+  // 메이 12/29 웹 「컷이 하나도 분석이 안 됐는데」: 제미나이가 { ... } 대신 [ { ... } ] 로 감싸 보내면 모든 칸이 빈 채로 저장됐다 → 풀어서 읽는다
+  const raw = (Array.isArray(answer.list) && answer.list.length && typeof answer.list[0] === "object" ? answer.list[0] : answer) as Record<string, unknown>;
+  if (!str(raw.transcript, 10) && !(Array.isArray(raw.shots) && raw.shots.length) && !str((raw.info as Record<string, unknown> | undefined)?.product, 10)) {
+    throw new Error("레퍼 영상을 읽었는데 내용이 비어서 왔어요. \"받아서 분석\"을 한 번 더 눌러 주세요.");
+  }
   const shots = (Array.isArray(raw.shots) ? raw.shots : []).slice(0, 40).map((s: Record<string, unknown>, i) => ({
     t: i < segs.length ? `${segs[i][0].toFixed(1)}–${segs[i][1].toFixed(1)}` : str(s.t, 20),
     scene: str(s.scene, 200),
