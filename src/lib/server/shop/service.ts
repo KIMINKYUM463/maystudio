@@ -187,7 +187,7 @@ export async function screenCovers(projectId: string, settings: Settings, source
   const project = await getProject(projectId);
   const shop = shopOf(project);
   if (!shop.ref.coverFile) throw new BadRequestError("레퍼 첫 화면이 없어요. 레퍼 분석을 먼저 해 주세요.");
-  const list = shop.sources.filter((s) => sourceIds.includes(s.id) && s.coverUrl && s.coverSame === undefined).slice(0, 20);
+  const list = shop.sources.filter((s) => sourceIds.includes(s.id) && s.coverUrl && s.coverScore === undefined).slice(0, 20); // 점수 없는 판정 = 12/29 전 번호 밀림 판정이라 다시 본다
   if (!list.length) return project;
   const refJpeg = Buffer.from(await fs.readFile(projectFilePath(projectId, shop.ref.coverFile))).toString("base64");
   const parts: Array<{ text: string } | { jpeg: string } | { image: string; mime: string }> = [
@@ -195,7 +195,7 @@ export async function screenCovers(projectId: string, settings: Settings, source
     { jpeg: refJpeg },
   ];
   const sent: string[] = [];
-  for (const [i, src] of list.entries()) {
+  for (const src of list) {
     try {
       const res = await fetch(src.coverUrl, { signal: AbortSignal.timeout(15_000) });
       if (!res.ok) continue;
@@ -204,7 +204,8 @@ export async function screenCovers(projectId: string, settings: Settings, source
       const bytes = Buffer.from(await res.arrayBuffer());
       // 빈 썸네일(0바이트)을 보내면 제미나이가 400으로 전부 실패했다 (메이 12/28 「원본 찾기 했는데 아무 선택이 안 됐어」)
       if (bytes.length < 500) continue;
-      parts.push({ text: `후보 ${i + 1}` }, { image: bytes.toString("base64"), mime });
+      // 메이 12/29: 썸네일을 못 받은 후보를 건너뛰면 번호가 비어(1,3,4…) 제미나이가 차례대로 다시 세어 판정이 한 칸씩 밀렸다 → 보낸 순서대로 번호
+      parts.push({ text: `후보 ${sent.length + 1}` }, { image: bytes.toString("base64"), mime });
       sent.push(src.id);
     } catch {
       /* 썸네일을 못 받으면 판정 없이 둔다(원본 찾기에서 예전처럼 받는다) */
@@ -218,14 +219,18 @@ export async function screenCovers(projectId: string, settings: Settings, source
 같은 제품 = 모양·디자인(홈·무늬·두께)·재질이 같다(같은 공장 제품, 같은 판매처 영상일 가능성). 한 제품이 여러 색으로 팔리므로 색만 다르면 같은 제품이다(메이 12/28: 청록 커버 썸네일도 레퍼 제품이었음). 모양·디자인이 다르면 다른 제품.
 화면 뒤쪽·옆에 같은 제품이 보여도 같은 제품으로 본다. 애매하면 same: true (받아서 화면 대조로 확인한다).
 화면 글자·배경·사람은 무시하고 제품만 봐.
-JSON 하나만: { "items": [ { "n": 후보번호, "same": true|false, "why": "한 줄(한국어, 30자 안)" } ] }`,
+score = 레퍼 제품과 얼마나 똑같은지 0~100. 같은 종류(예: 접이식 컵)일 뿐 디자인이 다르면 30 아래, 무늬·프린트·테두리·뚜껑·모양까지 똑같으면 90 이상, 색만 다르고 나머지가 같으면 70~85.
+원본 찾기는 score 높은 순서로 받는다 (메이 12/29: 레퍼와 똑같은 호피 컵을 두고 좋아요 많은 다른 컵 3개를 먼저 받았다).
+JSON 하나만: { "items": [ { "n": 후보번호, "same": true|false, "score": 0~100, "why": "한 줄(한국어, 30자 안)" } ] }`,
   );
   const items = (Array.isArray(raw.items) ? raw.items : []) as Array<Record<string, unknown>>;
-  const verdict = new Map<string, { same: boolean; why: string }>();
+  const verdict = new Map<string, { same: boolean; why: string; score?: number }>();
   for (const it of items) {
     const n = Number(it.n);
-    const src = list[n - 1];
-    if (src && sent.includes(src.id)) verdict.set(src.id, { same: it.same === true, why: str(it.why, 120) });
+    const src = list.find((x) => x.id === sent[n - 1]);
+    const score = Number(it.score);
+    if (src)
+      verdict.set(src.id, { same: it.same === true, why: str(it.why, 120), ...(Number.isFinite(score) ? { score: Math.max(0, Math.min(100, Math.round(score))) } : {}) });
   }
   return updateProject(projectId, (p) => {
     const sh = shopOf(p);
@@ -233,7 +238,10 @@ JSON 하나만: { "items": [ { "n": 후보번호, "same": true|false, "why": "�
       ...p,
       shop: {
         ...sh,
-        sources: sh.sources.map((s) => (verdict.has(s.id) ? { ...s, coverSame: verdict.get(s.id)!.same, coverWhy: verdict.get(s.id)!.why } : s)),
+        sources: sh.sources.map((s) => {
+          const v = verdict.get(s.id);
+          return v ? { ...s, coverSame: v.same, coverWhy: v.why, ...(v.score !== undefined ? { coverScore: v.score } : {}) } : s;
+        }),
       },
     };
   });

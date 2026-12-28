@@ -121,6 +121,8 @@ export const shopSourceSchema = z.object({
   /** 썸네일 거르기 (메이 12/28 「9개 다 받아서 원본 아님」): 썸네일이 레퍼와 같은 제품으로 보이면 true → 이것만 받아서 대조 */
   coverSame: z.boolean().optional(),
   coverWhy: z.string().max(120).optional(),
+  /** 썸네일이 레퍼 제품과 얼마나 똑같은지 0~100 (메이 12/29 — 원본 찾기를 이 순서로) */
+  coverScore: z.number().min(0).max(100).optional(),
   /** 한국 계정·한국어 영상 → 후보에서 뺌 */
   korean: z.boolean().optional(),
   /** 문제 장면용 (메이 12/27): 다른 상품이어도 되고, 대본이 문제를 말하는 줄에만 쓴다 */
