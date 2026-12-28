@@ -183,11 +183,49 @@ export async function searchSources(
  * 썸네일 거르기 — 받기 전에 찾은 영상의 썸네일을 레퍼 첫 화면과 한 번에 비교(약 1원)해서
  * 레퍼와 같은 제품(모양·색·재질)으로 보이는 것만 coverSame=true. 원본 찾기는 이것만 받는다.
  */
+/**
+ * 썸네일 거르기 판정 글 (메이 12/29 「레퍼 원본 확인 단계 또 엉망」: 구멍 3개 둥근 판 필터 레퍼에 링 필터·뒷판 필터를
+ * 「같은 마그네틱 CPL」이라며 90~95점 → 다른 제품 5개를 담았다). 레퍼 생김새 3가지를 먼저 적게 하고, 몇 개 맞는지로 점수 상한을 건다.
+ */
+export const COVER_V = 2;
+export const COVER_PROMPT = `맨 앞 사진이 레퍼(따라 할 영상)의 첫 화면이야. 후보 사진마다 레퍼와 "같은 제품"인지 판정해.
+먼저 레퍼 제품만의 눈에 띄는 생김새 3가지를 적어(refTraits). 종류 이름(「폰 필터」「접이식 컵」)이 아니라 눈으로 구별되는 것: 모양·구멍·홈·무늬·테두리·로고 자리·부품 모양 등. 색은 넣지 않는다(한 제품이 여러 색으로 팔린다 — 메이 12/28 청록 커버도 레퍼 제품이었음).
+후보마다 그 3가지 중 몇 개가 똑같이 보이는지 센다(matched 0~3).
+- 같은 종류·같은 용도·같은 브랜드여도 생김새가 다르면 다른 제품이다(예: 둥근 링 필터 ≠ 구멍 뚫린 판 필터, 집게형 ≠ 자석형).
+- 화면 뒤쪽·옆에 같은 제품이 보여도 같은 제품으로 본다. 화면 글자·배경·사람은 무시하고 제품만 본다.
+- 후보에 제품이 작거나 가려서 생김새를 알 수 없으면 matched 는 -1, same: true (받아서 화면 대조로 확인한다).
+score = 레퍼 제품과 얼마나 똑같은지 0~100. matched 3 → 80~100 · 2 → 55~75 · 1 이하 → 30 아래 · -1 → 45.
+원본 찾기는 score 높은 순서로 받는다.
+JSON 하나만: { "refTraits": ["생김새1", "생김새2", "생김새3"], "items": [ { "n": 후보번호, "matched": -1~3, "same": true|false, "score": 0~100, "why": "한 줄(한국어, 30자 안)" } ] }`;
+
+/** 제미나이 답 → 후보별 판정. matched 개수로 점수·same 에 상한을 건다(말로만 막으면 종류만 같아도 95점을 줬다). */
+export function coverVerdicts(raw: Record<string, unknown>, sent: string[]): Map<string, { same: boolean; why: string; score?: number }> {
+  const items = (Array.isArray(raw.items) ? raw.items : []) as Array<Record<string, unknown>>;
+  const verdict = new Map<string, { same: boolean; why: string; score?: number }>();
+  for (const it of items) {
+    const n = Number(it.n);
+    const id = sent[n - 1];
+    if (!id) continue;
+    let score = Number(it.score);
+    let same = it.same === true;
+    const matched = Number(it.matched);
+    if (Number.isFinite(matched)) {
+      if (matched === -1) score = Number.isFinite(score) ? Math.min(score, 50) : 45;
+      else if (matched <= 1) {
+        score = Math.min(Number.isFinite(score) ? score : 30, 30);
+        same = false;
+      } else if (matched === 2) score = Math.min(Number.isFinite(score) ? score : 65, 75);
+    }
+    verdict.set(id, { same, why: str(it.why, 120), ...(Number.isFinite(score) ? { score: Math.max(0, Math.min(100, Math.round(score))) } : {}) });
+  }
+  return verdict;
+}
+
 export async function screenCovers(projectId: string, settings: Settings, sourceIds: string[]): Promise<Project> {
   const project = await getProject(projectId);
   const shop = shopOf(project);
   if (!shop.ref.coverFile) throw new BadRequestError("레퍼 첫 화면이 없어요. 레퍼 분석을 먼저 해 주세요.");
-  const list = shop.sources.filter((s) => sourceIds.includes(s.id) && s.coverUrl && s.coverScore === undefined).slice(0, 20); // 점수 없는 판정 = 12/29 전 번호 밀림 판정이라 다시 본다
+  const list = shop.sources.filter((s) => sourceIds.includes(s.id) && s.coverUrl && s.coverV !== COVER_V).slice(0, 20); // 예전 방식 판정(번호 밀림·종류만 같아도 95점)은 다시 본다
   if (!list.length) return project;
   const refJpeg = Buffer.from(await fs.readFile(projectFilePath(projectId, shop.ref.coverFile))).toString("base64");
   const parts: Array<{ text: string } | { jpeg: string } | { image: string; mime: string }> = [
@@ -212,26 +250,8 @@ export async function screenCovers(projectId: string, settings: Settings, source
     }
   }
   if (!sent.length) return project;
-  const raw = await askImages(
-    settings.geminiKey,
-    parts,
-    `맨 앞 사진이 레퍼(따라 할 영상)의 첫 화면이야. 후보 사진마다 레퍼와 "같은 제품"인지 판정해.
-같은 제품 = 모양·디자인(홈·무늬·두께)·재질이 같다(같은 공장 제품, 같은 판매처 영상일 가능성). 한 제품이 여러 색으로 팔리므로 색만 다르면 같은 제품이다(메이 12/28: 청록 커버 썸네일도 레퍼 제품이었음). 모양·디자인이 다르면 다른 제품.
-화면 뒤쪽·옆에 같은 제품이 보여도 같은 제품으로 본다. 애매하면 same: true (받아서 화면 대조로 확인한다).
-화면 글자·배경·사람은 무시하고 제품만 봐.
-score = 레퍼 제품과 얼마나 똑같은지 0~100. 같은 종류(예: 접이식 컵)일 뿐 디자인이 다르면 30 아래, 무늬·프린트·테두리·뚜껑·모양까지 똑같으면 90 이상, 색만 다르고 나머지가 같으면 70~85.
-원본 찾기는 score 높은 순서로 받는다 (메이 12/29: 레퍼와 똑같은 호피 컵을 두고 좋아요 많은 다른 컵 3개를 먼저 받았다).
-JSON 하나만: { "items": [ { "n": 후보번호, "same": true|false, "score": 0~100, "why": "한 줄(한국어, 30자 안)" } ] }`,
-  );
-  const items = (Array.isArray(raw.items) ? raw.items : []) as Array<Record<string, unknown>>;
-  const verdict = new Map<string, { same: boolean; why: string; score?: number }>();
-  for (const it of items) {
-    const n = Number(it.n);
-    const src = list.find((x) => x.id === sent[n - 1]);
-    const score = Number(it.score);
-    if (src)
-      verdict.set(src.id, { same: it.same === true, why: str(it.why, 120), ...(Number.isFinite(score) ? { score: Math.max(0, Math.min(100, Math.round(score))) } : {}) });
-  }
+  const raw = await askImages(settings.geminiKey, parts, COVER_PROMPT);
+  const verdict = coverVerdicts(raw, sent);
   return updateProject(projectId, (p) => {
     const sh = shopOf(p);
     return {
@@ -240,7 +260,7 @@ JSON 하나만: { "items": [ { "n": 후보번호, "same": true|false, "score": 0
         ...sh,
         sources: sh.sources.map((s) => {
           const v = verdict.get(s.id);
-          return v ? { ...s, coverSame: v.same, coverWhy: v.why, ...(v.score !== undefined ? { coverScore: v.score } : {}) } : s;
+          return v ? { ...s, coverSame: v.same, coverWhy: v.why, coverV: COVER_V, ...(v.score !== undefined ? { coverScore: v.score } : {}) } : s;
         }),
       },
     };
