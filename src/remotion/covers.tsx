@@ -4,6 +4,7 @@ import type { CoverFont, CoverTemplate } from "../lib/types";
 import type { VideoProps } from "../lib/video/props";
 import { CoverLogo, Logo } from "./components";
 import { fontFamilyFor } from "./font-choices";
+import { coverTextStyle } from "./text-adjust";
 import { FONT } from "./theme";
 
 /**
@@ -41,19 +42,24 @@ const Bold: React.FC<CoverProps> = ({ imageSrc, text, props }) => {
       <Photo src={imageSrc} />
       <AbsoluteFill style={{ background: "linear-gradient(180deg,rgba(0,0,0,.45) 0%,rgba(0,0,0,0) 55%)" }} />
       <CoverLogo style={props.style} src={props.logoSrc}><Logo src={props.logoSrc} top={290} scale={props.style.logoScale} /></CoverLogo>
-      <div style={{ position: "absolute", top: "38%", width: "100%", padding: "0 60px", transform: "translateY(-50%)", textAlign: "center" }}>
+      {/* 글자 위치 = 메이 썸네일과 같게 윗줄 위쪽 470px (메이 12/28 「테두리 강조도 메이 썸네일 기본 위치와 동일하게」) */}
+      <div style={{ position: "absolute", top: 470, width: "100%", padding: "0 60px", textAlign: "center" }}>
         {lines(text).map((line, i, all) => (
           <div
             key={i}
             style={{
-              fontFamily: FONT.display,
-              fontSize: size,
-              lineHeight: 1.02, // 메이 12/10 「굵은 한방 줄간격 줄이기」: 1.15 → 1.02
-              color: i === all.length - 1 && all.length > 1 ? props.style.coverBoldColor || props.style.accentColor : "#fff",
-              WebkitTextStroke: "16px #111",
+              fontFamily: (props.style.coverBoldFont && fontFamilyFor(props.style.coverBoldFont)) || FONT.display,
+              // 메이 12/10 「굵은 한방 줄간격 줄이기」: 1.15 → 1.02 · 메이 12/15 검은 번짐 — 글자 조절이 있으면 그 값 (메이 12/28)
+              ...coverTextStyle({ size, lineHeight: 1.02, stroke: "16px #111", textShadow: "0 0 16px #000, 0 0 16px #000, 0 0 16px #000" }),
+              transform: "scaleX(var(--cw, 1)) skewX(var(--ck2, 0deg))",
+              // 메이 12/28 첫 줄·둘째 줄 색: 첫 줄 = coverBoldLine1Color(기본 흰색), 마지막 줄 = coverBoldColor
+              color:
+                i === all.length - 1 && all.length > 1
+                  ? props.style.coverBoldColor || props.style.accentColor
+                  : i === 0
+                    ? props.style.coverBoldLine1Color || "#fff"
+                    : "#fff",
               paintOrder: "stroke fill",
-              // 메이 12/15 「검은 고딕도 효과를 메이스타일처럼 블로우로」: 메이 썸네일과 같은 검은 번짐
-              textShadow: "0 0 16px #000, 0 0 16px #000, 0 0 16px #000",
               wordBreak: "keep-all",
             }}
           >
@@ -81,7 +87,7 @@ const Magazine: React.FC<CoverProps> = ({ imageSrc, text, props }) => {
             {region}
           </div>
         ) : null}
-        <div style={{ marginTop: 28, fontFamily: FONT.serif, fontWeight: 800, fontSize: size, lineHeight: 1.22, letterSpacing: "-0.02em", textShadow: "0 4px 24px rgba(0,0,0,.4)", wordBreak: "keep-all" }}>
+        <div style={{ marginTop: 28, fontFamily: FONT.serif, fontWeight: 800, ...coverTextStyle({ size, lineHeight: 1.22, letterSpacing: "-0.02em", textShadow: "0 4px 24px rgba(0,0,0,.4)" }), paintOrder: "stroke fill", transform: "scaleX(var(--cw, 1)) skewX(var(--ck2, 0deg))", transformOrigin: "left", wordBreak: "keep-all" }}>
           {lines(text).map((line, i) => (
             <div key={i}>{line}</div>
           ))}
@@ -233,7 +239,7 @@ const Split: React.FC<CoverProps> = ({ imageSrc, text, props }) => {
 };
 
 /** Advance widths (em) measured from the font files' hmtx: Hangul, space, everything else. */
-const COVER_FONT_METRICS: Record<CoverFont, { hangul: number; space: number; other: number }> = {
+const COVER_FONT_METRICS: Partial<Record<CoverFont, { hangul: number; space: number; other: number }>> = {
   konkon: { hangul: 0.73, space: 0.3, other: 0.5 },
   yache: { hangul: 0.63, space: 0.21, other: 0.47 },
   paperlogy: { hangul: 0.88, space: 0.22, other: 0.67 },
@@ -241,7 +247,8 @@ const COVER_FONT_METRICS: Record<CoverFont, { hangul: number; space: number; oth
 };
 
 export function lineWidthEm(line: string, font: CoverFont = "konkon"): number {
-  const m = COVER_FONT_METRICS[font];
+  // 목록의 다른 글꼴은 대략 값 (메이 12/28 글꼴 목록 전체)
+  const m = COVER_FONT_METRICS[font] ?? { hangul: 0.9, space: 0.3, other: 0.6 };
   let em = 0;
   for (const ch of line) em += ch === " " ? m.space : /[가-힣ㄱ-ㆎ]/.test(ch) ? m.hangul : m.other;
   return em;
@@ -275,18 +282,22 @@ const May: React.FC<CoverProps> = ({ imageSrc, text, props }) => {
               key={i}
               style={{
                 fontFamily: family,
-                fontSize: size,
                 // 메이 12/10 「메이 썸네일 콘콘체는 두껍게」: KonKon has one weight, so it gets the browser's bold.
                 fontWeight: props.style.coverFont === "konkon" ? 700 : undefined,
                 // 야체: 줄간격·자간 줄임 (메이 12/10 「줄간격 더 줄이기 · 자간도 줄이기」)
                 // 검은고딕: 메이 12/15 「검은 고딕 줄간격 좁혀」 → 1.0은 너무 좁아서 1.08 (원래 1.16)
-                lineHeight: props.style.coverFont === "yache" ? 0.98 : props.style.coverFont === "blackhan" ? 1.08 : 1.16,
-                letterSpacing: props.style.coverFont === "yache" ? "-0.05em" : undefined,
+                // 글자 조절(크기·장평·자간·줄간격·글로우·테두리)이 있으면 그 값 (메이 12/28)
+                ...coverTextStyle({
+                  size,
+                  lineHeight: props.style.coverFont === "yache" ? 0.98 : props.style.coverFont === "blackhan" ? 1.08 : 1.16,
+                  letterSpacing: props.style.coverFont === "yache" ? "-0.05em" : undefined,
+                  stroke: "14px #000",
+                  textShadow: "0 0 16px #000, 0 0 16px #000, 0 0 16px #000",
+                }),
+                transform: "scaleX(var(--cw, 1)) skewX(var(--ck2, 0deg))",
                 whiteSpace: "nowrap",
                 color: i === 0 ? props.style.coverLineColor : props.style.coverLine2Color || "#FFFFFF",
-                WebkitTextStroke: "14px #000",
                 paintOrder: "stroke fill",
-                textShadow: "0 0 16px #000, 0 0 16px #000, 0 0 16px #000",
               }}
             >
               {line}

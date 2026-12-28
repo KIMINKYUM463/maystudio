@@ -57,6 +57,24 @@ const SECRETS: Array<{ key: SecretKey; label: string; hint: string; href: string
     hint: "Access Key와 같은 화면에 있어요. 둘 다 넣어야 해요.",
     href: "https://partners.coupang.com/",
   },
+  {
+    key: "tikhubKey",
+    label: "TikHub API 키 (쇼핑숏폼)",
+    hint: "쇼핑숏폼에서 레퍼 영상을 받고, 같은 상품 영상을 틱톡·더우인·샤오홍슈·유튜브에서 찾을 때 써요. 찾기·받기마다 요금이 조금 나가요.",
+    href: "https://user.tikhub.io/",
+  },
+  {
+    key: "vmakeKey",
+    label: "Vmake API Key (쇼핑숏폼 글자 지우기)",
+    hint: "중국어 자막·워터마크를 깨끗하게 지울 때만 써요(유료). 없으면 무료 모자이크로 가려요.",
+    href: "https://vmake.ai/",
+  },
+  {
+    key: "vmakeSecret",
+    label: "Vmake Secret Key",
+    hint: "Vmake API Key와 같은 화면에 있어요. 둘 다 넣어야 해요.",
+    href: "https://vmake.ai/",
+  },
 ];
 
 const META_SECRETS: typeof SECRETS = [
@@ -454,7 +472,7 @@ export function SettingsForm() {
       <Card>
         <SectionTitle title="채널 기본값" description="새 프로젝트를 만들 때 자동으로 들어가요." />
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="인스타그램 아이디 (워터마크)" htmlFor="instagramHandle">
+          <Field label="여행 인스타그램 아이디 (워터마크)" htmlFor="instagramHandle">
             <input id="instagramHandle" className={inputClass} maxLength={30} placeholder="@my_travel" {...text("instagramHandle")} />
           </Field>
           <p className="self-end text-xs text-muted">댓글 키워드는 숙소마다 대본의 핵심 소구점으로 자동으로 정해져요(예: 온천·바다·캠핑). 훅·대본 단계에서 바꿀 수 있어요.</p>

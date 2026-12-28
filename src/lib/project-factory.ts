@@ -46,6 +46,8 @@ export function createEmptyProject(
     // "내 설정을 기본값으로" wins over the built-in starting look and voice.
     style: styleSchema.parse({
       template: "review",
+      // 썸네일 「자동」을 뺐으니 새 숏폼은 메이 썸네일로 시작 (메이 12/28)
+      coverTemplate: "may",
       watermark: defaults.instagramHandle ?? "",
       ...defaults.projectDefaults?.style,
     }),

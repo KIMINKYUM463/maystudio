@@ -24,6 +24,8 @@ import { BigPreview, ExpandIcon } from "./BigPreview";
 import { StyleStep } from "./StyleStep";
 import { useProjectEditor, type SaveState } from "./useProjectEditor";
 import { VideoEditorDialog } from "./VideoEditorDialog";
+import { usePreviewJump } from "./usePreviewJump";
+import { ShopEditor } from "@/components/shop/ShopEditor";
 
 const PreviewPlayer = dynamic(() => import("./PreviewPlayer"), {
   ssr: false,
@@ -71,6 +73,8 @@ function stepDone(step: StepId, p: Project): boolean {
 export function Editor({ id }: { id: string }) {
   const editor = useProjectEditor(id);
   const { project, loadError, saveState, syncRender } = editor;
+  // 자막을 고르면 미리보기가 자막 나오는 곳으로 (메이 12/28 「여행도 마찬가지로」)
+  const previewJump = usePreviewJump(project);
   const [settings, setSettings] = useState<MaskedSettings | null>(null);
   const [chosenStep, setStep] = useState<StepId | null>(null);
   // Until the user picks a step: empty projects open on 숙소 고르기, filled ones on 상품·사진.
@@ -317,6 +321,8 @@ export function Editor({ id }: { id: string }) {
     },
   };
   const seconds = formatDuration(videoDurationInFrames(videoProps));
+  // 쇼핑숏폼 (메이 12/27): 같은 영상 엔진, 화면만 7단계
+  if (project.shop) return <ShopEditor {...stepProps} videoProps={videoProps} renderer={renderer} />;
 
   return (
     <div className="mx-auto max-w-7xl px-5 py-6">
@@ -478,7 +484,7 @@ export function Editor({ id }: { id: string }) {
                 </button>
               ) : (
                 <TapToPreview poster={previewProps.scenes[0]?.shots[0]?.imageSrc}>
-                  <PreviewPlayer props={previewProps} />
+                  <PreviewPlayer props={previewProps} jump={previewJump} />
                 </TapToPreview>
               )
             ) : (

@@ -107,13 +107,6 @@ export function Timeline({
     const scenes = [];
     for (let i = 0, from = 0; i < props.scenes.length; i++) {
       const scene = props.scenes[i];
-      const shotFrames = scene.durationInFrames / Math.max(1, scene.shots.length);
-      const shots: (Block & { src: string })[] = scene.shots.map((shot, k) => ({
-        key: `${scene.id}-${k}`,
-        from: from + k * shotFrames,
-        frames: shotFrames,
-        src: shot.imageSrc,
-      }));
       // Same split and timing as the video (단어 시간·나누기·합치기 포함).
       const chunks: (Block & { text: string })[] = timeChunks(
         scene.narration || scene.caption.replace(/\n/g, " "),
@@ -123,6 +116,19 @@ export function Timeline({
         FPS,
         scene.subtitleSplits,
       ).map((c, k) => ({ key: `${scene.id}-c${k}`, from: from + c.from, frames: c.durationInFrames, text: c.text }));
+      // 쇼핑숏폼 컷은 자막 줄에 맞춰 시작한다(영상과 같게) — 똑같이 나누면 칸 자리가 영상과 달랐다 (메이 12/28 「타임라인에 영상 표시가 잘 안 됐네」)
+      const starts =
+        scene.cutChunks && scene.cutChunks.length === scene.shots.length
+          ? scene.cutChunks.map((c, k) => (k === 0 ? 0 : (chunks[Math.min(c, chunks.length - 1)]?.from ?? from) - from))
+          : scene.shots.map((_, k) => (k * scene.durationInFrames) / Math.max(1, scene.shots.length));
+      const shots: (Block & { src: string; video?: string })[] = scene.shots.map((shot, k) => ({
+        key: `${scene.id}-${k}`,
+        from: from + starts[k],
+        frames: (k < starts.length - 1 ? starts[k + 1] : scene.durationInFrames) - starts[k],
+        src: shot.imageSrc,
+        // 표지 사진이 없거나 다른 장면이면 그 컷이 쓰는 영상의 첫 화면을 보여 준다
+        ...(shot.rate && shot.videoSrc ? { video: `${shot.videoSrc}#t=${(shot.startSec ?? 0).toFixed(2)}` } : {}),
+      }));
       scenes.push({ scene, from, frames: scene.durationInFrames, shots, chunks });
       from += scene.durationInFrames - (i < props.scenes.length - 1 ? overlap : 0);
     }
@@ -227,8 +233,10 @@ export function Timeline({
                       "absolute top-1 h-9 overflow-hidden rounded-md border-2 bg-surface-3 bg-cover bg-center",
                       activeScene === s.scene.id ? "border-accent" : "border-white",
                     )}
-                    style={{ left: shot.from * pxPerFrame, width: Math.max(2, shot.frames * pxPerFrame - 2), backgroundImage: `url(${shot.src})` }}
-                  />
+                    style={{ left: shot.from * pxPerFrame, width: Math.max(2, shot.frames * pxPerFrame - 2), backgroundImage: shot.video ? undefined : `url(${shot.src})` }}
+                  >
+                    {shot.video ? <video src={shot.video} muted playsInline preload="metadata" className="pointer-events-none h-full w-full object-cover" /> : null}
+                  </div>
                 )),
               )}
             </div>

@@ -90,7 +90,8 @@ async function main() {
       inputProps,
     });
 
-    const carouselFiles = await renderCarousel(serveUrl, inputProps, outDir);
+    // 쇼핑숏폼은 캐러셀을 안 만든다 (메이 12/28 「캐러셀도 없애」)
+    const carouselFiles = project.shop ? [] : await renderCarousel(serveUrl, inputProps, outDir);
 
     await setRender(
       id,

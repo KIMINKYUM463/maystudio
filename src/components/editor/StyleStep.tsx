@@ -17,14 +17,11 @@ import { api, errorMessage, projectFileUrl } from "@/lib/client/api";
 import { DefaultsCard } from "./DefaultsCard";
 import { ttsReady } from "@/lib/settings-view";
 import {
-  CAPTION_POSITIONS,
-  SUBTITLE_STYLES,
   ELEVENLABS_DEFAULT_VOICE,
   ELEVENLABS_VOICES, FISHAUDIO_VOICES,
   GEMINI_VOICES,
   TYPECAST_VOICES,
   OPENAI_VOICES,
-  TEMPLATE_IDS,
   CUT_PACES,
   type BgmTrack,
   type CutPace,
@@ -32,16 +29,14 @@ import {
   type Style,
   type Voice,
 } from "@/lib/types";
-import { defaultSubtitleY, THEMES } from "@/remotion/theme";
-import { SubtitleControls } from "./SubtitleControls";
-import { FONT_CHOICES } from "@/remotion/font-choices";
+import { SubtitleStyleCard } from "./SubtitleStyleCard";
+import { CoverStyleControls } from "./CoverStyleControls";
+import { TRACK_GAIN } from "@/remotion/motion";
 import type { StepProps } from "./useProjectEditor";
 import { buildVideoProps } from "@/lib/video/props";
 import { refitReviewShots } from "@/lib/script/review";
-import { ChannelDecorDialog } from "./ChannelDecorDialog";
 import { VoiceAvatar } from "./VoiceAvatar";
 import { VoicePickerDialog } from "./VoicePickerDialog";
-import { PC_ONLY_TEMPLATES, useLocalPc } from "@/lib/client/local-pc";
 
 const TRACKS: { id: BgmTrack; label: string; hint: string }[] = [
   { id: "calm", label: "잔잔한 감성", hint: "피아노 · 따뜻한 패드" },
@@ -62,16 +57,6 @@ const PACES: { id: CutPace; label: string }[] = [
   { id: "slow", label: "느리게" },
 ];
 
-const POSITION_LABELS: Record<Style["captionPosition"], string> = {
-  top: "위",
-  center: "가운데",
-  bottom: "아래",
-};
-const SUBTITLE_STYLE_LABELS: Record<Style["subtitleStyle"], string> = {
-  serif: "명조 말자막",
-  bold: "굵은 고딕 말자막",
-  may: "메이 스타일",
-};
 const PROVIDER_LABELS: Record<Voice["provider"], string> = {
   none: "음성 없음",
   typecast: "Typecast",
@@ -171,32 +156,6 @@ function Segmented<T extends string>({
   );
 }
 
-function Toggle({
-  checked,
-  onChange,
-  label,
-  hint,
-}: {
-  checked: boolean;
-  onChange: (v: boolean) => void;
-  label: string;
-  hint?: string;
-}) {
-  return (
-    <label className="flex cursor-pointer items-start gap-3">
-      <input
-        type="checkbox"
-        className="mt-1"
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-      />
-      <span>
-        <span className="text-sm font-semibold">{label}</span>
-        {hint ? <span className="block text-xs text-faint">{hint}</span> : null}
-      </span>
-    </label>
-  );
-}
 
 export function StyleStep({
   project,
@@ -204,7 +163,6 @@ export function StyleStep({
   settings,
   openEditor,
 }: StepProps) {
-  const localPc = useLocalPc();
   const { style, voice, scenes } = project;
   const bgmInput = useRef<HTMLInputElement>(null);
   const logoInput = useRef<HTMLInputElement>(null);
@@ -215,8 +173,8 @@ export function StyleStep({
   const setVoice = (patch: Partial<Voice>) =>
     editor.change("voice", (v) => ({ ...v, ...patch }));
   const [voiceOpen, setVoiceOpen] = useState(false);
-  const [decorOpen, setDecorOpen] = useState(false);
-  // Composition props for the real-frame previews in 채널 꾸미기.
+  // 썸네일 모양 미리보기용
+  const [phone] = useState(() => typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches);
   const decorProps = useMemo(
     () => buildVideoProps(project, (file) => projectFileUrl(project.id, file)),
     [project],
@@ -267,217 +225,29 @@ export function StyleStep({
       c.provider === voice.provider &&
       c.id === (voice.voiceId || defaultVoiceId(voice.provider)),
   );
-  const firstPhoto = project.assets[0];
-  const previewPhoto = firstPhoto
-    ? projectFileUrl(project.id, firstPhoto.file)
-    : null;
   const voiceKeyReady = ttsReady(settings, voice.provider);
+  // 음악 미리듣기도 볼륨 바와 같은 크기로 (메이 12/28 「배경음악 볼륨 조절이 안 된다」: ▶ 미리듣기가 늘 최대 크기였다).
+  // 영상과 같은 계산: 볼륨 × 곡마다 맞춘 크기 × (나레이션 있으면 0.7)
+  const musicVolume = (track?: BgmTrack) =>
+    Math.min(1, style.bgmVolume * (track && track !== "none" ? TRACK_GAIN[track] : 1) * (scenes.some((s) => s.audioFile) ? 0.7 : 1));
 
   return (
     <div className="flex flex-col gap-5">
-      <Card>
-        <SectionTitle
-          title="글꼴 선택"
-          description="자막 글꼴, 전환 효과, 카메라 속도가 함께 바뀌어요. 미리보기는 이 숙소 사진으로 보여드려요."
-          // 메이 12/26 「글꼴에 채널꾸미기 버튼은 없애줘」: 버튼만 뺐다(창 코드는 남김)
-        />
-        {/* Mounted only while open: it holds six live video players. */}
-        {decorOpen ? (
-          <ChannelDecorDialog
-            open={decorOpen}
-            onClose={() => setDecorOpen(false)}
-            style={style}
-            setStyle={setStyle}
-            baseProps={decorProps}
-            logoSrc={
-              style.logoFile ? projectFileUrl(project.id, style.logoFile) : null
-            }
-            onPickLogo={() => logoInput.current?.click()}
-          />
-        ) : null}
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {TEMPLATE_IDS.filter((id) => localPc || !PC_ONLY_TEMPLATES.has(id) || style.template === id).map((id) => {
-            const theme = THEMES[id];
-            const font = theme.subtitles?.font ?? theme.captionFont;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setStyle({ template: id })}
-                className={cx(
-                  "overflow-hidden rounded-xl border text-left transition",
-                  style.template === id
-                    ? "border-accent ring-2 ring-accent/30"
-                    : "border-line hover:border-faint",
-                )}
-              >
-                <div
-                  className="relative flex h-28 items-center justify-center overflow-hidden bg-surface-3 bg-cover bg-center px-3"
-                  style={
-                    previewPhoto
-                      ? { backgroundImage: `url(${previewPhoto})` }
-                      : undefined
-                  }
-                >
-                  {/* Light scrim only: the card stays bright like the real reel, text stays legible. */}
-                  <span
-                    aria-hidden
-                    className="absolute inset-0 bg-gradient-to-b from-black/10 via-black/25 to-black/10"
-                  />
-                  <span
-                    style={{
-                      fontFamily: font,
-                      fontWeight: theme.subtitles ? 800 : theme.captionWeight,
-                      color: theme.captionColor,
-                      // Scaled-down outline: the reel's 14px stroke at ~1/5 size, painted under the fill.
-                      WebkitTextStroke: theme.strokeWidth
-                        ? "3px #111"
-                        : undefined,
-                      paintOrder: "stroke fill",
-                      textShadow: theme.strokeWidth
-                        ? "0 2px 4px rgba(0,0,0,0.3)"
-                        : "0 1px 8px rgba(0,0,0,0.6)",
-                    }}
-                    className="relative text-center text-xl leading-tight"
-                  >
-                    {theme.subtitles ? (
-                      "사우나를 내 방처럼"
-                    ) : (
-                      <>
-                        이 가격에
-                        <br />
-                        <span
-                          style={{
-                            color: theme.highlightAccent
-                              ? style.accentColor
-                              : undefined,
-                          }}
-                        >
-                          이 퀄리티?
-                        </span>
-                      </>
-                    )}
-                  </span>
-                </div>
-                <div className="bg-surface p-3">
-                  <p className="text-sm font-bold">{theme.label}</p>
-                  <p className="text-xs text-muted">{theme.description}</p>
-                </div>
-              </button>
-            );
-          })}
-        </div>
+      {/* 「글꼴 선택」(템플릿 고르기) 카드는 뺌 (메이 12/28) — 템플릿은 지금 값 그대로 */}
 
-        <div className="mt-5 grid gap-5 sm:grid-cols-2">
-          {/* 메이 12/16 「스타일에 자막 - 포인트 색상은 빼」 */}
-          {THEMES[style.template].subtitles ? (
-            <Field label="말자막 스타일">
-              <Segmented
-                options={SUBTITLE_STYLES}
-                value={style.subtitleStyle}
-                labels={SUBTITLE_STYLE_LABELS}
-                onChange={(subtitleStyle) => setStyle({ subtitleStyle })}
-              />
-              <SubtitleControls style={style} setStyle={setStyle} defaultY={defaultSubtitleY(style)} />
-            </Field>
-          ) : (
-            <Field label="자막 위치">
-              <Segmented
-                options={CAPTION_POSITIONS}
-                value={style.captionPosition}
-                labels={POSITION_LABELS}
-                onChange={(captionPosition) => setStyle({ captionPosition })}
-              />
-              <SubtitleControls style={style} setStyle={setStyle} defaultY={defaultSubtitleY(style)} />
-            </Field>
-          )}
-          <Field label="자막 글꼴" className="sm:col-span-2">
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5" role="radiogroup" aria-label="자막 글꼴">
-              {[{ id: "auto", family: "", label: "기본", mood: "스타일에 맞춰요" }, ...FONT_CHOICES].map((f) => {
-                const active = style.font === f.id;
-                return (
-                  <button
-                    key={f.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    onClick={() => setStyle({ font: f.id as Style["font"] })}
-                    className={cx(
-                      "rounded-xl border px-3 py-2.5 text-left transition",
-                      active ? "border-accent bg-accent/5 ring-2 ring-accent/20" : "border-line hover:border-accent/40",
-                    )}
-                  >
-                    <span className="block truncate text-lg leading-tight" style={f.family ? { fontFamily: f.family } : { fontWeight: 800 }}>
-                      숲속 노천탕
-                    </span>
-                    <span className={cx("mt-1 block text-[11px] font-semibold", active ? "text-accent" : "text-muted")}>
-                      {f.label} · {f.mood}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </Field>
-          <Field label="워터마크 (인스타 아이디)" htmlFor="watermark">
-            <input
-              id="watermark"
-              className={inputClass}
-              maxLength={30}
-              placeholder="@my_travel"
-              value={style.watermark}
-              onChange={(e) => setStyle({ watermark: e.target.value })}
-            />
-            <label className="mt-3 flex items-center gap-3 text-xs font-semibold text-muted">
-              <span className="w-24 shrink-0">글자 크기 {style.watermarkSize ?? 56}</span>
-              <input
-                type="range"
-                min={30}
-                max={110}
-                step={2}
-                className="flex-1"
-                aria-label="워터마크 글자 크기"
-                value={style.watermarkSize ?? 56}
-                onChange={(e) => setStyle({ watermarkSize: Number(e.target.value) })}
-              />
-            </label>
-          </Field>
-          <div className="flex flex-col gap-3">
-            <Toggle
-              checked={style.showAdLabel}
-              onChange={(showAdLabel) => setStyle({ showAdLabel })}
-              label="영상 오른쪽 위 '[광고]' 표시"
-              hint="공정위 추천·보증 심사지침상 영상 안에도 광고임을 알리는 게 안전해요."
-            />
-            <Toggle
-              checked={style.showAdLabelLeft ?? false}
-              onChange={(showAdLabelLeft) => setStyle({ showAdLabelLeft })}
-              label="영상 왼쪽 위 '[광고]' 표시"
-            />
-            <Toggle
-              checked={style.showPriceBadge}
-              onChange={(showPriceBadge) => setStyle({ showPriceBadge })}
-              label="가격 배지 표시"
-            />
-            <Toggle
-              checked={style.showPlace}
-              onChange={(showPlace) => setStyle({ showPlace })}
-              label="지역 표시 (📍)"
-              hint="켜면 첫 장면·카드에 지역이 나와요."
-            />
-            <Toggle
-              checked={style.showName}
-              onChange={(showName) => setStyle({ showName })}
-              label="숙소 이름 공개"
-              hint="꺼두면 영상·캡션에 이름이 안 나와 '여기 어디예요?' 댓글이 늘어요. 이름은 DM으로만 알려줘요."
-            />
-          </div>
-        </div>
-        {!style.showAdLabel ? (
-          <p className="mt-4 rounded-xl border border-warning/40 bg-warning/10 p-3 text-xs text-warning">
-            광고 표시를 끄면 캡션 첫 줄의 광고·대가성 문구만 남아요. 제휴 수익이
-            있는 콘텐츠는 표시를 유지하는 걸 권장해요.
-          </p>
-        ) : null}
+      {/* 「내 설정으로 고정」은 쇼핑처럼 맨 위 (메이 12/28) */}
+      <DefaultsCard project={project} settings={settings} />
+      {/* 메이 12/28 「자막이랑 썸네일 설정하는 거는 쇼핑과 똑같이」 */}
+      <SubtitleStyleCard
+        project={project}
+        editor={editor}
+        sample="숲속 노천탕"
+        watermarkLabel="워터마크 (여행 인스타 아이디)"
+        watermarkPlaceholder="@my_travel"
+      />
+      <Card>
+        <SectionTitle title="썸네일 모양" description="디자인·글꼴·색·글자 조절을 골라요. 썸네일에 쓸 화면은 편집기에서 골라요." />
+        <CoverStyleControls project={project} editor={editor} videoProps={decorProps} phone={phone} />
       </Card>
 
       <Card>
@@ -542,6 +312,12 @@ export function StyleStep({
               {style.logoPosition === "gemini" ? (
                 <p className="text-xs text-faint">오른쪽 아래에 들어가서 Flow 무료 계정 영상의 ✦ 워터마크를 가려요. 썸네일은 그대로예요.</p>
               ) : null}
+              {/* 메이 12/28 「채널로고에 썸네일에는 빼기 버튼」 */}
+              <div className="mt-1">
+                <Button size="sm" variant={style.logoOffCover ? "primary" : "secondary"} onClick={() => setStyle({ logoOffCover: !style.logoOffCover })}>
+                  {style.logoOffCover ? "썸네일에서 로고 뺌 ✓ (누르면 다시 넣기)" : "썸네일에서 로고 빼기"}
+                </Button>
+              </div>
               {/* 메이 12/17 수강생 「로고가 너무 크게 나와요 · 크기 조정」 */}
               <label className="mt-2 flex items-center gap-3 text-xs font-semibold text-muted">
                 <span className="w-24 shrink-0">로고 크기 {Math.round((style.logoScale ?? 1) * 100)}%</span>
@@ -653,7 +429,7 @@ export function StyleStep({
         {style.bgmFile ? (
           <div className="mb-4 flex flex-col gap-2 rounded-xl border border-accent/30 bg-accent/5 p-3 sm:flex-row sm:items-center">
             <Badge tone="success">올린 음악 사용 중</Badge>
-            <audio controls src={projectFileUrl(project.id, style.bgmFile)} className="h-10 w-full sm:max-w-xs" />
+            <audio controls ref={(el) => { if (el) el.volume = musicVolume(); }} src={projectFileUrl(project.id, style.bgmFile)} className="h-10 w-full sm:max-w-xs" />
           </div>
         ) : null}
         <div className={cx("grid gap-2 sm:grid-cols-2 lg:grid-cols-4", style.bgmFile && "opacity-50")} role="radiogroup" aria-label="기본 배경음악">
@@ -671,7 +447,7 @@ export function StyleStep({
                   <p className={cx("text-sm font-bold", active ? "text-accent" : "text-fg")}>{t.label}</p>
                   <p className="text-xs text-muted">{t.hint}</p>
                 </button>
-                {t.id !== "none" ? <audio controls preload="none" src={`/audio/bgm-${t.id}.mp3`} className="h-8 w-full" /> : null}
+                {t.id !== "none" ? <audio controls preload="none" ref={(el) => { if (el) el.volume = musicVolume(t.id); }} src={`/audio/bgm-${t.id}.mp3`} className="h-8 w-full" /> : null}
               </div>
             );
           })}
@@ -690,22 +466,11 @@ export function StyleStep({
 
       <Card>
         <SectionTitle
-          title="효과음 · 모션그래픽 · 컷 속도"
-          description="장면이 바뀔 때 효과음과 움직이는 그래픽을 넣어 덜 밋밋하게 만들어요."
+          title="모션그래픽 · 컷 속도"
+          description="움직이는 그래픽과 사진이 바뀌는 속도를 정해요."
         />
         <div className="flex flex-col gap-4">
-          <label className="flex items-start gap-3">
-            <input type="checkbox" className="mt-1 size-4 accent-[var(--color-accent)]" checked={style.sfx} onChange={(e) => setStyle({ sfx: e.target.checked })} />
-            <span>
-              <span className="block text-sm font-bold">효과음</span>
-              <span className="block text-xs text-muted">첫 장면 &lsquo;쿵&rsquo;, 장면 바뀔 때 &lsquo;휙&rsquo;, 마지막 문장 &lsquo;딩&rsquo;</span>
-            </span>
-          </label>
-          {style.sfx ? (
-            <Field label={`효과음 볼륨 ${Math.round(style.sfxVolume * 100)}%`} className="ml-7">
-              <input type="range" min={0} max={1} step={0.05} value={style.sfxVolume} onChange={(e) => setStyle({ sfxVolume: Number(e.target.value) })} />
-            </Field>
-          ) : null}
+          {/* 효과음 메뉴는 뺌 (메이 12/28) — 효과음은 꺼진 채로 */}
           <label className="flex items-start gap-3">
             <input type="checkbox" className="mt-1 size-4 accent-[var(--color-accent)]" checked={style.motion} onChange={(e) => setStyle({ motion: e.target.checked })} />
             <span>
@@ -929,7 +694,6 @@ export function StyleStep({
         </div>
       </Card>
 
-      <DefaultsCard project={project} settings={settings} />
     </div>
   );
 }

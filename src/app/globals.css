@@ -386,3 +386,28 @@ input[type="range"] {
     animation: none !important;
   }
 }
+
+/* AI 진행 화면 (AiWorking, 메이 12/28) */
+@keyframes ai-working-shine {
+  from { transform: translateX(-120%); }
+  to { transform: translateX(380%); }
+}
+.ai-working-shine {
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.7), transparent);
+  animation: ai-working-shine 1.6s ease-in-out infinite;
+}
+@keyframes ai-working-dots {
+  0% { content: ""; }
+  25% { content: "."; }
+  50% { content: ".."; }
+  75% { content: "..."; }
+}
+.ai-working-dots::after {
+  content: "";
+  animation: ai-working-dots 1.2s steps(1) infinite;
+}
+@keyframes ai-working-fade {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+.ai-working-fade { animation: ai-working-fade 0.4s ease-out; }

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { FONT_CHOICE_IDS } from "../remotion/font-choices";
 import { DEFAULT_REPLICATE_MODEL } from "./replicate-models";
+import { shopInfoCardSchema, shopSchema } from "./shop/types";
 
 /** "review": first-person story reel benchmarked on top travel reels (spoken subtitles, hard cuts, cover + carousel). */
 export const TEMPLATE_IDS = ["review", "emotional", "deal", "luxury"] as const;
@@ -66,10 +67,11 @@ export type Season = (typeof SEASONS)[number];
  * Spoken-subtitle looks: "serif" = serif spoken subtitles, "bold" = bold centred subtitles,
  * "may" = 메이 강사님 스타일 (KonKon 96px at y 561, thick black outline, faint [광고]).
  */
-export const SUBTITLE_STYLES = ["serif", "bold", "may"] as const;
+export const SUBTITLE_STYLES = ["may", "serif", "bold"] as const; // 메이 스타일 맨 앞 (메이 12/28)
 /** Fonts the 메이 cover can use (ids of FONT_CHOICES). */
-export const COVER_FONTS = ["konkon", "yache", "paperlogy", "blackhan"] as const;
-export type CoverFont = (typeof COVER_FONTS)[number];
+// 메이 12/28 「글자체는 캐러셀처럼 리스트에서」: 썸네일도 자막과 같은 글꼴 목록 전부
+export const COVER_FONTS = FONT_CHOICE_IDS;
+export type CoverFont = (typeof FONT_CHOICE_IDS)[number];
 export const TTS_PROVIDERS = ["none", "typecast", "gemini", "elevenlabs", "fishaudio", "openai"] as const;
 export const LLM_PROVIDERS = ["none", "openai", "anthropic", "gemini"] as const;
 export const PROJECT_STATUSES = ["draft", "scripted", "rendering", "done", "error"] as const;
@@ -82,7 +84,7 @@ export const ELEVENLABS_VOICES = [
   // Added for 메이 강사님's test (2026-11-22).
   { id: "NU1tHVnbwK9fMSQOPvwb", label: "메이 테스트 목소리", name: "메이 테스트", tone: "메이 강사님이 추가한 목소리", gender: "female" },
 ] as const;
-/** Korean voices picked for travel reels (Typecast ssfm-v30); the first is the default. */
+/** Korean voices picked for travel reels (Typecast ssfm-v31); the first is the default. */
 export const TYPECAST_VOICES = [
   { id: "tc_692799c46508f6b9468c54c7", label: "다은 · 밝은 쇼츠 톤", name: "다은", tone: "밝고 경쾌한 쇼츠 톤", gender: "female" },
   { id: "tc_68785db8ba9cd7503f27d921", label: "고운 · 부드러운 톤", name: "고운", tone: "부드럽고 다정한 톤", gender: "female" },
@@ -92,6 +94,9 @@ export const TYPECAST_VOICES = [
   { id: "tc_68537c9420b646f2176890ba", label: "서진 · 대화하는 톤", name: "서진", tone: "친구랑 대화하듯", gender: "female" },
   { id: "tc_68413e12459cfdf27b481183", label: "라연 · 감성 톤", name: "라연", tone: "감성 브이로그 톤", gender: "female" },
   { id: "tc_67c90ad544cf859417f2fc3a", label: "예진 · 생기 톤", name: "예진", tone: "생기 있는 20대 톤", gender: "female" },
+  // 메이 12/28 「타입캐스트 문정·필재 샘플로」
+  { id: "tc_68f9c6a72f0f04a417bb136f", label: "문정 · 설명·대화 톤", name: "문정", tone: "또박또박 설명·대화 톤", gender: "female" },
+  { id: "tc_68257f68bc6e3c161ab5078d", label: "필재 · 중년 남성 톤", name: "필재", tone: "편안한 중년 남성 톤", gender: "male" },
 ] as const;
 /** Fish Audio voices (same list as the live site, 2026-12-10); the first is the default. Any Fish Audio voice ID also works. */
 export const FISHAUDIO_VOICES = [
@@ -306,7 +311,24 @@ export const sceneSchema = z.object({
   subtitleSplits: z.array(z.number().int().min(1)).max(80).optional(),
 });
 
+/** 자막·썸네일 글자 조절 (메이 12/28 「캐러셀이 넣은 설정 그대로」). 비어 있는 값 = 템플릿 원래 모양. */
+export const textAdjustSchema = z.object({
+  textScale: z.number().min(0.5).max(1.8).optional(),
+  textWidth: z.number().min(0.6).max(1.4).optional(),
+  tracking: z.number().min(-0.15).max(0.3).optional(),
+  leading: z.number().min(0.8).max(2).optional(),
+  glow: z.number().min(0).max(3).optional(),
+  stroke: z.number().min(0).max(16).optional(),
+  /** 두께 (100~900) — 굵기 파일이 여러 개인 글꼴만 (메이 12/28) */
+  weight: z.number().int().min(100).max(900).optional(),
+  /** 기울기 (도, + = 오른쪽으로 기울임) — 메이 12/28 */
+  slant: z.number().min(-20).max(20).optional(),
+});
+export type TextAdjust = z.infer<typeof textAdjustSchema>;
+
 export const styleSchema = z.object({
+  subtitleAdjust: textAdjustSchema.optional(),
+  coverAdjust: textAdjustSchema.optional(),
   template: z.enum(TEMPLATE_IDS).default("emotional"),
   coverTemplate: z.enum(COVER_TEMPLATES).default("auto"),
   /** 메이 12/15 「썸네일은 이미지컷을 고를 수 있게」: 커버 배경 사진(장면에 쓴 사진의 asset id). 비어 있으면 첫 장면 첫 사진. */
@@ -329,6 +351,9 @@ export const styleSchema = z.object({
     .default("#FFFFFF"),
   /** 굵은 한 방 cover: colour of the coloured line (falls back to the style accent colour). */
   coverBoldColor: z.string().max(20).optional(),
+  /** 테두리 강조(굵은 한 방) 글자체·첫 줄 색 (메이 12/28) — 비면 검은고딕·흰색 */
+  coverBoldFont: z.enum(FONT_CHOICE_IDS).nullable().optional(),
+  coverBoldLine1Color: z.string().max(20).optional(),
   bgmTrack: z.enum(BGM_TRACKS).default("none"),
   /** Whoosh on scene changes, an impact on the hook, a ding on the closing line. */
   sfx: z.boolean().default(false),
@@ -355,7 +380,7 @@ export const styleSchema = z.object({
   /** Shows the real-review card (needs a review line). */
   reviewCard: z.boolean().default(false),
   captionPosition: z.enum(CAPTION_POSITIONS).default("bottom"),
-  subtitleStyle: z.enum(SUBTITLE_STYLES).default("serif"),
+  subtitleStyle: z.enum(SUBTITLE_STYLES).default("may"), // 명조 말자막 뺌 → 새 숏폼은 메이 스타일 (메이 12/28)
   /** 말자막 세로 위치 (화면 높이 비율, 0.1 = 위 · 0.9 = 아래). 비우면 스타일 기본값 (메이 12/15 「자막 위치 조절 바」). */
   subtitleY: z.number().min(0.1).max(0.9).nullable().optional(),
   /** 메이 12/15: 자막 크기 배율(0.7~1.3). 비어 있으면 스타일 기본 크기(1). 위치 바(subtitleY)는 이걸로 바뀌어 더 쓰지 않는다. */
@@ -366,23 +391,31 @@ export const styleSchema = z.object({
     .default("#FF6B4A"),
   watermark: z.string().max(30).default(""),
   /** Watermark text size in px on the 1080×1920 frame (메이 12/10: 조절 바). */
-  watermarkSize: z.number().int().min(30).max(110).default(56),
+  watermarkSize: z.number().int().min(30).max(220).default(56), // 메이 12/28 「더 크게」 110 → 220
+  /** 워터마크 위치·글꼴·불투명도 (메이 12/28) — 비어 있으면 원래 자리(70%)·프리텐다드·30% */
+  watermarkY: z.number().min(0.05).max(0.95).nullable().optional(),
+  watermarkFont: z.string().max(30).nullable().optional(),
+  watermarkOpacity: z.number().min(0.05).max(1).nullable().optional(),
+  /** 워터마크를 화면 가로 가득 (메이 12/28) */
+  watermarkFit: z.boolean().optional(),
   showAdLabel: z.boolean().default(true),
   /** 메이 12/16 「[광고] 하나 더, 왼쪽 위」: 오른쪽 위와 같은 글자를 왼쪽 위에도. */
   showAdLabelLeft: z.boolean().default(false),
-  showPriceBadge: z.boolean().default(false),
+  showPriceBadge: z.boolean().default(false).transform(() => false), // 메이 12/28 「다 꺼」: 스위치 없앰 → 항상 끔
   /** Kit rule: keep the stay name out of the video and caption so viewers ask "여기 어디예요?". */
-  showName: z.boolean().default(false),
+  showName: z.boolean().default(false).transform(() => false), // 메이 12/28 「다 꺼」: 스위치 없앰 → 항상 끔
   /** 대본 유형(틀): 메이 대본 노트의 E·A·B·C·D·G·K·S, "auto" = 레퍼런스·숙소에 맞게 (2026-12-10). */
   scriptFrame: z.enum(["auto", "E", "A", "B", "C", "D", "O", "G", "K", "S"]).default("auto"),
   /** 📍 지역 표시 (cover pill, location tag, cards). Off by default: 메이 2026-12-10 "장소 나오는거 없애줘". */
-  showPlace: z.boolean().default(false),
+  showPlace: z.boolean().default(false).transform(() => false), // 메이 12/28 「다 꺼」: 스위치 없앰 → 항상 끔
   bgmFile: z.string().optional(),
   /** 채널 로고 자리 (메이 12/15 「지금 위치 말고 하나 더 · 제미나이 워터마크 자리에 딱 맞게」): 왼쪽 위(기본) 또는
    *  오른쪽 아래 = Flow(제미나이) 영상의 ✦ 워터마크 자리를 덮는 곳. 영상에만 적용. */
   logoPosition: z.enum(["top-left", "gemini"]).default("top-left"),
   /** 채널 로고 크기 배율 (메이 12/17 수강생 「로고가 너무 크게 나와요 · 크기 조정」): 1 = 기본(영상 높이 180px). */
   logoScale: z.number().min(0.3).max(1.5).default(1),
+  /** 썸네일(첫 화면)에는 채널 로고 안 넣기 (메이 12/28 「채널로고에 썸네일에는 빼기 버튼」). 영상 안 로고는 그대로. */
+  logoOffCover: z.boolean().optional(),
   /** 채널 로고 위치 옮기기 (메이 12/18 「위아래·좌우 슬라이더」): 기본 자리에서 px(1080×1920 기준), 오른쪽·아래가 +. 영상 안 로고만. */
   logoOffsetX: z.number().min(-1080).max(1080).default(0),
   logoOffsetY: z.number().min(-1920).max(1920).default(0),
@@ -395,7 +428,12 @@ export const voiceSchema = z.object({
   provider: z.enum(TTS_PROVIDERS).default("none"),
   voiceId: z.string().max(60).default(""),
   speed: z.number().min(0.7).max(1.5).default(1.1),
+  /** 일레븐랩스 모델 (메이 12/28 「v3, v4 선택칸」). 따로 맞춘 목소리(ELEVEN_TUNED)는 이 값을 안 쓴다 */
+  model: z.enum(["eleven_v3", "eleven_v4"]).default("eleven_v3"),
 });
+
+/** 캡션 좋은 점 줄 앞 기호 후보 — 캡션 쓸 때마다 하나를 아무거나 고른다 (메이 12/28 「니가 랜덤으로 넣어」) */
+export const CAPTION_BULLETS = ["✔", "✅", "✓", "☑️", "•"] as const;
 
 export const copySchema = z.object({
   caption: z.string().max(2200).default(""),
@@ -403,6 +441,19 @@ export const copySchema = z.object({
   commentKeyword: z.string().max(10).default(""),
   pinnedComment: z.string().max(300).default(""),
   dmTemplate: z.string().max(1000).default(""),
+  /** 메이 12/28 「인스타·틱톡·유튜브 캡션 세 가지로」: 인스타 캡션에서 만든 틱톡·유튜브용 */
+  tiktokCaption: z.string().max(2200).default(""),
+  youtubeTitle: z.string().max(100).default(""),
+  youtubeCaption: z.string().max(5000).default(""),
+  /** 메이 12/28 「윙스처럼 플랫폼 탭」: 틱톡·유튜브도 해시태그·고정 댓글을 따로 (인스타는 hashtags·pinnedComment) */
+  tiktokHashtags: z.array(z.string().max(40)).max(10).default([]),
+  tiktokPinned: z.string().max(300).default(""),
+  youtubeHashtags: z.array(z.string().max(40)).max(10).default([]),
+  youtubePinned: z.string().max(300).default(""),
+  /** 네이버 클립 (메이 12/28) */
+  naverCaption: z.string().max(2200).default(""),
+  naverHashtags: z.array(z.string().max(40)).max(10).default([]),
+  naverPinned: z.string().max(300).default(""),
   /** Item number on the profile link page ("프로필링크 174번"); assigned once, kept by duplicates. */
   linkNumber: z.number().int().min(1).max(99_999).optional(),
 });
@@ -519,6 +570,8 @@ export const projectSchema = z.object({
   carousel: carouselSchema.prefault({}),
   /** 메이 12/22: 레퍼런스의 핵심 장면 중 우리 사진에 없는 것 (AI가 레퍼런스 컷 모음과 사진을 비교해 남김, server-managed). */
   refMissing: z.array(z.string().max(120)).max(6).optional(),
+  /** 쇼핑숏폼 (메이 12/27): 있으면 이 프로젝트는 쇼핑 리믹스 7단계 화면으로 연다 (lib/shop/types.ts). */
+  shop: shopSchema.optional(),
 });
 
 /**
@@ -553,6 +606,27 @@ export const projectPatchSchema = z.object({
   copy: patchOf(copySchema.omit({ linkNumber: true })).optional(),
   stats: patchOf(statsSchema).optional(),
   carousel: patchOf(carouselSchema.omit({ status: true, error: true, files: true, renderedAt: true, renderedSig: true })).optional(),
+  /** 쇼핑숏폼: 사용자가 고치는 칸만 (파일·찾기 결과는 서버가 채운다). */
+  shop: z
+    .object({
+      step: shopSchema.shape.step.optional(),
+      speaker: z.string().max(120).optional(),
+      productUrl: z.string().max(2000).optional(),
+      productFacts: z.string().max(3000).optional(),
+      priceToday: z.string().max(60).optional(),
+      scriptPick: z.number().int().min(0).max(4).nullable().optional(),
+      thumbPick: z.number().int().min(0).max(9).nullable().optional(),
+      textMode: z.enum(["keep", "mosaic", "vmake"]).optional(),
+      confirmed: z.boolean().optional(),
+      /** 정보 카드 고치기 (핵심 소구점·차별점 등) */
+      ref: z.object({ info: shopInfoCardSchema.partial().optional() }).optional(),
+      /** 장면 빼기·다시 넣기, 소스 담기 표시 */
+      sources: z
+        .array(z.object({ id: z.string().max(24), picked: z.boolean().optional(), off: z.array(z.string().max(24)).max(40).optional() }))
+        .max(120)
+        .optional(),
+    })
+    .optional(),
 });
 
 /** 캐러셀 모양 저장값 (메이 12/22 「지금 설정 저장하기해서 매번 다시 불러오게」): 문구·사진·결과는 빼고 모양만. */
@@ -576,6 +650,32 @@ export type CarouselLook = z.infer<typeof carouselLookSchema>;
  * 메이가 컴퓨터판에서 「설정 저장」한 캐러셀 모양 (메이 12/22 「웹판에도 이 설정이 기본으로」).
  * 저장한 설정이 없을 때(웹판·새 수강생) 이 값으로 시작한다. 로고 켜기 여부는 넣지 않는다(로고 있는 사람만 켜짐).
  */
+/**
+ * 쇼핑숏폼 기본 스타일 = 메이가 저장한 설정 (메이 12/28 「기울기만 빼고 기본 스타일로」).
+ * 「자막·썸네일 설정 저장」을 안 한 사람(수강생)도 이 모양으로 시작한다. 워터마크 글자는 각자 계정이라 넣지 않는다.
+ */
+export const MAY_SHOP_LOOK = {
+  subtitleStyle: "may",
+  subtitleY: null,
+  subtitleScale: null,
+  font: "dohyeon",
+  captionPosition: "bottom",
+  coverTemplate: "may",
+  coverInVideo: true,
+  coverFont: "paperlogy",
+  coverLineColor: "#D1F93E",
+  coverLine2Color: "#FFFFFF",
+  coverBoldColor: "#FFFFFF",
+  coverBoldLine1Color: "#FFFFFF",
+  watermarkSize: 96,
+  watermarkY: null,
+  watermarkFont: "yache",
+  watermarkOpacity: 0.1,
+  watermarkFit: true,
+  subtitleAdjust: { tracking: -0.01 },
+  coverAdjust: {},
+} as const;
+
 export const MAY_CAROUSEL_LOOK = {
   ratio: "3:4",
   accent: "#ffffff",
@@ -587,6 +687,33 @@ export const MAY_CAROUSEL_LOOK = {
   coverText: { font: "paperlogy", textScale: 1.05, textWidth: 1, tracking: -0.03, leading: 1.28, glow: 2.2, stroke: 4 },
   bodyText: { font: "pretendard", textScale: 0.8, textWidth: 1, tracking: -0.03, leading: 1.2, glow: 0.25, stroke: 4 },
 } as const satisfies CarouselLook;
+
+/** 쇼핑숏폼 「자막·썸네일 설정 저장」에 넣는 모양 값 */
+export const SHOP_LOOK_KEYS = {
+  subtitleStyle: true,
+  subtitleY: true,
+  subtitleScale: true,
+  font: true,
+  captionPosition: true,
+  coverTemplate: true,
+  coverInVideo: true,
+  coverFont: true,
+  coverLineColor: true,
+  coverLine2Color: true,
+  coverBoldColor: true,
+  coverBoldFont: true,
+  coverBoldLine1Color: true,
+  watermark: true,
+  watermarkSize: true,
+  watermarkY: true,
+  watermarkFont: true,
+  watermarkOpacity: true,
+  watermarkFit: true,
+  showAdLabel: true,
+  showAdLabelLeft: true,
+  subtitleAdjust: true,
+  coverAdjust: true,
+} as const;
 
 export const settingsSchema = z.object({
   llmProvider: z.enum(LLM_PROVIDERS).default("gemini"),
@@ -606,6 +733,11 @@ export const settingsSchema = z.object({
   /** 쿠팡 파트너스 API (메이 12/19): 숙소 쿠팡 주소 → 내 수익링크(link.coupang.com/a/…). */
   coupangAccessKey: z.string().default(""),
   coupangSecretKey: z.string().default(""),
+  /** 쇼핑숏폼 (메이 12/27): 같은 상품 영상 찾기·받기(틱톡·더우인·샤오홍슈·유튜브·인스타) — 검색어마다 요금. */
+  tikhubKey: z.string().default(""),
+  /** 쇼핑숏폼 글자 지우기 (Vmake, 유료 — 초안 확정 뒤 한 번만). */
+  vmakeKey: z.string().default(""),
+  vmakeSecret: z.string().default(""),
   instagramHandle: z.string().max(30).default(""),
   /** Unused since 2026-12-10: each reel picks its own keyword from the script (lib/script/keyword.ts). */
   defaultCommentKeyword: z.string().max(10).default(""),
@@ -631,6 +763,15 @@ export const settingsSchema = z.object({
   metaTokenRefreshedAt: z.string().default(""),
   /** "내 설정을 기본값으로": look and voice copied onto every new project. */
   carouselDefaults: carouselLookSchema.nullable().optional(),
+  /** 내 목소리 ID 여러 개 (메이 12/28 「일레븐랩스·피시오디오 내 목소리 ID 여러 개 저장」) */
+  myVoices: z
+    .array(z.object({ provider: z.enum(["elevenlabs", "fishaudio", "typecast"]), id: z.string().min(1).max(60), name: z.string().max(30).default("") }))
+    .max(40)
+    .default([]),
+  /** 쇼핑숏폼 「자막·썸네일 설정 저장」 (메이 12/28): 새 쇼핑 프로젝트가 이 자막·썸네일 모양으로 시작. */
+  shopDefaults: patchOf(styleSchema.pick(SHOP_LOOK_KEYS)).nullable().optional(),
+  /** 쇼핑숏폼 나레이션 「설정 저장」 (메이 12/28): 새 쇼핑 프로젝트가 이 목소리·속도로 시작 */
+  shopVoice: patchOf(voiceSchema).nullable().optional(),
   projectDefaults: z
     .object({
       style: patchOf(styleSchema.omit({ bgmFile: true, logoFile: true })),
@@ -663,6 +804,9 @@ export const SECRET_SETTING_KEYS = [
   "replicateKey",
   "coupangAccessKey",
   "coupangSecretKey",
+  "tikhubKey",
+  "vmakeKey",
+  "vmakeSecret",
   "metaToken",
   "metaAppSecret",
 ] as const satisfies readonly (keyof Settings)[];

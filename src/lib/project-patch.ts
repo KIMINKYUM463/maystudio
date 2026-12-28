@@ -41,6 +41,29 @@ function mergeScenes(current: Scene[], next: Scene[], assetIds: Set<string>): Sc
   });
 }
 
+/** 쇼핑숏폼: 서버가 채운 칸(찾은 영상·장면·컷)은 그대로 두고 사용자가 고치는 칸만 받는다. */
+function mergeShop(shop: NonNullable<Project["shop"]>, patch: NonNullable<ProjectPatch["shop"]>): NonNullable<Project["shop"]> {
+  const { ref, sources, ...rest } = patch;
+  const bySource = new Map((sources ?? []).map((s) => [s.id, s]));
+  return {
+    ...shop,
+    ...rest,
+    ref: ref?.info ? { ...shop.ref, info: { ...shop.ref.info, ...ref.info } } : shop.ref,
+    sources: sources
+      ? shop.sources.map((s) => {
+          const p = bySource.get(s.id);
+          if (!p) return s;
+          const off = p.off ? new Set(p.off) : null;
+          return {
+            ...s,
+            picked: p.picked ?? s.picked,
+            scenes: off ? s.scenes.map((c) => ({ ...c, off: off.has(c.id) || undefined })) : s.scenes,
+          };
+        })
+      : shop.sources,
+  };
+}
+
 export function applyProjectPatch(project: Project, patch: ProjectPatch): Project {
   const merged = patch.assets ? mergeAssets(project.assets, patch.assets) : project.assets;
   // 메이 12/25: 「사람」(자동·사람 넣기·장소만)을 바꾸면 AI가 정해 둔 사람은 지우고 다음 만들기 때 새 기준으로 다시 정한다 (직접 고른 사진은 그대로)
@@ -60,6 +83,7 @@ export function applyProjectPatch(project: Project, patch: ProjectPatch): Projec
     copy: { ...project.copy, ...patch.copy },
     stats: { ...project.stats, ...patch.stats },
     carousel: { ...project.carousel, ...patch.carousel },
+    ...(project.shop && patch.shop ? { shop: mergeShop(project.shop, patch.shop) } : {}),
     assets,
     scenes,
     status: project.status === "draft" && scenes.length > 0 ? "scripted" : project.status,

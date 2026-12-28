@@ -67,6 +67,18 @@ export function Dashboard() {
     }
   }
 
+  /** 쇼핑숏폼 (메이 12/27): 잘 된 쇼핑 릴스 하나로 시작하는 7단계 */
+  async function createShop() {
+    setCreating("shop");
+    try {
+      const { project } = await api<{ project: Project }>("/api/shop", { method: "POST", json: {} });
+      router.push(`/projects/${project.id}`);
+    } catch (error) {
+      toast.error(errorMessage(error));
+      setCreating(null);
+    }
+  }
+
   async function remove(p: Project) {
     if (!confirm(`'${p.title}' 프로젝트를 삭제할까요? 사진과 영상도 함께 지워집니다.`)) return;
     try {
@@ -81,6 +93,18 @@ export function Dashboard() {
   const replace = (updated: Project) =>
     setProjects((list) => list?.map((x) => (x.id === updated.id ? { ...updated, clicks: x.clicks } : x)) ?? null);
 
+  // 여행·쇼핑 프로젝트를 탭으로 나눠 보여 준다 (메이 12/28 「여행인데 프로젝트에 쇼핑숏폼이 섞여」). 마지막 고른 탭 기억.
+  // 탭은 목록을 불러온 뒤에만 그려서 처음 화면(서버)과 어긋나지 않는다
+  const [kind, setKindState] = useState<"travel" | "shop">(() =>
+    typeof window !== "undefined" && localStorage.getItem("may-dashboard-kind") === "shop" ? "shop" : "travel",
+  );
+  const setKind = (k: "travel" | "shop") => {
+    setKindState(k);
+    localStorage.setItem("may-dashboard-kind", k);
+  };
+  const travelCount = projects?.filter((p) => !p.shop).length ?? 0;
+  const shopCount = projects?.filter((p) => p.shop).length ?? 0;
+  const shown = projects?.filter((p) => (kind === "shop" ? Boolean(p.shop) : !p.shop)) ?? null;
   const done = projects?.filter((p) => p.render.status === "done").length ?? 0;
   const renderSeconds = projects ? averageRenderSeconds(projects) : null;
   // Numbers follow creation order (oldest = 1) so a project keeps its number as the list re-sorts.
@@ -122,7 +146,10 @@ export function Dashboard() {
               loading={creating === "blank"}
               disabled={creating !== null}
             >
-              + 새 숏폼 만들기
+              + 여행숏폼 만들기
+            </Button>
+            <Button size="lg" onClick={() => void createShop()} loading={creating === "shop"} disabled={creating !== null}>
+              + 쇼핑숏폼 만들기
             </Button>
           </div>
         </div>
@@ -153,9 +180,15 @@ export function Dashboard() {
             </h2>
             <p className="mt-1.5 text-sm text-muted">카드를 누르면 편집 화면으로 들어가요. 최근에 만든 3개에는 &lsquo;최근&rsquo; 표시가 붙어요.</p>
           </div>
-          <Button variant="primary" onClick={() => create("blank", {})} loading={creating === "blank"} disabled={creating !== null}>
-            + 새 숏폼 만들기
-          </Button>
+          {/* 두 버튼을 한 묶음으로 오른쪽에 (메이 12/28 「비율이 엉망」 — 셋이 양쪽 끝으로 벌어졌었다) */}
+          <div className="flex flex-wrap gap-2">
+            <Button variant="primary" onClick={() => create("blank", {})} loading={creating === "blank"} disabled={creating !== null}>
+              + 여행숏폼 만들기
+            </Button>
+            <Button onClick={() => void createShop()} loading={creating === "shop"} disabled={creating !== null}>
+              + 쇼핑숏폼 만들기
+            </Button>
+          </div>
         </div>
         <section
           aria-label="내 성과"
@@ -194,8 +227,29 @@ export function Dashboard() {
             ))}
           </section>
         ) : (
-          <div className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-            {projects.map((p) => (
+          <>
+          <div className="mt-8 inline-flex rounded-full bg-surface-2 p-1" role="tablist" aria-label="프로젝트 종류">
+            {([
+              ["travel", "여행", travelCount],
+              ["shop", "쇼핑", shopCount],
+            ] as const).map(([k, label, n]) => (
+              <button
+                key={k}
+                type="button"
+                role="tab"
+                aria-selected={kind === k}
+                onClick={() => setKind(k)}
+                className={cx("rounded-full px-5 py-1.5 text-sm font-semibold", kind === k ? "bg-surface text-fg shadow-[var(--shadow-card)]" : "text-muted hover:text-fg")}
+              >
+                {label} <span className="tabular text-accent">{n}</span>
+              </button>
+            ))}
+          </div>
+          {shown && shown.length === 0 ? (
+            <p className="mt-6 text-sm text-muted">{kind === "shop" ? "아직 쇼핑숏폼이 없어요. \"+ 쇼핑숏폼 만들기\"로 시작해 보세요." : "아직 여행 숏폼이 없어요. \"+ 여행숏폼 만들기\"로 시작해 보세요."}</p>
+          ) : null}
+          <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+            {(shown ?? []).map((p) => (
               <ProjectCard
                 key={p.id}
                 project={p}
@@ -208,6 +262,7 @@ export function Dashboard() {
               />
             ))}
           </div>
+          </>
         )}
       </section>
 

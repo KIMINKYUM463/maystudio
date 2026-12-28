@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { cx, Spinner } from "@/components/ui";
 import { ttsReady, type MaskedSettings } from "@/lib/settings-view";
-import { ELEVENLABS_VOICES, FISHAUDIO_VOICES, GEMINI_VOICES, OPENAI_VOICES, TYPECAST_VOICES, type Voice } from "@/lib/types";
+import { ELEVENLABS_VOICES, FISHAUDIO_VOICES, GEMINI_VOICES, OPENAI_VOICES, TYPECAST_VOICES, type Settings, type Voice } from "@/lib/types";
+import { api, errorMessage } from "@/lib/client/api";
 
 type Provider = Exclude<Voice["provider"], "none">;
 type Character = { id: string; name: string; tone: string; gender: "female" | "male" };
@@ -18,6 +19,7 @@ const PROVIDERS: { id: Provider; label: string; note: string; free?: boolean }[]
 /** Providers where any voice ID can be pasted ("다른 목소리 쓰기"). */
 const CUSTOM_ID: Partial<Record<Provider, string>> = {
   fishaudio: "fish.audio 목소리 주소 끝의 ID (32자)",
+  typecast: "타입캐스트 목소리 ID (tc_로 시작)",
   elevenlabs: "ElevenLabs 보이스 라이브러리에서 복사한 Voice ID",
 };
 
@@ -28,8 +30,28 @@ const OPENAI_CHARACTERS: Character[] = OPENAI_VOICES.map((v) => ({
   gender: ["nova", "shimmer", "coral", "sage"].includes(v) ? "female" : "male",
 }));
 
+/** 따로 맞춘 목소리(모델 고정) — v3·v4 고르기를 안 따른다 */
+const TUNED_IDS = new Set(["q7rIzpzcDlyXDdaPK1mo"]);
+
+/** 고르면 같이 맞추는 말하기 속도 (메이 12/28 「문정 빠르기 1.1」) */
+const VOICE_SPEED: Record<string, number> = {
+  tc_68f9c6a72f0f04a417bb136f: 1.2, // 문정 (메이 12/28 「문정은 기본 1.2」)
+};
+
+/** 비워 두면 쓰는 기본 목소리 (보여 주는 순서와 따로) */
+const DEFAULT_IDS: Record<Provider, string> = {
+  typecast: TYPECAST_VOICES[0].id,
+  gemini: GEMINI_VOICES[0].id,
+  elevenlabs: ELEVENLABS_VOICES[0].id,
+  fishaudio: FISHAUDIO_VOICES[0].id,
+  openai: OPENAI_CHARACTERS[0].id,
+};
+
 const CHARACTERS: Record<Provider, Character[]> = {
-  typecast: TYPECAST_VOICES.map((v) => ({ id: v.id, name: v.name, tone: v.tone, gender: v.gender })),
+  // 문정·필재를 맨 위에 (메이 12/28) — 기본 목소리(목록 첫째 = 다은)는 그대로
+  typecast: [...TYPECAST_VOICES]
+    .sort((x, y) => Number(["문정", "필재"].includes(y.name)) - Number(["문정", "필재"].includes(x.name)))
+    .map((v) => ({ id: v.id, name: v.name, tone: v.tone, gender: v.gender })),
   gemini: GEMINI_VOICES.map((v) => ({ id: v.id, name: v.name, tone: v.tone, gender: v.gender })),
   elevenlabs: ELEVENLABS_VOICES.map((v) => ({ id: v.id, name: v.name, tone: v.tone, gender: v.gender })),
   fishaudio: FISHAUDIO_VOICES.map((v) => ({ id: v.id, name: v.name, tone: v.tone, gender: v.gender })),
@@ -54,10 +76,41 @@ export function VoicePickerDialog({
   const audio = useRef<HTMLAudioElement | null>(null);
   const [gender, setGender] = useState<"all" | "female" | "male">("all");
   const [customId, setCustomId] = useState("");
+  // 내 목소리 ID 목록 (메이 12/28): 설정에 저장 → 쇼핑·여행이 같이 쓴다. 창을 열 때마다 최신 목록을 받는다.
+  const [customName, setCustomName] = useState("");
+  const [myVoices, setMyVoices] = useState<Settings["myVoices"]>(() => settings?.myVoices ?? []);
+  const [savingMine, setSavingMine] = useState(false);
   const [provider, setProvider] = useState<Provider>(voice.provider === "none" ? "typecast" : voice.provider);
   const [playing, setPlaying] = useState<string | null>(null);
   const [loading, setLoading] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    api<{ settings: MaskedSettings }>("/api/settings")
+      .then((r) => {
+        if (live) setMyVoices(r.settings.myVoices ?? []);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [open]);
+
+  async function saveMine(next: Settings["myVoices"]) {
+    setSavingMine(true);
+    try {
+      await api("/api/settings", { method: "PUT", json: { myVoices: next } });
+      setMyVoices(next);
+      return true;
+    } catch (e) {
+      setError(errorMessage(e));
+      return false;
+    } finally {
+      setSavingMine(false);
+    }
+  }
 
   useEffect(() => {
     const dialog = ref.current;
@@ -76,7 +129,7 @@ export function VoicePickerDialog({
     stop();
     setError(null);
     setLoading(c.id);
-    const url = `/api/voice-sample?provider=${provider}&voiceId=${encodeURIComponent(c.id)}`;
+    const url = `/api/voice-sample?provider=${provider}&voiceId=${encodeURIComponent(c.id)}${provider === "elevenlabs" && voice.model === "eleven_v4" && !TUNED_IDS.has(c.id) ? "&model=eleven_v4" : ""}`;
     const el = new Audio(url);
     audio.current = el;
     el.onended = () => setPlaying(null);
@@ -99,7 +152,11 @@ export function VoicePickerDialog({
   }
 
   const keyReady = ttsReady(settings, provider);
-  const list = CHARACTERS[provider];
+  const mine: Character[] = CUSTOM_ID[provider]
+    ? myVoices.filter((v) => v.provider === provider).map((v) => ({ id: v.id, name: v.name || v.id.slice(0, 8), tone: "내 목소리", gender: "female" as const }))
+    : [];
+  const mineIds = new Set(mine.map((c) => c.id));
+  const list = [...mine, ...CHARACTERS[provider].filter((c) => !mineIds.has(c.id))];
 
   return (
     <dialog
@@ -158,6 +215,31 @@ export function VoicePickerDialog({
           </nav>
 
           <div className="overflow-y-auto p-5">
+            {provider === "elevenlabs" ? (
+              // 메이 12/28 「v3, v4 선택칸을 만들어줘 — 목소리 고르기에서」
+              <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface-2 px-3 py-2">
+                <span className="text-sm font-semibold">읽는 모델</span>
+                {(
+                  [
+                    ["eleven_v3", "v3", "감정 표현이 풍부해요"],
+                    ["eleven_v4", "v4", "새 모델 · 더 또박또박"],
+                  ] as const
+                ).map(([id, label, note]) => {
+                  const on = (voice.model ?? "eleven_v3") === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => onPick({ model: id })}
+                      className={cx("rounded-full border px-3 py-1 text-sm", on ? "border-accent bg-accent text-white" : "border-line bg-surface hover:border-faint")}
+                    >
+                      <b>{label}</b> <span className={cx("text-xs", on ? "opacity-80" : "text-muted")}>{note}</span>
+                    </button>
+                  );
+                })}
+                <span className="text-xs text-faint">미리 듣기도 고른 모델로 들려요</span>
+              </div>
+            ) : null}
             <div className="mb-4 flex items-center gap-2">
               {(["all", "female", "male"] as const)
                 .filter((g) => g === "all" || list.some((c) => c.gender === g))
@@ -179,9 +261,9 @@ export function VoicePickerDialog({
             {error ? <p className="mb-4 rounded-xl bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p> : null}
             <ul className="flex flex-col gap-3">
               {list
-                .filter((c) => gender === "all" || c.gender === gender)
+                .filter((c) => mineIds.has(c.id) || gender === "all" || c.gender === gender)
                 .map((c) => {
-                  const selected = voice.provider === provider && (voice.voiceId || CHARACTERS[provider][0].id) === c.id;
+                  const selected = voice.provider === provider && (voice.voiceId || DEFAULT_IDS[provider]) === c.id;
                   return (
                     <li
                       key={c.id}
@@ -210,7 +292,7 @@ export function VoicePickerDialog({
                         <button
                           type="button"
                           onClick={() => {
-                            onPick({ provider, voiceId: c.id });
+                            onPick({ provider, voiceId: c.id, speed: VOICE_SPEED[c.id] ?? 1 }); // 메이 12/28: 문정만 1.2, 다른 목소리는 1로 되돌림
                             ref.current?.close();
                           }}
                           className="shrink-0 rounded-xl border border-line px-4 py-2 text-sm font-bold hover:border-accent"
@@ -218,6 +300,18 @@ export function VoicePickerDialog({
                           이 목소리 쓰기
                         </button>
                       )}
+                      {mineIds.has(c.id) ? (
+                        <button
+                          type="button"
+                          aria-label={`${c.name} 내 목소리에서 지우기`}
+                          title="내 목소리에서 지우기"
+                          disabled={savingMine}
+                          onClick={() => void saveMine(myVoices.filter((v) => !(v.provider === provider && v.id === c.id)))}
+                          className="shrink-0 rounded-xl px-2 py-2 text-sm font-bold text-muted hover:text-danger"
+                        >
+                          ✕
+                        </button>
+                      ) : null}
                     </li>
                   );
                 })}
@@ -225,17 +319,32 @@ export function VoicePickerDialog({
             {CUSTOM_ID[provider] ? (
               <form
                 className="mt-4 rounded-2xl border border-dashed border-line p-4"
-                onSubmit={(e) => {
+                onSubmit={async (e) => {
                   e.preventDefault();
                   const id = customId.trim();
                   if (!id) return;
+                  // 이름을 적으면 내 목소리에 저장도 한다 (메이 12/28)
+                  const name = customName.trim();
+                  if (name && (provider === "elevenlabs" || provider === "fishaudio" || provider === "typecast")) {
+                    const next = [...myVoices.filter((v) => !(v.provider === provider && v.id === id)), { provider, id, name }];
+                    if (!(await saveMine(next))) return;
+                  }
                   onPick({ provider, voiceId: id });
                   setCustomId("");
+                  setCustomName("");
                   ref.current?.close();
                 }}
               >
                 <p className="text-sm font-bold">다른 목소리 쓰기</p>
+                <p className="mt-0.5 text-xs text-muted">이름을 적으면 위 목록에 &ldquo;내 목소리&rdquo;로 저장돼요. 쇼핑·여행 어디서나 다시 고를 수 있어요.</p>
                 <div className="mt-2 flex gap-2">
+                  <input
+                    className="w-32 shrink-0 rounded-xl border border-line bg-surface px-3 py-2 text-sm"
+                    placeholder="이름 (선택)"
+                    value={customName}
+                    maxLength={30}
+                    onChange={(e) => setCustomName(e.target.value)}
+                  />
                   <input
                     className="min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 py-2 text-sm"
                     placeholder={CUSTOM_ID[provider]}
@@ -243,8 +352,8 @@ export function VoicePickerDialog({
                     maxLength={60}
                     onChange={(e) => setCustomId(e.target.value)}
                   />
-                  <button type="submit" className="shrink-0 rounded-xl bg-fg px-4 py-2 text-sm font-bold text-bg disabled:opacity-40" disabled={!customId.trim()}>
-                    이 ID 쓰기
+                  <button type="submit" className="shrink-0 rounded-xl bg-fg px-4 py-2 text-sm font-bold text-bg disabled:opacity-40" disabled={!customId.trim() || savingMine}>
+                    {customName.trim() ? "저장하고 쓰기" : "이 ID 쓰기"}
                   </button>
                 </div>
               </form>

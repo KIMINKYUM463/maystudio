@@ -1,13 +1,13 @@
 "use client";
 
 import { PhoneSendButton } from "./PhoneSendButton";
+import { UhdCard } from "@/components/shop/UhdCard";
 import { PhoneShareButton } from "./PhoneShareButton";
 import { useState } from "react";
 import { Button, buttonClass, Card, ProgressBar, SectionTitle, cx } from "@/components/ui";
 import { errorMessage, projectFileUrl } from "@/lib/client/api";
 import { joinNarration, saveBlob, saveFromUrl } from "@/lib/client/save-file";
 import { toast } from "@/components/toast";
-import { hasDisclosure } from "@/lib/script/copy";
 import { buildVideoProps, formatDuration, videoDurationInFrames } from "@/lib/video/props";
 import type { Project } from "@/lib/types";
 import type { StepProps } from "./useProjectEditor";
@@ -36,21 +36,29 @@ const REVIEW_UPLOAD_TIPS = [
   "링크 페이지 제목에는 숙소 이름 대신 번호와 특징만 쓰세요(예: '001 고래 숙소'). 이름을 알면 클릭 없이 검색해 버려요.",
   "릴스 썸네일은 함께 받은 썸네일 이미지로 지정하세요. 프로필 화면(3:4)에서 문구가 잘리지 않게 만들어졌어요.",
   "사진을 움직이는 영상으로 바꾸면 더 눈에 띄어요. 자막·로고는 그대로 위에 얹혀 나가니, 장면 사진 단계에서 'AI 영상으로 만들기'를 눌러 보세요.",
-  "같은 숙소로 캐러셀(4:5 사진 묶음) 게시물도 하나 더 올리세요. 벤치마크 채널은 릴스와 캐러셀을 번갈아 올려요.",
 ];
 
 function checklist(project: Project) {
   const { assets, scenes, product, style, voice, copy } = project;
   const review = style.template === "review";
+  // 쇼핑 (메이 12/28): 로고·사진 장수·프로필링크 번호는 빼고 워터마크·[광고]·CTA 점검
+  if (project.shop) {
+    const lastLines = scenes.slice(-2).map((x) => `${x.narration} ${x.caption}`).join(" ");
+    return [
+      { ok: scenes.length > 0, label: "대본(장면)이 있어요", required: true },
+      { ok: Boolean(style.watermark.trim()), label: "워터마크를 넣었어요" },
+      { ok: style.showAdLabel || style.showAdLabelLeft, label: "[광고] 문구를 넣었어요" },
+      { ok: /댓글|남겨|프로필|링크|DM/.test(lastLines), label: "CTA를 넣었어요 (끝 문장에 댓글·링크 안내)" },
+      { ok: Boolean(product.affiliateUrl) && /link\.coupang\.com/.test(product.affiliateUrl) || Boolean(product.affiliateUrl && !/coupang\.com/.test(product.affiliateUrl)), label: "제휴 링크를 넣었어요" },
+      {
+        ok: voice.provider === "none" || scenes.every((x) => x.audioFile),
+        label: voice.provider === "none" ? "나레이션 없이 자막으로 진행" : "모든 장면 나레이션 생성 완료",
+      },
+    ];
+  }
   return [
     { ok: scenes.length > 0, label: "대본(장면)이 있어요", required: true },
     { ok: assets.length >= 10, label: `사진 10장 이상, 15~20장 권장 (현재 ${assets.length}장)` },
-    {
-      ok: assets.some((a) => a.videoFile),
-      label: assets.some((a) => a.videoFile)
-        ? `AI 영상 ${assets.filter((a) => a.videoFile).length}/${assets.length}컷 준비됐어요`
-        : "AI 영상 없이 사진으로 만들어요 (천천히 움직이는 효과가 들어가요)",
-    },
     ...(review
       ? [
           { ok: Boolean(style.logoFile), label: "채널 로고를 넣었어요" },
@@ -58,8 +66,7 @@ function checklist(project: Project) {
         ]
       : []),
     { ok: Boolean(product.affiliateUrl), label: "제휴 링크를 넣었어요" },
-    { ok: style.showAdLabel, label: "영상 속 광고 표시가 켜져 있어요" },
-    { ok: hasDisclosure(copy.caption), label: "캡션에 대가성(광고) 문구가 있어요" },
+    { ok: style.showAdLabel || style.showAdLabelLeft, label: "영상 속 광고 표시가 켜져 있어요" },
     {
       ok: voice.provider === "none" || scenes.every((s) => s.audioFile),
       label: voice.provider === "none" ? "나레이션 없이 자막으로 진행" : "모든 장면 나레이션 생성 완료",
@@ -67,7 +74,7 @@ function checklist(project: Project) {
   ];
 }
 
-export function ExportStep({ project, renderer, goVoice }: StepProps & { renderer: RenderStarter }) {
+export function ExportStep({ project, editor, renderer, goVoice }: StepProps & { renderer: RenderStarter }) {
   const { render } = project;
   const items = checklist(project);
   const blocked = items.some((i) => i.required && !i.ok);
@@ -200,18 +207,24 @@ export function ExportStep({ project, renderer, goVoice }: StepProps & { rendere
         ) : null}
       </Card>
 
+      {/* 메이 12/28 「vmake 로 4k 돌리는 단계」: 완성본 아래 4K 화질 올리기 (쇼핑숏폼) */}
+      {project.shop ? <UhdCard project={project} editor={editor} fileBase={fileBase} /> : null}
+
       {/* 메이 12/26 「내보내기에서 캐러셀이 아직 들어있네?」: 캐러셀은 7단계(캐러셀)에서 만들고 받는다 */}
 
       {/* 메이 12/26 「클릭 추적 링크도 안 쓰니까 빼」 */}
 
-      <Card>
-        <SectionTitle title="업로드 체크리스트" />
-        <ol className="list-decimal space-y-1.5 pl-5 text-sm text-muted">
-          {tips.map((tip) => (
-            <li key={tip}>{tip}</li>
-          ))}
-        </ol>
-      </Card>
+      {/* 메이 12/28 「쇼핑인데 여행으로 되어 있어. 체크리스트 자체를 삭제」: 쇼핑숏폼엔 업로드 체크리스트(여행용 안내)를 안 띄운다 */}
+      {!project.shop ? (
+        <Card>
+          <SectionTitle title="업로드 체크리스트" />
+          <ol className="list-decimal space-y-1.5 pl-5 text-sm text-muted">
+            {tips.map((tip) => (
+              <li key={tip}>{tip}</li>
+            ))}
+          </ol>
+        </Card>
+      ) : null}
     </div>
   );
 }

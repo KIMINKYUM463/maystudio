@@ -33,7 +33,7 @@ export type Theme = {
 export const THEMES: Record<TemplateId, Theme> = {
   review: {
     label: "기본 스타일",
-    description: "말하듯 끊기는 명조 자막 · 컷 편집 · 썸네일+캐러셀",
+    description: "말하듯 끊기는 자막 · 컷 편집 · 썸네일+캐러셀",
     captionFont: FONT.sans,
     captionWeight: 800,
     captionSize: { hook: 100, feature: 60 },
@@ -138,15 +138,21 @@ export function maySubtitleFont(style: Pick<Style, "font">): { family: string; s
   if (style.font === "gowun") return { family: fontFamilyFor("gowun") ?? "GowunDodum", size: 96, weight: 700, letterSpacing: 1 };
   if (style.font === "gmarket") return { family: "GmarketSansBold", size: 86, weight: 400 };
   if (style.font === "pretendard") return { family: FONT.sans, size: 96, weight: 600 };
-  return { family: fontFamilyFor(style.font === "auto" ? "konkon" : style.font) ?? "OnglyphKonKon", size: 96, weight: 700 };
+  // 굵게(700)는 콘콘체만 (메이 12/10 「콘콘체는 두껍게」). 어그로·야체·페이퍼로지처럼 이미 굵은 글꼴 파일에 700 을 주면
+  // 브라우저가 한 번 더 억지로 굵혀서 뭉개진다 (메이 12/28 「어그로체가 너무 두꺼워」) → 원래 두께(400) 그대로.
+  const id = style.font === "auto" ? "konkon" : style.font;
+  return { family: fontFamilyFor(id) ?? "OnglyphKonKon", size: 96, weight: id === "konkon" ? 700 : 400 };
 }
 
 /** Font choices a reel needs loaded: the subtitle pick, KonKon for the 메이 default, and the 메이 cover font. */
-export function fontChoicesFor(style: Pick<Style, "font" | "subtitleStyle" | "coverTemplate" | "coverFont">): string[] {
+export function fontChoicesFor(style: Pick<Style, "font" | "subtitleStyle" | "coverTemplate" | "coverFont" | "subtitleAdjust" | "watermarkFont" | "watermark" | "coverBoldFont">): string[] {
   return [
+    style.watermark && style.watermarkFont ? style.watermarkFont : "",
     style.font,
+    style.subtitleAdjust?.weight != null ? `${style.font}@${style.subtitleAdjust.weight}` : "",
     style.subtitleStyle === "may" && style.font === "auto" ? "konkon" : "",
     style.coverTemplate === "may" ? style.coverFont : "",
+    style.coverTemplate === "bold" && style.coverBoldFont ? style.coverBoldFont : "",
   ].filter(Boolean);
 }
 
@@ -155,6 +161,6 @@ export function defaultSubtitleY(style: Style): number {
   const subs = THEMES[style.template].subtitles;
   if (!subs) return style.captionPosition === "top" ? 0.25 : style.captionPosition === "bottom" ? 0.75 : 0.5;
   if (style.subtitleStyle === "may") return MAY_SUBTITLE.centerY;
-  if (style.subtitleStyle === "bold") return 0.5;
+  if (style.subtitleStyle === "bold") return MAY_SUBTITLE.centerY; // 메이 12/28 테두리 자막도 메이 스타일 위치
   return subs.centerY;
 }

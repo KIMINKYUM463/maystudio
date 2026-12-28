@@ -62,17 +62,15 @@ export async function synthesize(text: string, voice: Voice, settings: Settings,
   }
   if (voice.provider === "elevenlabs") {
     const id = encodeURIComponent(voice.voiceId || ELEVENLABS_DEFAULT_VOICE);
-    return fetchAudio(`https://api.elevenlabs.io/v1/text-to-speech/${id}?output_format=mp3_44100_128`, {
+    const tuned = ELEVEN_TUNED[voice.voiceId] ? elevenRequest(voice, text) : null;
+    const read = await fetchAudio(`https://api.elevenlabs.io/v1/text-to-speech/${id}?output_format=mp3_44100_128`, {
       method: "POST",
       headers: { "xi-api-key": key, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        text,
-        // One line only (e.g. 「목소리 다시 만들기」 for a scene): same model as the full take; v3 takes no previous/next text.
-        model_id: process.env.MAYSTUDIO_ELEVENLABS_MODEL ?? "eleven_v3",
-        seed: 1234,
-        voice_settings: { stability: 0.5 },
-      }),
+      // One line only (e.g. 「목소리 다시 만들기」 for a scene): same model as the full take; v3 takes no previous/next text.
+      body: JSON.stringify(tuned ? { ...tuned.body, seed: 1234 } : { text, model_id: elevenModel(voice), seed: 1234, voice_settings: { stability: 0.5 } }),
     });
+    // 원래 목소리 빠르기에 맞추고 1.2를 넘는 만큼은 받은 뒤 맞춤 (높이는 그대로)
+    return tuned && Math.abs(tuned.tempo - 1) > 0.01 ? joinRanges(read, [{ start: 0, end: await audioDurationSec(read) }], tuned.tempo) : read;
   }
   if (voice.provider === "fishaudio") {
     // Free developer tier model (s3-pro-free), as on the live site. 12/25 수강생: 무료 모델이 prosody.speed를 막음(400)
@@ -100,9 +98,14 @@ export async function synthesize(text: string, voice: Voice, settings: Settings,
       body: JSON.stringify({
         voice_id: voice.voiceId || TYPECAST_VOICES[0].id,
         text,
-        model: "ssfm-v30",
+        model: "ssfm-v31", // 최신 모델 (메이 12/28)
         language: "kor",
-        prompt: { emotion_type: "preset", emotion_preset: "happy", emotion_intensity: 1 },
+        // 감정: 앞뒤 문장을 보고 알아서 (smart, ssfm-v30·v31) — 문장마다 따로 녹음해서 억양이 끊겨 어색했다 (메이 12/28 「너무 어색한데」).
+        // 예전: 「기쁨 최대」는 이상하게 들려서 보통(normal) 고정이었다. 되돌리려면 MAYSTUDIO_TYPECAST_EMOTION=normal
+        prompt:
+          process.env.MAYSTUDIO_TYPECAST_EMOTION === "normal"
+            ? { emotion_type: "preset", emotion_preset: "normal", emotion_intensity: 1 }
+            : { emotion_type: "smart", previous_text: (context.previous ?? "").slice(-2000), next_text: (context.next ?? "").slice(0, 2000) },
         output: { audio_format: "mp3", audio_tempo: voice.speed },
       }),
     });
@@ -170,6 +173,32 @@ export async function audioDurationSec(buffer: Buffer): Promise<number> {
 const MAX_PAUSE_SEC = 0.25;
 const KEEP_PAUSE_SEC = 0.12;
 
+/**
+ * 메이 12/28 「1228_4는 4번과 같은 설정으로」: 목소리마다 따로 맞춘 일레븐랩스 읽기 설정.
+ * 여기 있는 목소리는 v3 대신 이 모델·설정으로 읽고, 속도도 일레븐랩스에서 바로 낸다(최대 1.2, 넘는 만큼만 나중에 맞춤).
+ */
+// base = 속도 1일 때 원래 목소리 주인의 빠르기 (메이 12/28 「속도는 원래 목소리 기준으로 높이거나 낮춰야」).
+// 1228_4: 원본 영상에서 그 문장은 13.7초(받아쓰기 시간), 일레븐랩스 1.2로 읽으면 14.4초 → 원본 빠르기 = 1.2 × 14.4/13.7 ≈ 1.26 → 메이 12/28 「1.25로」→「너무 빠르다 1.15로」
+const ELEVEN_TUNED: Record<string, { model: string; settings: Record<string, number | boolean>; base: number }> = {
+  // 1228_4 (채투홈 클론2): 멀티링구얼 v2 · 닮음 1.0 · 안정 0.3 — 청음 4번
+  q7rIzpzcDlyXDdaPK1mo: { model: "eleven_multilingual_v2", settings: { stability: 0.3, similarity_boost: 1, style: 0, use_speaker_boost: true }, base: 1.15 },
+};
+
+/** 고른 일레븐랩스 모델 (v3 기본, v4 선택) */
+function elevenModel(voice: Pick<Project["voice"], "model">): string {
+  return voice.model === "eleven_v4" ? "eleven_v4" : (process.env.MAYSTUDIO_ELEVENLABS_MODEL ?? "eleven_v3");
+}
+
+/** 일레븐랩스 요청 본문 + 받은 뒤 더 맞출 속도(tempo). */
+function elevenRequest(voice: Project["voice"], text: string): { body: Record<string, unknown>; tempo: number } {
+  const speed = voice.speed || 1;
+  const tuned = ELEVEN_TUNED[voice.voiceId];
+  if (!tuned) return { body: { text, model_id: elevenModel(voice) }, tempo: speed };
+  const target = speed * tuned.base;
+  const native = Math.min(1.2, Math.max(0.7, target));
+  return { body: { text, model_id: tuned.model, voice_settings: { ...tuned.settings, speed: native } }, tempo: target / native };
+}
+
 type Alignment = { characters: string[]; character_start_times_seconds: number[]; character_end_times_seconds: number[] };
 
 /**
@@ -188,10 +217,11 @@ async function narrateElevenLabsOneTake(project: Project, settings: Settings): P
     full += line;
   });
   const id = encodeURIComponent(project.voice.voiceId || ELEVENLABS_DEFAULT_VOICE);
+  const eleven = elevenRequest(project.voice, full);
   const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${id}/with-timestamps?output_format=mp3_44100_128`, {
     method: "POST",
     headers: { "xi-api-key": settings.elevenlabsKey, "Content-Type": "application/json" },
-    body: JSON.stringify({ text: full, model_id: process.env.MAYSTUDIO_ELEVENLABS_MODEL ?? "eleven_v3" }),
+    body: JSON.stringify(eleven.body),
     signal: AbortSignal.timeout(180_000),
   });
   if (!res.ok) throw new Error(`음성 생성 실패 (${res.status}): ${(await res.text()).slice(0, 300)}`);
@@ -204,7 +234,7 @@ async function narrateElevenLabsOneTake(project: Project, settings: Settings): P
   }
   const starts = al.character_start_times_seconds;
   const ends = al.character_end_times_seconds;
-  const tempo = project.voice.speed || 1;
+  const tempo = eleven.tempo;
   // Character timings are approximate (a syllable's tail often rings past its "end"), so every cut is moved onto
   // real silence found in the audio; without silence nearby, generous margins keep the word whole.
   const silences = await detectSilences(take, total);
@@ -304,10 +334,11 @@ type TimedTake = { take: Buffer; starts: number[]; ends: number[]; tempo: number
 
 async function elevenTakeWithTimings(full: string, project: Project, settings: Settings): Promise<TimedTake> {
   const id = encodeURIComponent(project.voice.voiceId || ELEVENLABS_DEFAULT_VOICE);
+  const eleven = elevenRequest(project.voice, full);
   const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${id}/with-timestamps?output_format=mp3_44100_128`, {
     method: "POST",
     headers: { "xi-api-key": settings.elevenlabsKey, "Content-Type": "application/json" },
-    body: JSON.stringify({ text: full, model_id: process.env.MAYSTUDIO_ELEVENLABS_MODEL ?? "eleven_v3" }),
+    body: JSON.stringify(eleven.body),
     signal: AbortSignal.timeout(180_000),
   });
   if (!res.ok) throw new Error(`음성 생성 실패 (${res.status}): ${(await res.text()).slice(0, 300)}`);
@@ -315,7 +346,7 @@ async function elevenTakeWithTimings(full: string, project: Project, settings: S
   const al = data.alignment;
   if (!al || al.characters.join("").length !== full.length) throw new Error("음성 시간 정보가 대본과 맞지 않아요. 다시 눌러 주세요.");
   // ElevenLabs reads at normal pace; the speed setting is applied afterwards (pitch kept).
-  return { take: Buffer.from(data.audio_base64, "base64"), starts: al.character_start_times_seconds, ends: al.character_end_times_seconds, tempo: project.voice.speed || 1 };
+  return { take: Buffer.from(data.audio_base64, "base64"), starts: al.character_start_times_seconds, ends: al.character_end_times_seconds, tempo: eleven.tempo };
 }
 
 const SPOKEN_CHAR = /[가-힣A-Za-z0-9]/;

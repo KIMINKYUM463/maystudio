@@ -7,13 +7,11 @@ import { toast } from "@/components/toast";
 import { buttonClass, cx, Spinner } from "@/components/ui";
 import { api, errorMessage, projectFileUrl } from "@/lib/client/api";
 import { speechSeconds } from "@/lib/script/subtitles";
-import { COVER_FONTS, type CoverTemplate, type Project, type Scene } from "@/lib/types";
+import { type Project, type Scene } from "@/lib/types";
 import { clipSecFromFile, FPS, transitionFramesFor, type VideoProps } from "@/lib/video/props";
 import { BigPreview, ExpandIcon } from "./BigPreview";
 import { CopyStep } from "./CopyStep";
 import { CoverFramePicker } from "./CoverFramePicker";
-import { SubtitleControls } from "./SubtitleControls";
-import { defaultSubtitleY } from "@/remotion/theme";
 import type { EditorPlayerHandle } from "./EditorPlayer";
 import { ExportStep, type RenderStarter } from "./ExportStep";
 import { Timeline } from "./Timeline";
@@ -29,17 +27,6 @@ const CoverPreview = dynamic(() => import("./CoverPreview"), {
   loading: () => <div className="aspect-[9/16] w-full animate-pulse bg-surface-2" />,
 });
 
-const COVER_OPTIONS: { id: CoverTemplate; label: string; hint: string }[] = [
-  { id: "auto", label: "자동", hint: "영상 스타일에 맞춰요" },
-  { id: "bold", label: "굵은 한 방", hint: "두꺼운 테두리 글씨" },
-  { id: "may", label: "메이 썸네일", hint: "색 한 줄 + 흰 한 줄" },
-  { id: "magazine", label: "매거진", hint: "명조 제목" },
-  // 정보 카드·가격 강조·감성 프레임·위아래 분할은 뺌 (메이 12/10 「이 종류는 그냥 빼줘」). Old projects using them fall back to 자동.
-];
-
-/** 메이 썸네일 first-line colours from her CSS; any other colour can be typed in. */
-const MAY_LINE_COLORS = ["#FFFFFF", "#00F0FF", "#A5F49D", "#FFE600", "#FF8FC7", "#C77DFF"];
-const COVER_FONT_LABELS: Record<(typeof COVER_FONTS)[number], string> = { konkon: "콘콘체", yache: "야체", paperlogy: "페이퍼로지", blackhan: "검은고딕(굵은 한 방)" };
 
 const TABS = [
   { id: "scenes", label: "장면" },
@@ -188,6 +175,15 @@ export function VideoEditorDialog({
     return asset ? projectFileUrl(project.id, asset.file) : null;
   };
   const seconds = (f: number) => (f / FPS).toFixed(1);
+  // 쇼핑숏폼은 사진 대신 컷 영상: 그 장면 첫 컷의 쓰는 구간 첫 화면 (메이 12/28 「장면 탭 왼쪽에 이미지가 안 나와」)
+  const shopCutsOf = (sceneId: string) => project.shop?.cuts.filter((c) => c.sceneId === sceneId) ?? [];
+  const shopThumb = (sceneId: string) => {
+    const cut = shopCutsOf(sceneId)[0];
+    if (!cut) return null;
+    if (cut.erasedFile) return { src: projectFileUrl(project.id, cut.erasedFile), t: 0 };
+    const source = project.shop?.sources.find((x) => x.id === cut.sourceId);
+    return source?.file ? { src: projectFileUrl(project.id, source.file), t: cut.clipStart } : null;
+  };
 
   return (
     <dialog
@@ -270,7 +266,21 @@ export function VideoEditorDialog({
                   )}
                 </div>
               </div>
-              <div className="mx-auto flex w-full max-w-[320px] items-center gap-3 rounded-2xl border border-line bg-surface px-3 py-2">
+              <div className="mx-auto flex w-full max-w-[320px] flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-line bg-surface px-3 py-2">
+                {/* 끌어서 원하는 곳 자막·장면을 멈춘 채로 본다 (메이 12/28 「움직일 수 있는 바가 있어야」) */}
+                <input
+                  type="range"
+                  aria-label="영상 위치"
+                  min={0}
+                  max={Math.max(0, (starts.at(-1)?.to ?? 1) - 1)}
+                  value={Math.min(frame, Math.max(0, (starts.at(-1)?.to ?? 1) - 1))}
+                  disabled={!scenes.length || (phone && !playerOn)}
+                  onChange={(e) => {
+                    if (playing) player.current?.toggle();
+                    seek(Number(e.target.value));
+                  }}
+                  className="h-2 w-full basis-full cursor-pointer accent-[var(--color-accent)] disabled:opacity-40"
+                />
                 <button type="button" aria-label="처음으로" onClick={() => seek(0)} className="text-muted hover:text-fg">
                   ⏮
                 </button>
@@ -327,14 +337,7 @@ export function VideoEditorDialog({
               <div className="p-3 sm:p-4 lg:max-h-[56dvh] lg:overflow-y-auto">
                 {tab === "scenes" ? (
                   <div className="flex flex-col gap-3">
-                    {/* 메이 12/16 「자막 크기랑 자막 위치 조정하게 해줘」: 미리보기를 보면서 바로 */}
-                    <div className="rounded-xl border border-line bg-surface-2 px-3 pb-2 pt-1">
-                      <SubtitleControls
-                        style={project.style}
-                        setStyle={(patch) => editor.change("style", (st) => ({ ...st, ...patch }))}
-                        defaultY={defaultSubtitleY(project.style)}
-                      />
-                    </div>
+                    {/* 자막 크기·위치 바는 스타일 단계로 옮겨서 장면 탭에선 뺌 (메이 12/28 「장면에 자막 위치랑 크기 조절하는 거 없애」) */}
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-xs text-muted">장면을 누르면 그 위치로 이동해요. 대본을 고친 뒤에는 목소리를 다시 만들어 주세요.</p>
                       {voiced ? (
@@ -363,6 +366,7 @@ export function VideoEditorDialog({
                     {scenes.map((scene, i) => {
                       const range = starts[i];
                       const thumb = assetSrc(scene.assetId);
+                      const shopFrame = project.shop ? shopThumb(scene.id) : null;
                       return (
                         <div
                           key={scene.id}
@@ -374,15 +378,19 @@ export function VideoEditorDialog({
                           <button
                             type="button"
                             onClick={() => range && seek(range.from)}
-                            className="aspect-[9/16] overflow-hidden rounded-lg bg-surface-3 bg-cover bg-center"
+                            className="relative aspect-[9/16] overflow-hidden rounded-lg bg-surface-3 bg-cover bg-center"
                             style={thumb ? { backgroundImage: `url(${thumb})` } : undefined}
                             aria-label={`${i + 1}번 장면으로 이동`}
-                          />
+                          >
+                            {shopFrame ? (
+                              <video src={`${shopFrame.src}#t=${shopFrame.t}`} preload="metadata" muted playsInline className="pointer-events-none absolute inset-0 size-full object-cover" />
+                            ) : null}
+                          </button>
                           <div className="min-w-0">
                             <div className="flex items-center gap-2 text-xs">
                               <span className="flex size-5 items-center justify-center rounded-full bg-fg text-[11px] font-bold text-white">{i + 1}</span>
                               <span className="tabular font-semibold text-muted">
-                                {range ? `${seconds(range.from)}~${seconds(range.to)}초` : ""} · 컷 {1 + scene.extraAssetIds.length}개
+                                {range ? `${seconds(range.from)}~${seconds(range.to)}초` : ""} · 컷 {project.shop ? shopCutsOf(scene.id).length : 1 + scene.extraAssetIds.length}개
                               </span>
                               {scene.audioFile ? (
                                 <button type="button" onClick={() => playVoice(scene)} className="ml-auto rounded-full border border-line px-2 py-0.5 font-semibold text-fg hover:border-accent">
@@ -403,6 +411,28 @@ export function VideoEditorDialog({
                               }
                               className="mt-2 w-full resize-none rounded-xl border border-line bg-surface-2 px-3 py-2 text-sm leading-relaxed outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
                             />
+                            {/* 쇼핑: 컷마다 「여기부터·여기까지만 쓰기」 (메이 12/28 「장면에 왜 아직도 여기서 여기까지 쓰기가 없어 여행처럼」) */}
+                            {project.shop
+                              ? shopCutsOf(scene.id).map((cut, k) => {
+                                  const index = project.shop!.cuts.indexOf(cut);
+                                  const source = project.shop!.sources.find((x) => x.id === cut.sourceId);
+                                  if (!source?.file) return null;
+                                  return (
+                                    <ShopCutTrim
+                                      key={`${cut.sourceId}-${cut.clipId}-${k}`}
+                                      projectId={project.id}
+                                      index={index}
+                                      src={projectFileUrl(project.id, source.file)}
+                                      poster={source.coverFile ? projectFileUrl(project.id, source.coverFile) : ""}
+                                      clipSec={source.durationSec ?? Math.max(cut.clipEnd, 4)}
+                                      start={cut.clipStart}
+                                      end={cut.clipEnd}
+                                      label={`컷 ${k + 1} · 자막 ${(cut.end - cut.start).toFixed(1)}초`}
+                                      run={editor.run}
+                                    />
+                                  );
+                                })
+                              : null}
                             {[scene.assetId, ...scene.extraAssetIds].map((aid, k) => {
                               const any = aid ? project.assets.find((a) => a.id === aid) : undefined;
                               // 메이 12/27 양양 파르나스: AI 영상이 없는 사진 컷은 목록에서 빠져 「메인 사진만 나온다」로 보였다 → 사진 컷도 보여 준다
@@ -438,187 +468,48 @@ export function VideoEditorDialog({
                 ) : null}
 
                 {tab === "cover" ? (
-                  <div className="grid gap-6 md:grid-cols-[240px_minmax(0,1fr)]">
+                  // 쇼핑·여행 같게 (메이 12/28 「여행 편집기 썸네일 탭도 쇼핑처럼」): 미리보기 | 화면 선택 (같은 세로 길이), 그 아래 문구 후보 두 칸씩
+                  <div className="grid gap-4 md:grid-cols-[240px_minmax(0,1fr)]">
                     <div className="mx-auto w-full max-w-[200px] md:max-w-none">
                       <div className="overflow-hidden rounded-2xl bg-surface-3 shadow-[var(--shadow-card)]">
                         <CoverPreview props={videoProps} />
                       </div>
-                      <p className="mt-2 text-center text-[11px] text-muted">
-                        {render.thumbnailFile ? "영상을 다시 만들면 썸네일 파일에 반영돼요." : "영상을 만들 때 이 썸네일이 함께 저장돼요."}
-                      </p>
                     </div>
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold">썸네일 디자인</p>
-                      <div className="mt-3 grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-7" role="radiogroup" aria-label="썸네일 디자인">
-                        {COVER_OPTIONS.map((option) => {
-                          const active = project.style.coverTemplate === option.id;
-                          return (
-                            <button
-                              key={option.id}
-                              type="button"
-                              role="radio"
-                              aria-checked={active}
-                              onClick={() => editor.change("style", (s) => ({ ...s, coverTemplate: option.id }))}
-                              className={cx(
-                                "group rounded-xl border p-1.5 text-left transition",
-                                active ? "border-accent ring-2 ring-accent/30" : "border-line hover:border-accent/40",
-                              )}
-                            >
-                              {/* 휴대폰은 커버 7개를 다 그리면 무거워서(아이폰 탭 꺼짐) 이름만 — 고르면 위 큰 커버가 바뀐다 */}
-                              {phone ? null : (
-                                <div className="pointer-events-none overflow-hidden rounded-lg bg-surface-3">
-                                  <CoverPreview props={{ ...videoProps, style: { ...videoProps.style, coverTemplate: option.id } }} />
-                                </div>
-                              )}
-                              <p className={cx("mt-1.5 truncate text-xs font-bold", active ? "text-accent" : "text-fg")}>{option.label}</p>
-                              <p className="truncate text-[10px] text-muted">{option.hint}</p>
-                            </button>
-                          );
-                        })}
+                    <div className="relative flex min-h-[320px] min-w-0 flex-col">
+                      <p className="text-sm font-bold">썸네일 화면 선택</p>
+                      <div className="relative mt-2 min-h-0 flex-1">
+                        <div className="absolute inset-0 overflow-y-auto pr-1">
+                          <CoverFramePicker project={project} scenes={videoProps.scenes} run={editor.run} />
+                        </div>
                       </div>
-                      {/* 메이 12/15 「썸네일은 이미지컷을 고를 수 있게」: 장면에 쓴 사진 중에서 커버 배경을 고른다. */}
-                      <p className="mt-5 text-sm font-bold">썸네일 화면 선택</p>
-                      <CoverFramePicker project={project} scenes={videoProps.scenes} run={editor.run} />
-                      <label className="mt-4 flex items-center justify-between gap-4 rounded-xl border border-line bg-surface-2 px-4 py-3">
-                        <span>
-                          <span className="block text-sm font-bold">영상 맨 앞(0.03초)에 썸네일 넣기</span>
-                          <span className="block text-xs text-muted">
-                            켜면 영상 첫 화면이 이 썸네일이 돼요. 인스타가 자동으로 고르는 썸네일도 이 디자인이 돼요.
-                          </span>
-                        </span>
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={project.style.coverInVideo}
-                          onClick={() => editor.change("style", (s) => ({ ...s, coverInVideo: !s.coverInVideo }))}
-                          className={cx(
-                            "relative h-7 w-12 shrink-0 rounded-full transition",
-                            project.style.coverInVideo ? "bg-accent" : "bg-surface-3",
-                          )}
-                        >
-                          <span
-                            className={cx(
-                              "absolute top-1 size-5 rounded-full bg-white shadow transition-all",
-                              project.style.coverInVideo ? "left-6" : "left-1",
-                            )}
-                          />
-                          <span className="sr-only">{project.style.coverInVideo ? "켜짐" : "꺼짐"}</span>
-                        </button>
-                      </label>
-                      {project.style.coverTemplate === "bold" ? (
-                        <div className="mt-4 rounded-xl border border-line bg-surface-2 px-4 py-3">
-                          <p className="text-sm font-bold">색 줄 색</p>
-                          <div className="mt-2 flex items-center gap-1.5" role="radiogroup" aria-label="굵은 한 방 색 줄 색">
-                            {MAY_LINE_COLORS.map((color) => {
-                              const current = project.style.coverBoldColor || project.style.accentColor;
+                    </div>
+                    <div className="min-w-0 md:col-span-2">
+                      {project.shop?.thumbTexts.length ? (
+                        <>
+                          <p className="text-sm font-bold">썸네일 문구 고르기</p>
+                          <div className="mt-2 grid grid-cols-2 gap-2">
+                            {project.shop.thumbTexts.map((t, i) => {
+                              const text = t.split("|").map((l) => l.trim()).join("\n").slice(0, 60);
+                              const on = (scenes[0]?.caption ?? "").replace(/\s+/g, " ").trim() === text.replace(/\s+/g, " ").trim();
                               return (
                                 <button
-                                  key={color}
+                                  key={i}
                                   type="button"
-                                  role="radio"
-                                  aria-checked={current === color}
-                                  aria-label={color}
-                                  onClick={() => editor.change("style", (s) => ({ ...s, coverBoldColor: color }))}
-                                  className={cx("size-7 rounded-full border-2 transition", current === color ? "border-fg" : "border-white shadow")}
-                                  style={{ background: color }}
-                                />
-                              );
-                            })}
-                            <input
-                              type="color"
-                              aria-label="색 줄 색 직접 고르기"
-                              value={project.style.coverBoldColor || project.style.accentColor}
-                              onChange={(e) => editor.change("style", (s) => ({ ...s, coverBoldColor: e.target.value.toUpperCase() }))}
-                              className="size-7 cursor-pointer rounded-full border border-line bg-transparent"
-                            />
-                          </div>
-                          <p className="mt-2 text-[11px] text-muted">둘째 줄 색이에요. 고르지 않으면 기본 색을 써요.</p>
-                        </div>
-                      ) : null}
-                      {project.style.coverTemplate === "may" ? (
-                        <div className="mt-4 grid gap-4 rounded-xl border border-line bg-surface-2 px-4 py-3 sm:grid-cols-2">
-                          <div>
-                            <p className="text-sm font-bold">썸네일 글꼴</p>
-                            <div className="mt-2 flex flex-wrap gap-1.5" role="radiogroup" aria-label="썸네일 글꼴">
-                              {COVER_FONTS.map((font) => (
-                                <button
-                                  key={font}
-                                  type="button"
-                                  role="radio"
-                                  aria-checked={project.style.coverFont === font}
-                                  onClick={() => editor.change("style", (s) => ({ ...s, coverFont: font }))}
+                                  onClick={() => scenes[0] && updateScene(scenes[0].id, { caption: text })}
                                   className={cx(
-                                    "rounded-lg border px-3 py-1.5 text-xs font-semibold transition",
-                                    project.style.coverFont === font ? "border-accent bg-accent text-white" : "border-line bg-surface hover:border-accent/40",
+                                    "whitespace-pre-line rounded-xl border px-3 py-2 text-left text-sm font-bold leading-snug transition",
+                                    on ? "border-accent bg-accent/10 text-fg ring-2 ring-accent" : "border-line bg-surface hover:border-accent",
                                   )}
                                 >
-                                  {COVER_FONT_LABELS[font]}
+                                  {text}
                                 </button>
-                              ))}
-                            </div>
+                              );
+                            })}
                           </div>
-                          {/* 메이 12/15 「둘째 줄 색은 첫 줄 색 아래에」: 두 색을 한 칸에 위아래로 */}
-                          <div className="space-y-4">
-                            <div>
-                              <p className="text-sm font-bold">첫 줄 색</p>
-                              <div className="mt-2 flex items-center gap-1.5" role="radiogroup" aria-label="썸네일 첫 줄 색">
-                                {MAY_LINE_COLORS.map((color) => (
-                                  <button
-                                    key={color}
-                                    type="button"
-                                    role="radio"
-                                    aria-checked={project.style.coverLineColor === color}
-                                    aria-label={color}
-                                    onClick={() => editor.change("style", (s) => ({ ...s, coverLineColor: color }))}
-                                    className={cx(
-                                      "size-7 rounded-full border-2 transition",
-                                      project.style.coverLineColor === color ? "border-fg" : "border-white shadow",
-                                    )}
-                                    style={{ background: color }}
-                                  />
-                                ))}
-                                <input
-                                  type="color"
-                                  aria-label="첫 줄 색 직접 고르기"
-                                  value={project.style.coverLineColor}
-                                  onChange={(e) => editor.change("style", (s) => ({ ...s, coverLineColor: e.target.value.toUpperCase() }))}
-                                  className="size-7 cursor-pointer rounded-full border border-line bg-transparent"
-                                />
-                              </div>
-                            </div>
-                            <div>
-                              <p className="text-sm font-bold">둘째 줄 색</p>
-                              <div className="mt-2 flex items-center gap-1.5" role="radiogroup" aria-label="썸네일 둘째 줄 색">
-                                {MAY_LINE_COLORS.map((color) => (
-                                  <button
-                                    key={color}
-                                    type="button"
-                                    role="radio"
-                                    aria-checked={project.style.coverLine2Color === color}
-                                    aria-label={color}
-                                    onClick={() => editor.change("style", (s) => ({ ...s, coverLine2Color: color }))}
-                                    className={cx(
-                                      "size-7 rounded-full border-2 transition",
-                                      project.style.coverLine2Color === color ? "border-fg" : "border-white shadow",
-                                    )}
-                                    style={{ background: color }}
-                                  />
-                                ))}
-                                <input
-                                  type="color"
-                                  aria-label="둘째 줄 색 직접 고르기"
-                                  value={project.style.coverLine2Color}
-                                  onChange={(e) => editor.change("style", (s) => ({ ...s, coverLine2Color: e.target.value.toUpperCase() }))}
-                                  className="size-7 cursor-pointer rounded-full border border-line bg-transparent"
-                                />
-                              </div>
-                            </div>
-                          </div>
-                          <p className="text-[11px] text-muted sm:col-span-2">처음엔 두 줄 다 흰색이에요. 글자가 넘치면 150px에서 4px씩 줄여 최소 110px까지 맞춰요.</p>
-                        </div>
+                        </>
                       ) : null}
-                      <div className="mt-6 flex items-center justify-between gap-3">
-                        <p className="text-sm font-bold">썸네일 문구</p>
+                      <div className="mt-5 flex items-center justify-between gap-3">
+                        <p className="text-sm font-bold">썸네일 문구 직접 고치기</p>
                         <button
                           type="button"
                           onClick={() => void writeCover()}
@@ -628,7 +519,6 @@ export function VideoEditorDialog({
                           {coverWriting ? "쓰는 중…" : "AI로 썸네일 문구 쓰기"}
                         </button>
                       </div>
-                      <p className="mt-1 text-xs text-muted">2줄, 숫자·소구점이 앞에 오면 프로필 격자에서 잘 보여요. 자막과 따로예요.</p>
                       {scenes[0] ? (
                         <textarea
                           aria-label="썸네일 문구"
@@ -636,19 +526,8 @@ export function VideoEditorDialog({
                           rows={2}
                           maxLength={60}
                           onChange={(e) => updateScene(scenes[0].id, { caption: e.target.value })}
-                          className="mt-3 w-full resize-none rounded-xl border border-line bg-surface-2 px-3 py-2 font-display text-lg leading-snug font-extrabold outline-none focus:border-accent"
+                          className="mt-2 w-full resize-none rounded-xl border border-line bg-surface-2 px-3 py-2 font-display text-lg leading-snug font-extrabold outline-none focus:border-accent"
                         />
-                      ) : null}
-                      {render.carouselFiles.length ? (
-                        <>
-                          <p className="mt-5 text-sm font-bold">캐러셀 {render.carouselFiles.length}장</p>
-                          <div className="mt-2 flex gap-2 overflow-x-auto">
-                            {render.carouselFiles.map((f) => (
-                              // eslint-disable-next-line @next/next/no-img-element -- rendered output served by our own API
-                              <img key={f} src={projectFileUrl(project.id, f, render.finishedAt)} alt="" className="h-28 rounded-lg" />
-                            ))}
-                          </div>
-                        </>
                       ) : null}
                     </div>
                   </div>
@@ -741,8 +620,97 @@ function ClipTrim({
   );
 }
 
+/** 쇼핑 컷 하나의 쓰는 구간: 카드 → 큰 화면에서 고치고 닫으면 저장 (편집 단계 「✂ 쓰는 구간」과 같은 서버 기능) */
+function ShopCutTrim({
+  projectId,
+  index,
+  src,
+  poster,
+  clipSec,
+  start,
+  end,
+  label,
+  run,
+}: {
+  projectId: string;
+  index: number;
+  src: string;
+  poster: string;
+  clipSec: number;
+  start: number;
+  end: number;
+  label: string;
+  run: StepProps["editor"]["run"];
+}) {
+  const [range, setRange] = useState<{ start: number; end: number } | null>(null);
+  // 되돌리기 (메이 12/28): 바꾸기 전 구간을 기억해 두고 한 번 누르면 그 구간으로 돌아감
+  const [prev, setPrev] = useState<{ start: number; end: number } | null>(null);
+  async function apply(r: { start: number; end: number }) {
+    await run(() => api<{ project: Project }>(`/api/projects/${projectId}/shop/cut-range`, { method: "POST", json: { index, clipStart: r.start, clipEnd: r.end } }));
+  }
+  async function save() {
+    const r = range;
+    setRange(null);
+    if (!r || (Math.abs(r.start - start) < 0.01 && Math.abs(r.end - end) < 0.01)) return;
+    try {
+      await apply(r);
+      setPrev({ start, end });
+      toast.success(`${label.split(" · ")[0]} 쓰는 구간을 바꿨어요.`);
+    } catch (error) {
+      toast.error(errorMessage(error));
+    }
+  }
+  async function undo() {
+    if (!prev) return;
+    try {
+      await apply(prev);
+      setPrev(null);
+      toast.success("전 구간으로 되돌렸어요.");
+    } catch (error) {
+      toast.error(errorMessage(error));
+    }
+  }
+  return (
+    <div className="mt-2 flex items-center gap-3 rounded-xl border border-line bg-surface-2 p-2.5">
+      <button type="button" onClick={() => setRange({ start, end })} className="shrink-0" aria-label={`${label} 쓰는 구간 고르기`}>
+        <video src={`${src}#t=${start}`} poster={poster || undefined} preload="metadata" muted playsInline className="h-24 w-[54px] rounded-md bg-black object-cover" />
+      </button>
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
+        <span className="truncate text-xs font-semibold text-muted">{label}</span>
+        <span className="tabular text-sm font-bold text-fg">{`${start.toFixed(1)}~${end.toFixed(1)}초 쓰기`}</span>
+        <div className="flex flex-wrap gap-2 text-xs">
+          <button type="button" onClick={() => setRange({ start, end })} className="rounded-full bg-accent px-3 py-1.5 font-bold text-white">
+            ✂ 쓰는 구간 보기·고치기
+          </button>
+          {prev ? (
+            <button type="button" onClick={() => void undo()} className="rounded-full border border-line bg-surface px-3 py-1.5 font-semibold text-muted hover:text-fg">
+              ↩ 되돌리기
+            </button>
+          ) : null}
+        </div>
+      </div>
+      {range ? (
+        <ClipTrimSheet
+          src={src}
+          poster={poster}
+          clipSec={clipSec}
+          start={range.start}
+          end={range.end}
+          trimmed
+          noFull
+          label={label}
+          onChange={(r) =>
+            setRange((t) => (t ? { ...t, ...(r.clipStartSec !== undefined ? { start: r.clipStartSec } : {}), ...(r.clipEndSec !== undefined ? { end: r.clipEndSec || clipSec } : {}) } : t))
+          }
+          onClose={() => void save()}
+        />
+      ) : null}
+    </div>
+  );
+}
+
 /** The big trim screen: the clip large, thick bars with big handles, 0.1 s − + buttons, and a play of the kept part. */
-function ClipTrimSheet({
+export function ClipTrimSheet({
   src,
   poster,
   clipSec,
@@ -752,6 +720,7 @@ function ClipTrimSheet({
   label,
   onChange,
   onClose,
+  noFull,
 }: {
   src: string;
   poster: string;
@@ -759,11 +728,16 @@ function ClipTrimSheet({
   start: number;
   end: number;
   trimmed: boolean;
+  /** 쇼핑은 「전체 쓰기」 버튼 없음 (메이 12/28) — 원본 소스 영상 전체가 한 컷에 들어가면 안 됨 */
+  noFull?: boolean;
   label: string;
   onChange: (range: { clipStartSec?: number; clipEndSec?: number }) => void;
   onClose: () => void;
 }) {
   const video = useRef<HTMLVideoElement>(null);
+  // 되돌리기 (메이 12/28 「지금 켠 화면에서 되돌리기 버튼」): 이 화면을 열었을 때의 구간으로
+  const [initial] = useState({ start, end });
+  const changed = Math.abs(initial.start - start) > 0.01 || Math.abs(initial.end - end) > 0.01;
   const [now, setNow] = useState(start);
   const [playing, setPlaying] = useState(false);
   const show = (sec: number) => {
@@ -862,7 +836,21 @@ function ClipTrimSheet({
           <button type="button" onClick={playKept} className="flex-1 rounded-full bg-accent py-2.5 text-sm font-bold text-white">
             {playing ? "■ 멈추기" : "▶ 쓰는 구간 보기"}
           </button>
-          {trimmed ? (
+          {/* 늘 보이게, 바꾼 게 없으면 흐리게 (메이 12/28 「왜 캐리어 바퀴에는 안 나와」) */}
+          {
+            <button
+              type="button"
+              disabled={!changed}
+              onClick={() => {
+                show(initial.start);
+                onChange({ clipStartSec: initial.start <= 0.05 ? 0 : initial.start, clipEndSec: initial.end >= clipSec - 0.05 ? 0 : initial.end });
+              }}
+              className="rounded-full border border-line px-4 py-2.5 text-sm font-semibold text-muted disabled:opacity-40"
+            >
+              ↩ 되돌리기
+            </button>
+          }
+          {trimmed && !noFull ? (
             <button type="button" onClick={() => onChange({ clipStartSec: 0, clipEndSec: 0 })} className="rounded-full border border-line px-4 py-2.5 text-sm font-semibold text-muted">
               전체 쓰기
             </button>

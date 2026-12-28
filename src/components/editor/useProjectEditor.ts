@@ -7,7 +7,7 @@ import type { MaskedSettings } from "@/lib/settings-view";
 import type { Project, ProjectPatch } from "@/lib/types";
 
 export type SaveState = "idle" | "saving" | "saved" | "error";
-type EditableKey = "title" | "hookAngle" | "product" | "style" | "voice" | "copy" | "scenes" | "assets" | "carousel";
+type EditableKey = "title" | "hookAngle" | "product" | "style" | "voice" | "copy" | "scenes" | "assets" | "carousel" | "shop";
 type Updater<T> = T | ((prev: T) => T);
 
 const AUTOSAVE_DELAY_MS = 700;
@@ -39,6 +39,13 @@ function toPatch(project: Project, keys: Iterable<EditableKey>): ProjectPatch {
       const style = { ...project.style };
       delete style.bgmFile;
       patch.style = style;
+    } else if (key === "shop" && project.shop) {
+      const { step, speaker, productUrl, productFacts, priceToday, scriptPick, thumbPick, textMode, confirmed, ref, sources } = project.shop;
+      patch.shop = {
+        step, speaker, productUrl, productFacts, priceToday, scriptPick, thumbPick, textMode, confirmed,
+        ref: { info: ref.info },
+        sources: sources.map((src) => ({ id: src.id, picked: src.picked, off: src.scenes.filter((c) => c.off).map((c) => c.id) })),
+      };
     } else Object.assign(patch, { [key]: project[key] });
   }
   return patch;
