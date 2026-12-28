@@ -144,7 +144,7 @@ JSON 하나만:
   if (list.length < 3) throw new Error("대본을 다 받지 못했어요. 한 번 더 눌러 주세요.");
   // 메이 12/29 「대본이 왜 테스트보다 이상하게 나오지?」→「제미나이로 나오게 해줘」: 웹은 제미나이가 쓴다(시험판은 Claude Code).
   // 제미나이 첫 답은 말이 안 이어지는 문장·5안 같은 순서 되풀이가 잦아서, 한 번 더 읽고 고쳐 쓰게 한다. 실패하면 첫 답 그대로.
-  if (!ss.viaClaudeCode) {
+  if (!(ss as { viaClaudeCode?: boolean }).viaClaudeCode) {
     const fixed = await reviewScripts(ss, shop, list).catch((error: unknown) => {
       console.error("[shop] script review failed — first drafts kept", error);
       return null;
