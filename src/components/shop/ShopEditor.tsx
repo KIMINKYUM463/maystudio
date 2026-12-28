@@ -1671,7 +1671,7 @@ function SourcesStep({ project, editor, settings, setShop }: ShopStepProps) {
       let sources = shop.sources;
       if (!shop.ref.coverFile) {
         // 레퍼 첫 화면이 없으면 거르기 없이 예전처럼
-      } else if (waiting.some((s) => s.coverUrl && s.coverScore === undefined)) {
+      } else if (waiting.some((s) => s.coverUrl && s.coverV !== 2)) {
         setProgress("썸네일로 같은 제품 고르는 중");
         // 썸네일 거르기가 실패해도 멈추지 않고 거르기 없이 이어 간다 (메이 12/28 「원본 찾기 했는데 아무것도 안 됨」)
         try {

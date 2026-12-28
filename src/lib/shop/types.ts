@@ -123,6 +123,8 @@ export const shopSourceSchema = z.object({
   coverWhy: z.string().max(120).optional(),
   /** 썸네일이 레퍼 제품과 얼마나 똑같은지 0~100 (메이 12/29 — 원본 찾기를 이 순서로) */
   coverScore: z.number().min(0).max(100).optional(),
+  /** 썸네일 판정 방식 번호 — 2 = 생김새 3가지로 보는 판정(12/29). 예전 판정은 다시 본다. */
+  coverV: z.number().optional(),
   /** 한국 계정·한국어 영상 → 후보에서 뺌 */
   korean: z.boolean().optional(),
   /** 문제 장면용 (메이 12/27): 다른 상품이어도 되고, 대본이 문제를 말하는 줄에만 쓴다 */
