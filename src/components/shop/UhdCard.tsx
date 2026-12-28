@@ -12,6 +12,8 @@ import type { ProjectEditor } from "@/components/editor/useProjectEditor";
  * 4K 화질 올리기 (메이 12/28 「원더홈처럼」): 자막 없는 화면 → Vmake 4K → 4K 위에 자막을 새로 그림.
  * 완성본(1080) 아래에 둔다. 누를 때만 돈다(Vmake 크레딧).
  */
+const IS_WEB = process.env.NEXT_PUBLIC_MAYSTUDIO_WEB === "1";
+
 export function UhdCard({ project, editor, fileBase }: { project: Project; editor: ProjectEditor; fileBase: string }) {
   const uhd = project.shop?.uhd;
   const running = uhd?.status === "running";
@@ -52,6 +54,8 @@ export function UhdCard({ project, editor, fileBase }: { project: Project; edito
         }
       />
       {running ? <p className="text-sm text-muted">{uhd?.step || "만드는 중…"} · 다 되면 여기에 나와요.</p> : null}
+      {/* 웹판은 이 탭 안에서 만든다 — 닫거나 새로고침하면 멈춤 (메이 12/29) */}
+      {running && IS_WEB ? <p className="text-sm font-semibold text-danger">다 될 때까지 이 탭을 닫거나 새로고침하지 마세요. 5분쯤 걸려요.</p> : null}
       {uhd?.status === "error" ? <p className="text-sm text-danger">4K로 못 만들었어요: {uhd.error}</p> : null}
       {stale ? <p className="text-sm text-danger">완성본을 다시 만들었어요. 4K도 다시 만들어야 같은 영상이 돼요.</p> : null}
       {url ? (
