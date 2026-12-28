@@ -145,7 +145,7 @@ JSON 하나만:
   // 메이 12/29 「대본이 왜 테스트보다 이상하게 나오지?」→「제미나이로 나오게 해줘」: 웹은 제미나이가 쓴다(시험판은 Claude Code).
   // 제미나이 첫 답은 말이 안 이어지는 문장·5안 같은 순서 되풀이가 잦아서, 한 번 더 읽고 고쳐 쓰게 한다. 실패하면 첫 답 그대로.
   if (!(ss as { viaClaudeCode?: boolean }).viaClaudeCode) {
-    const fixed = await reviewScripts(ss, shop, list).catch((error: unknown) => {
+    const fixed = await reviewScripts(ss, shop, list, speaker).catch((error: unknown) => {
       console.error("[shop] script review failed — first drafts kept", error);
       return null;
     });
@@ -164,8 +164,8 @@ JSON 하나만:
 }
 
 /** 제미나이 대본 5안 고쳐 쓰기 (메이 12/29). 채널·틀은 그대로, 문장만 자연스럽게. */
-async function reviewScripts(settings: ReturnType<typeof scriptSettings>, shop: Shop, drafts: Array<Record<string, unknown>>) {
-  const system = "너는 한국 인스타 쇼핑 릴스 대본을 고치는 편집자야. 실제로 이 물건을 써 본 사람이 친구에게 말하듯 자연스러운 한국어로 고친다.";
+async function reviewScripts(settings: ReturnType<typeof scriptSettings>, shop: Shop, drafts: Array<Record<string, unknown>>, speaker: string) {
+  const system = "너는 한국 인스타 쇼핑 릴스 대본을 고치는 편집자야. 각 안의 채널 말투(해설자·나·친구·가족 이야기)는 살린 채, 사람이 실제로 하는 자연스러운 한국어로 고친다.";
   const user = `아래 대본 5안을 하나씩 소리 내어 읽는다고 생각하고 고쳐 써.
 
 # 레퍼 나레이션 (소구점 순서 참고용, 문장은 베끼지 말 것)
@@ -177,7 +177,11 @@ ${shop.ref.transcript}
 3. 실제로 할 법한 행동·말만. 어색한 낱말·직역 같은 말("당겨주기만 하면", "싹 마실 수 있더라고요", "주목!")은 사람이 실제로 하는 말로 바꾼다.
 4. 5안이 같은 소구점을 같은 순서·같은 표현으로 되풀이하지 않게. 레퍼의 비유 표현(예: "화장품 팩트처럼")은 5안 중 2안까지만, 나머지는 다른 말로.
 5. 소구점·숫자·사실은 원래 대본에 있던 것만. 새 사실을 지어내지 않는다.
-6. 각 안의 채널·틀(formula)·문장 수·길이(±15자)·끝말 모양·마지막 문장의 댓글 요청과 작은따옴표 키워드(2글자 이하)는 그대로 둔다. 여성 화자 말투(~예요·~더라고요·~거든요) 유지, "~습니다" 금지.
+6. 각 안의 채널·틀(formula)·문장 수·길이(±15자)·끝말 모양·마지막 문장의 댓글 요청과 작은따옴표 키워드(2글자 이하)는 그대로 둔다. ${
+    /남성/.test(speaker)
+      ? "남성 화자: 각 안은 그 채널 말투 그대로 둔다 — 해설자 말투(「~입니다」「~해 버립니다」「~겠네요」)는 해설자 그대로, 여성 말투(~예요·~더라고요)로 바꾸지 않는다. 「언니」「여자들」「엄마인 저」 같은 말 금지, 가족은 아내·아이로."
+      : "여성 화자 말투(~예요·~더라고요·~거든요) 유지, \"~습니다\" 금지."
+  }
 7. 이미 자연스러운 문장은 건드리지 않는다.
 
 # 대본 5안
