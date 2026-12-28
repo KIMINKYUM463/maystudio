@@ -1674,7 +1674,7 @@ function SourcesStep({ project, editor, settings, setShop }: ShopStepProps) {
       let sources = shop.sources;
       if (!shop.ref.coverFile) {
         // 레퍼 첫 화면이 없으면 거르기 없이 예전처럼
-      } else if (waiting.some((s) => s.coverUrl && s.coverSame === undefined)) {
+      } else if (waiting.some((s) => s.coverUrl && s.coverScore === undefined)) {
         setProgress("썸네일로 같은 제품 고르는 중");
         // 썸네일 거르기가 실패해도 멈추지 않고 거르기 없이 이어 간다 (메이 12/28 「원본 찾기 했는데 아무것도 안 됨」)
         try {
@@ -1710,6 +1710,8 @@ function SourcesStep({ project, editor, settings, setShop }: ShopStepProps) {
           (a, b) =>
             Number(b.coverSame === true || sameTemplate(b.title)) -
               Number(a.coverSame === true || sameTemplate(a.title)) ||
+            // 메이 12/29 「레퍼원본찾기에 원본소스를 두고 다른걸 3개 받았어」: 썸네일이 레퍼와 더 똑같은 것부터
+            (b.coverScore ?? 50) - (a.coverScore ?? 50) ||
             brandHit(b) - brandHit(a) ||
             (b.likes ?? 0) - (a.likes ?? 0),
         )
