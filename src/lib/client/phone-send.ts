@@ -1,11 +1,13 @@
 /**
  * 메이 12/26 「컴퓨터에 받은 영상을 폰으로 옮기는 걸 어려워해」: PC 화면에 QR → 휴대폰이 찍으면 PC 브라우저가 영상을 휴대폰으로 바로 보낸다.
  * 영상은 어디에도 올리지 않는다(브라우저끼리 WebRTC). 서로 찾는 신호만 사이트의 Supabase 실시간 방송(Realtime broadcast)으로 주고받는다.
- * 웹사이트판에만 있다(NEXT_PUBLIC_SUPABASE_URL·ANON_KEY).
+ * 웹사이트판에만 있다.
  */
 
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
-const ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
+// 메이 12/29: 예전 수파베이스(다른 사람 계정)가 용량 초과로 막혀서 메이 수파베이스로. 이 키는 브라우저에 공개돼도 되는 공개용 키다
+// (사이트 설정 값을 메이가 바꿀 수 없어서 코드에 둔다).
+const SUPABASE_URL = "https://uamnpgwbtshmosrjvqpx.supabase.co";
+const ANON = "sb_publishable_nt5k6FlIednMb3wPO2ea6Q_cYVZhyor";
 const ICE: RTCIceServer[] = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }];
 const CHUNK = 64 * 1024;
 
