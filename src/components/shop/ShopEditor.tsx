@@ -37,6 +37,7 @@ import {
   textOnlyExclude,
 } from "@/lib/shop/cuts";
 import { findJumps, STILL_MOTION } from "@/lib/client/jump-check";
+import { fillFrameFor } from "@/lib/client/letterbox";
 import {
   SHOP_STEPS,
   type Shop,
@@ -3178,6 +3179,58 @@ function EditStepShop({ project, editor, settings, setShop }: ShopStepProps) {
       toast.error(errorMessage(error));
     }
   }
+  /** 메이 12/29 「가로 화면 영상은 위아래가 안 맞는데 꽉 채우는 버튼」: 위아래 검은 띠가 있는 컷만 꽉 차게 확대 (브라우저, 무료) */
+  async function fillBars() {
+    setBusy("fillBars");
+    try {
+      const files = new Map<string, File>();
+      let done = 0;
+      let kept = 0;
+      for (let i = 0; i < shop.cuts.length; i++) {
+        const c = shop.cuts[i];
+        if (c.joinPrev) continue; // 묶음은 첫 컷 확대를 같이 쓴다
+        if (c.zoom && c.zoom > 1.001) {
+          kept++;
+          continue; // 손으로 맞춘 건 그대로
+        }
+        const src = shop.sources.find((x) => x.id === c.sourceId);
+        const erased = c.erasedFile && shop.textMode === "vmake";
+        const rel = erased ? c.erasedFile! : src?.file;
+        if (!rel) continue;
+        const a = erased ? 0 : c.clipStart;
+        const b = erased
+          ? (c.erasedSec ?? c.clipEnd - c.clipStart)
+          : Math.max(a + 0.2, c.clipEnd);
+        let file = files.get(rel);
+        if (!file) {
+          file = await fileOf(project.id, rel);
+          files.set(rel, file);
+        }
+        const fit = await fillFrameFor(file, [
+          a + 0.1,
+          (a + b) / 2,
+          Math.max(a + 0.1, b - 0.15),
+        ]).catch(() => null);
+        if (!fit) continue;
+        await setFrame(i, fit.zoom, fit.panX, fit.panY);
+        done++;
+      }
+      if (done)
+        toast.success(
+          `컷 ${done}개의 위아래 검은 띠를 꽉 차게 채웠어요. 마음에 안 들면 그 컷의 %를 눌러 되돌리세요.${kept ? ` (직접 확대한 ${kept}개는 그대로 뒀어요)` : ""}`,
+        );
+      else
+        toast.success(
+          kept
+            ? `위아래 검은 띠가 있는 컷이 없어요. (직접 확대한 ${kept}개는 그대로 뒀어요)`
+            : "위아래 검은 띠가 있는 컷이 없어요.",
+        );
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setBusy("");
+    }
+  }
   async function mergeCut(index: number) {
     setBusy(`c${index}`);
     try {
@@ -3488,18 +3541,32 @@ function EditStepShop({ project, editor, settings, setShop }: ShopStepProps) {
             title="컷마다 장면"
             description="문장과 안 맞는 장면은 바꿔 주세요. ⠿ 를 끌면 순서 바꾸기 · 컷 사이에 마우스를 올리면 + 합치기 · 자막 글자 사이를 누르고 Enter 하면 나누기."
             action={
-              // 메이 12/28 「컷 목록 제일 상단에, 컷마다 말고 전체 점검」: 모든 컷을 프레임마다 다시 봐서(브라우저, 무료) 튀는 곳을 피해 구간을 옮긴다
-              <Button
-                size="sm"
-                variant="secondary"
-                loading={busy === "jumpsAll"}
-                disabled={Boolean(busy)}
-                onClick={() => void cutJumps()}
-              >
-                {busy === "jumpsAll"
-                  ? "전체 컷 점검 중"
-                  : "✂ 튀는 장면 전체 점검"}
-              </Button>
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  loading={busy === "fillBars"}
+                  disabled={Boolean(busy)}
+                  onClick={() => void fillBars()}
+                  title="위아래가 검은 가로 화면 영상을 세로 화면에 꽉 차게 키워요 (무료)"
+                >
+                  {busy === "fillBars"
+                    ? "검은 띠 찾는 중"
+                    : "↕ 위아래 꽉 채우기"}
+                </Button>
+                {/* 메이 12/28 「컷 목록 제일 상단에, 컷마다 말고 전체 점검」: 모든 컷을 프레임마다 다시 봐서(브라우저, 무료) 튀는 곳을 피해 구간을 옮긴다 */}
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  loading={busy === "jumpsAll"}
+                  disabled={Boolean(busy)}
+                  onClick={() => void cutJumps()}
+                >
+                  {busy === "jumpsAll"
+                    ? "전체 컷 점검 중"
+                    : "✂ 튀는 장면 전체 점검"}
+                </Button>
+              </div>
             }
           />
           <ol className="flex flex-col gap-2">
@@ -4211,7 +4278,7 @@ function CutFrameThumb({
   const clamp = (v: number, z: number) =>
     Math.min(lim(z), Math.max(-lim(z), v));
   const setZoom = (z: number) => {
-    const nz = Math.round(Math.min(3, Math.max(1, z)) * 100) / 100;
+    const nz = Math.round(Math.min(3.6, Math.max(1, z)) * 100) / 100;
     const next = { z: nz, x: clamp(f.x, nz), y: clamp(f.y, nz) };
     setF(next);
     onCommit(next.z, next.x, next.y);
@@ -4320,7 +4387,7 @@ function CutFrameThumb({
         <button
           type="button"
           onClick={() => setZoom(f.z + 0.1)}
-          disabled={f.z >= 3}
+          disabled={f.z >= 3.6}
           className="h-6 w-6 rounded border border-line font-bold disabled:opacity-30"
           title="크게"
         >

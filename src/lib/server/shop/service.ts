@@ -1385,8 +1385,9 @@ export async function setCutFrame(projectId: string, index: number, zoom: number
     const shop = shopOf(p);
     if (!shop.cuts[index]) throw new BadRequestError("컷을 찾지 못했어요.");
     index = chainHead(shop.cuts, index);
-    const z = Math.min(3, Math.max(1, Number.isFinite(zoom) ? zoom : 1));
-    const lim = (z - 1) / 2;
+    // 메이 12/29 「위아래 꽉 채우기」: 16:9 가로 화면이 든 세로 영상은 약 3.2배가 필요해서 3 → 3.6
+    const z = Math.min(3.6, Math.max(1, Number.isFinite(zoom) ? zoom : 1));
+    const lim = Math.min(1, (z - 1) / 2);
     const clamp = (v: number) => Math.round(Math.min(lim, Math.max(-lim, Number.isFinite(v) ? v : 0)) * 1000) / 1000;
     const cuts = shop.cuts.map((c, i) =>
       i === index ? (z <= 1.001 ? { ...c, zoom: undefined, panX: undefined, panY: undefined } : { ...c, zoom: Math.round(z * 100) / 100, panX: clamp(panX), panY: clamp(panY) }) : c,
