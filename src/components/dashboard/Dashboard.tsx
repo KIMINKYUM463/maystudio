@@ -372,9 +372,7 @@ export function Dashboard() {
                   project={p}
                   number={numberOf.get(p.id) ?? 0}
                   recent={recentIds.has(p.id)}
-                  busy={creating === p.id}
                   onRemove={() => remove(p)}
-                  onDuplicate={() => create(p.id, { duplicateOf: p.id })}
                   onUpdated={replace}
                 />
               ))}

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { StatusBadge } from "@/components/StatusBadge";
 import { toast } from "@/components/toast";
-import { Button, cx } from "@/components/ui";
+import { cx } from "@/components/ui";
 import { api, errorMessage, projectFileUrl } from "@/lib/client/api";
 import { clickRate, formatRate, funnelAdvice } from "@/lib/funnel";
 import type { Project } from "@/lib/types";
@@ -20,9 +20,7 @@ export function ProjectCard({
   project: p,
   number,
   recent,
-  busy,
   onRemove,
-  onDuplicate,
   onUpdated,
 }: {
   project: ProjectSummary;
@@ -30,9 +28,7 @@ export function ProjectCard({
   number: number;
   /** One of the newest projects: gets a "최근" sticker and an accent ring. */
   recent: boolean;
-  busy: boolean;
   onRemove: () => void;
-  onDuplicate: () => void;
   onUpdated: (project: Project) => void;
 }) {
   const cover = coverUrl(p);
@@ -111,9 +107,6 @@ export function ProjectCard({
           </div>
         </div>
         {advice ? <p className={cx(advice.tone === "warning" ? "text-warning" : "text-success")}>{advice.text}</p> : null}
-        <Button size="sm" onClick={onDuplicate} loading={busy} disabled={busy || p.scenes.length === 0}>
-          훅만 바꿔 다시 만들기
-        </Button>
       </div>
       <button
         type="button"
