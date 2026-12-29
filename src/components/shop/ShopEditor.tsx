@@ -2628,7 +2628,7 @@ function SourcesStep({ project, editor, settings, setShop }: ShopStepProps) {
                   src.korean && "opacity-50",
                 )}
               >
-                <CoverImg url={src.coverUrl} />
+                <CoverImg url={src.coverUrl} platform={src.platform} />
                 <div className="p-2 text-xs">
                   <p className="line-clamp-2 font-semibold">
                     {src.title || "(제목 없음)"}
@@ -3942,36 +3942,42 @@ function StyleStepShop({
  * 에러 없이 응답을 안 주고 멈출 때가 있어 onError 만으론 못 잡는다 → 4초 안에 안 뜨면 이미지 중계 서버로 바꾸고,
  * 그것도 안 되면 빈칸에 글자.
  */
-function CoverImg({ url }: { url?: string }) {
-  const [stage, setStage] = useState<"direct" | "relay" | "fail">("direct");
+type CoverStage = "direct" | "relay" | "site" | "fail";
+const nextCoverStage = (s: CoverStage): CoverStage => (s === "direct" ? "relay" : s === "relay" ? "site" : "fail");
+
+function CoverImg({ url, platform }: { url?: string; platform?: string }) {
+  // 메이 12/29 「소스 고르기에 썸네일은 왜 못 불러온거야?」: 바로 받기가 느리고 이미지 중계(wsrv)도 일부 주소는 404 →
+  // 마지막으로 사이트 서버가 그 영상 사이트 머리글(Referer)을 붙여 대신 받는다.
+  const [stage, setStage] = useState<CoverStage>("direct");
   const [loaded, setLoaded] = useState(false);
-  const relay = url
-    ? `https://wsrv.nl/?url=${encodeURIComponent(url)}&w=360&output=jpg`
-    : "";
+  const src = !url
+    ? ""
+    : stage === "direct"
+      ? url
+      : stage === "relay"
+        ? `https://wsrv.nl/?url=${encodeURIComponent(url)}&w=360&output=jpg`
+        : `/api/shop-media?url=${encodeURIComponent(url)}${platform ? `&platform=${platform}` : ""}`;
   useEffect(() => {
     if (!url || loaded || stage === "fail") return;
-    const t = setTimeout(
-      () => setStage((s) => (s === "direct" ? "relay" : "fail")),
-      stage === "direct" ? 4000 : 10000,
-    );
+    const t = setTimeout(() => setStage(nextCoverStage), stage === "direct" ? 4000 : 10000);
     return () => clearTimeout(t);
   }, [url, loaded, stage]);
   if (!url || stage === "fail")
     return (
       <div className="flex aspect-[9/16] w-full items-center justify-center bg-surface-2 p-2 text-center text-xs text-faint">
-        {url ? "썸네일을 못 불러왔어요" : ""}
+        {url ? "썸네일을 못 불러왔어요 · 아래 \"원본\"을 눌러 확인해 주세요" : ""}
       </div>
     );
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
       key={stage}
-      src={stage === "direct" ? url : relay}
+      src={src}
       alt=""
       referrerPolicy="no-referrer"
       className="aspect-[9/16] w-full bg-surface-2 object-cover"
       onLoad={() => setLoaded(true)}
-      onError={() => setStage((s) => (s === "direct" ? "relay" : "fail"))}
+      onError={() => setStage(nextCoverStage)}
     />
   );
 }

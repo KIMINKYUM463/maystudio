@@ -39,7 +39,8 @@ export const GET = route(async (request: Request) => {
   }
   return new Response(body, {
     headers: {
-      "content-type": "video/mp4",
+      // 썸네일(그림)도 이 길로 받는다 (메이 12/29 「소스 고르기 썸네일을 못 불러왔어요」) — 그림이면 그 종류 그대로
+      "content-type": /^image\//.test(res.headers.get("content-type") ?? "") ? String(res.headers.get("content-type")) : "video/mp4",
       "x-total": String(Number.isFinite(total) ? total : start + body.byteLength),
       "cache-control": "no-store",
     },
