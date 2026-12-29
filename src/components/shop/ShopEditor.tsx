@@ -3952,18 +3952,37 @@ function CoverImg({ url, platform }: { url?: string; platform?: string }) {
   // 마지막으로 사이트 서버가 그 영상 사이트 머리글(Referer)을 붙여 대신 받는다.
   const [stage, setStage] = useState<CoverStage>("direct");
   const [loaded, setLoaded] = useState(false);
+  // 사이트 서버 길은 <img> 로 부르면 화면 안 서버로 가서 실패한다 → 화면 fetch 로 받아 그림 주소(blob)로 바꾼다.
+  const [siteSrc, setSiteSrc] = useState("");
+  useEffect(() => {
+    if (stage !== "site" || !url) return;
+    let alive = true;
+    let made = "";
+    fetch(`/api/shop-media?url=${encodeURIComponent(url)}${platform ? `&platform=${platform}` : ""}`)
+      .then(async (r) => {
+        if (!r.ok) throw new Error(String(r.status));
+        made = URL.createObjectURL(await r.blob());
+        if (alive) setSiteSrc(made);
+      })
+      .catch(() => alive && setStage("fail"));
+    return () => {
+      alive = false;
+      if (made) URL.revokeObjectURL(made);
+    };
+  }, [stage, url, platform]);
   const src = !url
     ? ""
     : stage === "direct"
       ? url
       : stage === "relay"
         ? `https://wsrv.nl/?url=${encodeURIComponent(url)}&w=360&output=jpg`
-        : `/api/shop-media?url=${encodeURIComponent(url)}${platform ? `&platform=${platform}` : ""}`;
+        : siteSrc;
   useEffect(() => {
     if (!url || loaded || stage === "fail") return;
     const t = setTimeout(() => setStage(nextCoverStage), stage === "direct" ? 4000 : 10000);
     return () => clearTimeout(t);
   }, [url, loaded, stage]);
+  if (stage === "site" && !siteSrc) return <div className="aspect-[9/16] w-full animate-pulse bg-surface-2" />;
   if (!url || stage === "fail")
     return (
       <div className="flex aspect-[9/16] w-full items-center justify-center bg-surface-2 p-2 text-center text-xs text-faint">
