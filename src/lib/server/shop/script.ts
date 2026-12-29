@@ -173,6 +173,18 @@ JSON 하나만:
     });
     if (fixed && fixed.length === list.length) list = fixed;
   }
+  // 메이 12/29 「2글자 넘으면 다시 쓰게 막아줘」: 댓글 키워드('…')가 3글자 이상인 안은 그 안만 다시 쓴다(한 번). 실패하면 그대로.
+  const longAt = list.map((s, k) => (longKeyword(String(s.text ?? "")) ? k : -1)).filter((k) => k >= 0);
+  if (longAt.length) {
+    const fixed = await fixKeywords(ss, longAt.map((k) => String(list[k].text ?? ""))).catch((error: unknown) => {
+      console.error("[shop] keyword fix failed", error);
+      return null;
+    });
+    longAt.forEach((k, j) => {
+      const t = fixed?.[j];
+      if (t && !longKeyword(t)) list[k] = { ...list[k], text: t };
+    });
+  }
   const male = /남성/.test(speaker);
   return list.map((s, k) => {
     const channel = typeof s.channel === "string" && guide.channels[s.channel] ? s.channel : channels[k] ?? "";
@@ -186,6 +198,24 @@ JSON 하나만:
       estSec: Math.round((spokenChars(text) / charsPerSec(guide.channels[channel] ?? "")) * 10) / 10,
     };
   });
+}
+
+/** 마지막 작은따옴표 키워드가 2글자를 넘나 (이모지 하나는 통과). 키워드가 없으면 false. */
+export function longKeyword(text: string): boolean {
+  const all = [...text.matchAll(/['‘’]([^'‘’]{1,20})['‘’]/g)];
+  const kw = all.at(-1)?.[1]?.trim();
+  if (!kw) return false;
+  return [...kw.replace(/\s/g, "")].length > 2;
+}
+
+/** 키워드만 2글자 안으로 바꿔 다시 쓰게 한다 — 나머지 문장은 그대로. */
+export async function fixKeywords(settings: ReturnType<typeof scriptSettings>, texts: string[]): Promise<string[]> {
+  const user = `아래 쇼핑 릴스 대본마다 마지막 문장의 댓글 키워드(작은따옴표 안 낱말)가 2글자를 넘는다. 키워드만 이 제품에 어울리는 2글자 이하 낱말로 바꾸고(예: '큐브', '커피', '바퀴'), 나머지 글자는 한 글자도 바꾸지 않는다. 키워드는 작은따옴표로 감싼 채 둔다.
+${texts.map((t, i) => `${i + 1}. ${t}`).join("\n")}
+
+JSON 하나만: { "scripts": ["고친 대본 1", "고친 대본 2"] }`;
+  const raw = extractJson(await callProvider(settings, "너는 대본의 댓글 키워드만 고치는 편집자야.", user)) as { scripts?: unknown[] };
+  return (raw.scripts ?? []).map((t) => String(t ?? "").replace(/\s+/g, " ").trim());
 }
 
 /** 남성 화자 대본에 남은 여성 화자 낱말을 바꾼다 (말하는 사람이 남편). */
