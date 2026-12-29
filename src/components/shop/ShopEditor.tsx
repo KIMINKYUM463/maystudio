@@ -1269,9 +1269,10 @@ type Chip = { platform: ShopPlatform; query: string };
 
 function SourcesStep({ project, editor, settings, setShop }: ShopStepProps) {
   const shop = project.shop!;
+  const [ownChips, setOwnChips] = useState<Chip[]>([]);
   const chips = useMemo<Chip[]>(() => {
     const k = shop.ref.keywords;
-    return [
+    const base: Chip[] = [
       ...k.en.slice(0, 3).flatMap((q) => [
         { platform: "tiktok" as const, query: q },
         { platform: "youtube" as const, query: q },
@@ -1285,7 +1286,28 @@ function SourcesStep({ project, editor, settings, setShop }: ShopStepProps) {
         .map((q) => ({ platform: "xiaohongshu" as const, query: q })),
       // 메이 12/28 「인스타 검색을 빼주라」: 인스타 검색어 단추 없음 (인스타 링크는 "링크로 넣기"로는 그대로 돼요)
     ];
-  }, [shop.ref.keywords]);
+    // 메이 12/29 「검색어 넣기로 넣으면 내가 넣은 검색어를 찾을 수 없어」: 직접 넣은 것·써 본 것도 단추로 보여 준다
+    const seen = new Set(base.map((c) => `${c.platform}|${c.query}`));
+    const extra: Chip[] = [];
+    for (const c of [
+      ...ownChips,
+      ...(shop.searches ?? []).map((x) => ({
+        platform: x.platform,
+        query: x.query,
+      })),
+    ]) {
+      const key = `${c.platform}|${c.query}`;
+      if (
+        !c.query ||
+        seen.has(key) ||
+        !["tiktok", "youtube", "douyin", "xiaohongshu"].includes(c.platform)
+      )
+        continue;
+      seen.add(key);
+      extra.push(c);
+    }
+    return [...base, ...extra];
+  }, [shop.ref.keywords, shop.searches, ownChips]);
   // 추천 검색어 (메이 12/28 「추천 검색어도 파란색으로 체크」 → 「틱톡은 하지 말고 지금은 더우인에서」):
   // 더우인 검색어 앞 2개를 처음부터 골라 둔다. 같은 상품 원본이 제일 많은 곳.
   const recommended = useMemo(
@@ -1424,6 +1446,7 @@ function SourcesStep({ project, editor, settings, setShop }: ShopStepProps) {
     }
   }
   const [own, setOwn] = useState("");
+  const [ownPf, setOwnPf] = useState<ShopPlatform | "auto">("auto");
   const [busy, setBusy] = useState("");
   const [filter, setFilter] = useState<ShopPlatform | "all">("all");
   const [link, setLink] = useState("");
@@ -2118,17 +2141,41 @@ function SourcesStep({ project, editor, settings, setShop }: ShopStepProps) {
             className={inputClass}
             value={own}
             onChange={(e) => setOwn(e.target.value)}
-            placeholder="직접 검색어 (중국어는 더우인, 그 밖은 틱톡에서 찾아요)"
+            placeholder="직접 검색어 (자동: 중국어는 더우인, 그 밖은 틱톡)"
           />
+          <select
+            className={cx(inputClass, "sm:w-36")}
+            value={ownPf}
+            onChange={(e) => setOwnPf(e.target.value as ShopPlatform | "auto")}
+            aria-label="찾을 곳"
+          >
+            <option value="auto">자동</option>
+            <option value="douyin">더우인</option>
+            <option value="xiaohongshu">샤오홍슈</option>
+            <option value="tiktok">틱톡</option>
+            <option value="youtube">유튜브</option>
+          </select>
           <Button
             disabled={!own.trim()}
             onClick={() => {
-              const k = keyOf({
-                platform: /[\u4e00-\u9fff]/.test(own) ? "douyin" : "tiktok",
+              const c: Chip = {
+                platform:
+                  ownPf !== "auto"
+                    ? ownPf
+                    : /[\u4e00-\u9fff]/.test(own)
+                      ? "douyin"
+                      : "tiktok",
                 query: own.trim(),
-              });
+              };
+              const k = keyOf(c);
+              setOwnChips((l) =>
+                l.some((x) => keyOf(x) === k) ? l : [...l, c],
+              );
               setChosen([...chosen.filter((x) => x !== k).slice(-1), k]);
               setOwn("");
+              toast.success(
+                `${PLATFORM_LABEL[c.platform]} 칸에 "${c.query}"를 넣고 골라 뒀어요.`,
+              );
             }}
           >
             검색어 넣기
@@ -3943,7 +3990,8 @@ function StyleStepShop({
  * 그것도 안 되면 빈칸에 글자.
  */
 type CoverStage = "direct" | "relay" | "site" | "fail";
-const nextCoverStage = (s: CoverStage): CoverStage => (s === "direct" ? "relay" : s === "relay" ? "site" : "fail");
+const nextCoverStage = (s: CoverStage): CoverStage =>
+  s === "direct" ? "relay" : s === "relay" ? "site" : "fail";
 
 function CoverImg({ url, platform }: { url?: string; platform?: string }) {
   // 메이 12/29 「소스 고르기에 썸네일은 왜 못 불러온거야?」: 바로 받기가 느리고 이미지 중계(wsrv)도 일부 주소는 404 →
@@ -3956,7 +4004,9 @@ function CoverImg({ url, platform }: { url?: string; platform?: string }) {
     if (stage !== "site" || !url) return;
     let alive = true;
     let made = "";
-    fetch(`/api/shop-media?url=${encodeURIComponent(url)}${platform ? `&platform=${platform}` : ""}`)
+    fetch(
+      `/api/shop-media?url=${encodeURIComponent(url)}${platform ? `&platform=${platform}` : ""}`,
+    )
       .then(async (r) => {
         if (!r.ok) throw new Error(String(r.status));
         made = URL.createObjectURL(await r.blob());
@@ -3977,14 +4027,18 @@ function CoverImg({ url, platform }: { url?: string; platform?: string }) {
         : siteSrc;
   useEffect(() => {
     if (!url || loaded || stage === "fail") return;
-    const t = setTimeout(() => setStage(nextCoverStage), stage === "direct" ? 4000 : 10000);
+    const t = setTimeout(
+      () => setStage(nextCoverStage),
+      stage === "direct" ? 4000 : 10000,
+    );
     return () => clearTimeout(t);
   }, [url, loaded, stage]);
-  if (stage === "site" && !siteSrc) return <div className="aspect-[9/16] w-full animate-pulse bg-surface-2" />;
+  if (stage === "site" && !siteSrc)
+    return <div className="aspect-[9/16] w-full animate-pulse bg-surface-2" />;
   if (!url || stage === "fail")
     return (
       <div className="flex aspect-[9/16] w-full items-center justify-center bg-surface-2 p-2 text-center text-xs text-faint">
-        {url ? "썸네일을 못 불러왔어요 · 아래 \"원본\"을 눌러 확인해 주세요" : ""}
+        {url ? '썸네일을 못 불러왔어요 · 아래 "원본"을 눌러 확인해 주세요' : ""}
       </div>
     );
   return (
