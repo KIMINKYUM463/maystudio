@@ -172,8 +172,8 @@ export const shopCutSchema = z.object({
   rate: z.number().min(0.3).max(3).default(1), // 메이 12/29: 길게 고른 구간은 3배까지
   /** 좌우 반전 */
   flip: z.boolean().optional(),
-  /** 화면 확대(1~3)·위치(화면 폭·높이 비율, 가운데 0) — 메이 12/28 「비율 안 맞는 영상 확대·드래그로 위치」 */
-  zoom: z.number().min(1).max(3).optional(),
+  /** 화면 확대(1~3.6, 12/29 위아래 꽉 채우기)·위치(화면 폭·높이 비율, 가운데 0) — 메이 12/28 「비율 안 맞는 영상 확대·드래그로 위치」 */
+  zoom: z.number().min(1).max(3.6).optional(),
   /** 앞 컷과 한 장면으로 이어 씀 (나레이션 문단이 바뀌는 곳 합치기) — 장면·구간·확대는 묶음 첫 컷이 정한다 */
   joinPrev: z.boolean().optional(),
   panX: z.number().min(-1).max(1).optional(),
@@ -192,7 +192,7 @@ export const shopCutSchema = z.object({
       clipEnd: z.number().min(0).max(3600),
       rate: z.number().min(0.3).max(3),
       flip: z.boolean().optional(),
-      zoom: z.number().min(1).max(3).optional(),
+      zoom: z.number().min(1).max(3.6).optional(),
       panX: z.number().min(-1).max(1).optional(),
       panY: z.number().min(-1).max(1).optional(),
       erasedFile: z.string().max(200).optional(),
