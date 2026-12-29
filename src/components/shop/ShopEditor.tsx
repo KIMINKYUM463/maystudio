@@ -1,5 +1,7 @@
 "use client";
 
+import { createPortal } from "react-dom";
+
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -3536,7 +3538,17 @@ function EditStepShop({ project, editor, settings, setShop }: ShopStepProps) {
         : null}
       {shop.cuts.length ? (
         <Card>
-          {zoom ? <ClipZoom clip={zoom} onClose={() => setZoom(null)} /> : null}
+          {zoom ? (
+            <ClipZoom
+              clip={zoom}
+              onClose={() => setZoom(null)}
+              onCommit={
+                zoom.index !== undefined
+                  ? (z, x, y) => void setFrame(zoom.index!, z, x, y)
+                  : undefined
+              }
+            />
+          ) : null}
           <SectionTitle
             title="컷마다 장면"
             description="문장과 안 맞는 장면은 바꿔 주세요. ⠿ 를 끌면 순서 바꾸기 · 컷 사이에 마우스를 올리면 + 합치기 · 자막 글자 사이를 누르고 Enter 하면 나누기."
@@ -3644,6 +3656,7 @@ function EditStepShop({ project, editor, settings, setShop }: ShopStepProps) {
                           rate: c.rate,
                           flip: c.flip,
                           label: `${i + 1}번 · ${c.text}`,
+                          index: i,
                           frame: c.zoom
                             ? { zoom: c.zoom, x: c.panX ?? 0, y: c.panY ?? 0 }
                             : undefined,
@@ -3675,6 +3688,7 @@ function EditStepShop({ project, editor, settings, setShop }: ShopStepProps) {
                           rate: c.rate,
                           flip: c.flip,
                           label: `${i + 1}번 · ${c.text}`,
+                          index: i,
                           frame: c.zoom
                             ? { zoom: c.zoom, x: c.panX ?? 0, y: c.panY ?? 0 }
                             : undefined,
@@ -4406,25 +4420,104 @@ type ZoomClip = {
   flip?: boolean;
   label: string;
   frame?: { zoom: number; x: number; y: number };
+  /** 편집 단계 컷 번호 — 있으면 크게 보기에서 확대·위치를 바꿀 수 있다 (메이 12/29 「화면 위치도 옮기게」) */
+  index?: number;
 };
 /** 컷 영상 크게 보기 (메이 12/28 「왼쪽 영상을 누르면 크게 보이게」) — 그 컷 구간만 반복 재생, 바깥·Esc 로 닫기 */
-function ClipZoom({ clip, onClose }: { clip: ZoomClip; onClose: () => void }) {
+function ClipZoom({
+  clip,
+  onClose,
+  onCommit,
+}: {
+  clip: ZoomClip;
+  onClose: () => void;
+  onCommit?: (zoom: number, x: number, y: number) => void;
+}) {
   const ref = useRef<HTMLVideoElement>(null);
+  const edit = Boolean(onCommit) && clip.index !== undefined;
+  const [f, setF] = useState({
+    z: clip.frame?.zoom ?? 1,
+    x: clip.frame?.x ?? 0,
+    y: clip.frame?.y ?? 0,
+  });
+  const lim = (z: number) => Math.min(1, (z - 1) / 2);
+  const clamp = (v: number, z: number) =>
+    Math.min(lim(z), Math.max(-lim(z), v));
+  // 빨리 여러 번 눌러도 앞서 옮긴 자리에서 이어 옮기게 지금 값을 ref로 본다
+  const cur = useRef(f);
+  const step = (dz: number, dx: number, dy: number) =>
+    put(cur.current.z + dz, cur.current.x + dx, cur.current.y + dy);
+  const put = (z: number, x: number, y: number) => {
+    const nz = Math.round(Math.min(3.6, Math.max(1, z)) * 100) / 100;
+    const next = { z: nz, x: clamp(x, nz), y: clamp(y, nz) };
+    cur.current = next;
+    setF(next);
+    onCommit?.(next.z, next.x, next.y);
+  };
+  const drag = useRef<{
+    sx: number;
+    sy: number;
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    moved: boolean;
+  } | null>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
-  return (
+  // 메이 12/29: 카드 안에 그리면 위 메뉴에 가려져서 화면 맨 위(body)에 띄운다
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4"
       onClick={onClose}
     >
       <div
         className="flex max-h-full flex-col items-center gap-2"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="relative aspect-[9/16] h-[80vh] max-w-full overflow-hidden rounded-xl bg-black">
+        <div
+          className={cx(
+            "relative aspect-[9/16] h-[80vh] max-w-full touch-none overflow-hidden rounded-xl bg-black select-none",
+            edit && f.z > 1.001 && "cursor-move",
+          )}
+          onPointerDown={(e) => {
+            if (!edit) return;
+            const r = e.currentTarget.getBoundingClientRect();
+            drag.current = {
+              sx: e.clientX,
+              sy: e.clientY,
+              x: f.x,
+              y: f.y,
+              w: r.width,
+              h: r.height,
+              moved: false,
+            };
+            e.currentTarget.setPointerCapture(e.pointerId);
+          }}
+          onPointerMove={(e) => {
+            const d = drag.current;
+            if (!d || f.z <= 1.001) return;
+            const dx = e.clientX - d.sx;
+            const dy = e.clientY - d.sy;
+            if (Math.abs(dx) + Math.abs(dy) > 3) d.moved = true;
+            const next = {
+              ...cur.current,
+              x: clamp(d.x + dx / d.w, cur.current.z),
+              y: clamp(d.y + dy / d.h, cur.current.z),
+            };
+            cur.current = next;
+            setF(next);
+          }}
+          onPointerUp={() => {
+            const d = drag.current;
+            drag.current = null;
+            if (d?.moved && cur.current.z > 1.001)
+              onCommit?.(cur.current.z, cur.current.x, cur.current.y);
+          }}
+        >
           <video
             ref={ref}
             src={`${clip.src}#t=${clip.from.toFixed(2)}`}
@@ -4442,17 +4535,71 @@ function ClipZoom({ clip, onClose }: { clip: ZoomClip; onClose: () => void }) {
             style={{
               transform:
                 [
-                  clip.frame && clip.frame.zoom > 1.001
-                    ? `translate(${clip.frame.x * 100}%, ${clip.frame.y * 100}%) scale(${clip.frame.zoom})`
+                  f.z > 1.001
+                    ? `translate(${f.x * 100}%, ${f.y * 100}%) scale(${f.z})`
                     : "",
                   clip.flip ? "scaleX(-1)" : "",
                 ]
                   .join(" ")
                   .trim() || undefined,
             }}
-            className="absolute inset-0 h-full w-full object-cover"
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover"
           />
         </div>
+        {edit ? (
+          <div className="flex flex-wrap items-center justify-center gap-2 text-sm text-white">
+            <button
+              type="button"
+              onClick={() => step(-0.1, 0, 0)}
+              disabled={f.z <= 1.001}
+              className="h-8 w-8 rounded-full bg-white/15 font-bold disabled:opacity-30"
+              title="작게"
+            >
+              −
+            </button>
+            <button
+              type="button"
+              onClick={() => put(1, 0, 0)}
+              className="tabular min-w-14 rounded-full bg-white/15 px-2 py-1"
+              title="원래대로"
+            >
+              {Math.round(f.z * 100)}%
+            </button>
+            <button
+              type="button"
+              onClick={() => step(0.1, 0, 0)}
+              disabled={f.z >= 3.6}
+              className="h-8 w-8 rounded-full bg-white/15 font-bold disabled:opacity-30"
+              title="크게"
+            >
+              +
+            </button>
+            {(
+              [
+                ["←", 0.05, 0],
+                ["→", -0.05, 0],
+                ["↑", 0, 0.05],
+                ["↓", 0, -0.05],
+              ] as const
+            ).map(([t, dx, dy]) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => step(0, dx, dy)}
+                disabled={f.z <= 1.001}
+                className="h-8 w-8 rounded-full bg-white/15 font-bold disabled:opacity-30"
+                title={`화면을 ${t === "←" ? "왼쪽" : t === "→" ? "오른쪽" : t === "↑" ? "위" : "아래"} 부분이 보이게`}
+              >
+                {t}
+              </button>
+            ))}
+            <span className="w-full text-center text-xs text-white/70">
+              {f.z > 1.001
+                ? "화면을 끌거나 화살표로 보이는 곳을 옮겨요."
+                : "+ 로 키우면 위치를 옮길 수 있어요."}
+            </span>
+          </div>
+        ) : null}
         <p className="max-w-md text-center text-sm font-semibold text-white">
           {clip.label}
         </p>
@@ -4464,7 +4611,8 @@ function ClipZoom({ clip, onClose }: { clip: ZoomClip; onClose: () => void }) {
           닫기
         </button>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
