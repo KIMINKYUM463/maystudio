@@ -124,15 +124,8 @@ export function Dashboard() {
 
   // 여행·쇼핑 프로젝트를 탭으로 나눠 보여 준다 (메이 12/28 「여행인데 프로젝트에 쇼핑숏폼이 섞여」). 마지막 고른 탭 기억.
   // 탭은 목록을 불러온 뒤에만 그려서 처음 화면(서버)과 어긋나지 않는다
-  // 메이 12/29 「여행만 먼저, 쇼핑숏폼은 테스트 후에」: 쇼핑숏폼은 메이만 본다(웹·컴퓨터판 모두).
-  // 주소 끝에 ?shop=1 을 붙여 한 번 열면 이 브라우저에서 켜지고(?shop=0 이면 꺼짐), 수강생 화면엔 안 보인다.
-  const [shopOn] = useState(() => {
-    if (typeof window === "undefined") return false;
-    const q = new URLSearchParams(location.search).get("shop");
-    if (q === "1") localStorage.setItem("may-shop-test", "1");
-    if (q === "0") localStorage.removeItem("may-shop-test");
-    return localStorage.getItem("may-shop-test") === "1";
-  });
+  // 메이 12/29 「쇼핑숏폼도 배포해줘」: 이제 수강생 모두에게 보인다(웹·컴퓨터판).
+  const shopOn = true;
   const [kind, setKindState] = useState<"travel" | "shop">(() =>
     typeof window !== "undefined" &&
     localStorage.getItem("may-dashboard-kind") === "shop"
