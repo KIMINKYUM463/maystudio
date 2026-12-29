@@ -26,6 +26,17 @@ export async function relayRequest(input: RequestInfo | URL, init?: RequestInit)
   const req = new Request(input, init);
   const url = new URL(req.url);
   if (!RELAY_HOSTS.has(url.host)) return null;
+  // 메이 12/29 「받아서 분석」에서 「인터넷 연결이 잠깐 끊겼거나」: 중계(수파베이스)가 무료 용량을 넘어 402로 막혔다.
+  // 제미나이·타입캐스트는 이 사이트에서 바로 부르는 걸 허용하므로(CORS) 중계 없이 보낸다. 키는 학생 브라우저 → 각 회사로만 간다.
+  if (url.host === "generativelanguage.googleapis.com" || url.host === "api.typecast.ai") return null;
+  // 클로드는 이 머리글을 붙이면 브라우저에서 바로 부를 수 있다.
+  if (url.host === "api.anthropic.com") {
+    const headers = new Headers(req.headers);
+    headers.set("anthropic-dangerous-direct-browser-access", "true");
+    const body = req.method === "GET" || req.method === "HEAD" ? undefined : await req.arrayBuffer();
+    return new Request(req.url, { method: req.method, headers, body, signal: req.signal });
+  }
+  // (아래 두 줄은 위에서 제미나이를 통째로 바로 보내게 돼서 지금은 안 쓰이지만 남겨 둔다)
   // 메이 12/15 수강생 「레퍼런스 영상 올리기 → 제미나이에 영상을 올리지 못했어요 (200)」: 중계는 X-Goog-Upload-* 머리글을
   // 넘기지 않아 제미나이 파일 올리기(resumable)가 깨졌다. 이 주소는 제미나이가 이 사이트에서 바로 부르는 걸 허용하므로(CORS)
   // 중계 없이 브라우저에서 바로 보낸다. 키는 학생 브라우저 → 구글로만 간다.
