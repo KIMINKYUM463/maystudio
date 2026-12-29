@@ -8,8 +8,9 @@ import { Button } from "@/components/ui";
 import type { WebFolder } from "@/lib/client/web-folder";
 import { setRoot } from "./node/fs";
 
-const RELAY = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/relay`;
-const ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
+// 메이 12/29: 예전 중계(다른 사람 수파베이스)가 무료 용량 초과로 막혀서 메이 수파베이스로 새로 만들었다.
+// 이 중계는 키 확인을 꺼 둬서(정해 둔 AI 주소로만 보냄) 사이트 설정 없이 주소만 있으면 된다.
+const RELAY = "https://uamnpgwbtshmosrjvqpx.supabase.co/functions/v1/relay";
 const RELAY_HOSTS = new Set([
   "api.replicate.com",
   "replicate.delivery",
@@ -46,8 +47,6 @@ export async function relayRequest(input: RequestInfo | URL, init?: RequestInit)
   if (url.host === "replicate.delivery" && (req.method === "GET" || req.method === "HEAD")) return null;
   const headers = new Headers();
   for (const [k, v] of req.headers) headers.set(KEY_HEADERS.includes(k) ? `x-target-${k}` : k, v);
-  headers.set("authorization", `Bearer ${ANON}`);
-  headers.set("apikey", ANON);
   const body = req.method === "GET" || req.method === "HEAD" ? undefined : await req.arrayBuffer();
   return new Request(`${RELAY}/${url.host}${url.pathname}${url.search}`, { method: req.method, headers, body, signal: req.signal });
 }
