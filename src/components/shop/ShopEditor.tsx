@@ -3182,6 +3182,58 @@ function EditStepShop({ project, editor, settings, setShop }: ShopStepProps) {
     }
   }
   /** 메이 12/29 「가로 화면 영상은 위아래가 안 맞는데 꽉 채우는 버튼」: 위아래 검은 띠가 있는 컷만 꽉 차게 확대 (브라우저, 무료) */
+  /** 컷 하나의 띠를 재서 꽉 채우는 확대·위치 (브라우저, 무료). 띠가 없으면 null */
+  async function fitFor(
+    c: (typeof shop.cuts)[number],
+    files?: Map<string, File>,
+    soft = false,
+  ) {
+    const src = shop.sources.find((x) => x.id === c.sourceId);
+    const erased = c.erasedFile && shop.textMode === "vmake";
+    const rel = erased ? c.erasedFile! : src?.file;
+    if (!rel) return null;
+    const a = erased ? 0 : c.clipStart;
+    const b = erased
+      ? (c.erasedSec ?? c.clipEnd - c.clipStart)
+      : Math.max(a + 0.2, c.clipEnd);
+    let file = files?.get(rel);
+    if (!file) {
+      file = await fileOf(project.id, rel);
+      files?.set(rel, file);
+    }
+    return fillFrameFor(
+      file,
+      [a + 0.1, (a + b) / 2, Math.max(a + 0.1, b - 0.15)],
+      soft,
+    ).catch(() => null);
+  }
+  /** 메이 12/29 「버튼 하나 누르면 화면에 꽉 차게」: 컷 하나만 바로 꽉 채우기 */
+  async function fillOne(index: number) {
+    const head = chainHeadOf(index);
+    const c = shop.cuts[head];
+    if (!c) return null;
+    setBusy(`fill${head}`);
+    try {
+      const fit = await fitFor(c, undefined, true);
+      if (!fit) {
+        toast.success(
+          `${head + 1}번 컷은 위아래에 빈 띠가 없어서 이미 꽉 차 있어요.`,
+        );
+        return null;
+      }
+      await setFrame(head, fit.zoom, fit.panX, fit.panY);
+      toast.success(
+        `${head + 1}번 컷을 꽉 채웠어요 (${Math.round(fit.zoom * 100)}%).`,
+      );
+      return fit;
+    } catch (error) {
+      toast.error(errorMessage(error));
+      return null;
+    } finally {
+      setBusy("");
+    }
+  }
+  /** 메이 12/29 「가로 화면 영상은 위아래가 안 맞는데 꽉 채우는 버튼」: 위아래 띠가 있는 컷만 꽉 차게 확대 (브라우저, 무료) */
   async function fillBars() {
     setBusy("fillBars");
     try {
@@ -3195,37 +3247,20 @@ function EditStepShop({ project, editor, settings, setShop }: ShopStepProps) {
           kept++;
           continue; // 손으로 맞춘 건 그대로
         }
-        const src = shop.sources.find((x) => x.id === c.sourceId);
-        const erased = c.erasedFile && shop.textMode === "vmake";
-        const rel = erased ? c.erasedFile! : src?.file;
-        if (!rel) continue;
-        const a = erased ? 0 : c.clipStart;
-        const b = erased
-          ? (c.erasedSec ?? c.clipEnd - c.clipStart)
-          : Math.max(a + 0.2, c.clipEnd);
-        let file = files.get(rel);
-        if (!file) {
-          file = await fileOf(project.id, rel);
-          files.set(rel, file);
-        }
-        const fit = await fillFrameFor(file, [
-          a + 0.1,
-          (a + b) / 2,
-          Math.max(a + 0.1, b - 0.15),
-        ]).catch(() => null);
+        const fit = await fitFor(c, files);
         if (!fit) continue;
         await setFrame(i, fit.zoom, fit.panX, fit.panY);
         done++;
       }
       if (done)
         toast.success(
-          `컷 ${done}개의 위아래 검은 띠를 꽉 차게 채웠어요. 마음에 안 들면 그 컷의 %를 눌러 되돌리세요.${kept ? ` (직접 확대한 ${kept}개는 그대로 뒀어요)` : ""}`,
+          `컷 ${done}개의 위아래 빈 띠를 꽉 차게 채웠어요. 마음에 안 들면 그 컷의 %를 눌러 되돌리세요.${kept ? ` (직접 확대한 ${kept}개는 그대로 뒀어요)` : ""}`,
         );
       else
         toast.success(
           kept
-            ? `위아래 검은 띠가 있는 컷이 없어요. (직접 확대한 ${kept}개는 그대로 뒀어요)`
-            : "위아래 검은 띠가 있는 컷이 없어요.",
+            ? `위아래 빈 띠가 있는 컷이 없어요. (직접 확대한 ${kept}개는 그대로 뒀어요)`
+            : "위아래 빈 띠가 있는 컷이 없어요.",
         );
     } catch (error) {
       toast.error(errorMessage(error));
@@ -3547,6 +3582,11 @@ function EditStepShop({ project, editor, settings, setShop }: ShopStepProps) {
                   ? (z, x, y) => void setFrame(zoom.index!, z, x, y)
                   : undefined
               }
+              onFill={
+                zoom.index !== undefined
+                  ? () => fillOne(zoom.index!)
+                  : undefined
+              }
             />
           ) : null}
           <SectionTitle
@@ -3648,6 +3688,8 @@ function EditStepShop({ project, editor, settings, setShop }: ShopStepProps) {
                       panX={c.panX ?? 0}
                       panY={c.panY ?? 0}
                       onCommit={(z, x, y) => void setFrame(i, z, x, y)}
+                      onFill={() => void fillOne(i)}
+                      filling={busy === `fill${chainHeadOf(i)}`}
                       onOpen={() =>
                         setZoom({
                           src: projectFileUrl(project.id, c.erasedFile!),
@@ -3677,6 +3719,8 @@ function EditStepShop({ project, editor, settings, setShop }: ShopStepProps) {
                       panX={c.panX ?? 0}
                       panY={c.panY ?? 0}
                       onCommit={(z, x, y) => void setFrame(i, z, x, y)}
+                      onFill={() => void fillOne(i)}
+                      filling={busy === `fill${chainHeadOf(i)}`}
                       onOpen={() =>
                         setZoom({
                           src: projectFileUrl(project.id, src.file!),
@@ -4261,6 +4305,8 @@ function CutFrameThumb({
   panY,
   onCommit,
   onOpen,
+  onFill,
+  filling,
 }: {
   src: string;
   from: number;
@@ -4272,6 +4318,9 @@ function CutFrameThumb({
   panY: number;
   onCommit: (zoom: number, x: number, y: number) => void;
   onOpen: () => void;
+  /** 메이 12/29 「버튼 하나 누르면 꽉 차게」 */
+  onFill?: () => void;
+  filling?: boolean;
 }) {
   const [f, setF] = useState({ z: zoom, x: panX, y: panY });
   const [base, setBase] = useState({ zoom, panX, panY });
@@ -4408,6 +4457,17 @@ function CutFrameThumb({
           +
         </button>
       </div>
+      {onFill ? (
+        <button
+          type="button"
+          onClick={onFill}
+          disabled={filling}
+          className="rounded border border-accent/40 py-0.5 text-[11px] font-semibold text-accent hover:bg-accent/10 disabled:opacity-50"
+          title="위아래 빈 띠가 화면 밖으로 나가게 꽉 채워요 (무료)"
+        >
+          {filling ? "찾는 중…" : "↕ 꽉 채우기"}
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -4428,11 +4488,14 @@ function ClipZoom({
   clip,
   onClose,
   onCommit,
+  onFill,
 }: {
   clip: ZoomClip;
   onClose: () => void;
   onCommit?: (zoom: number, x: number, y: number) => void;
+  onFill?: () => Promise<{ zoom: number; panX: number; panY: number } | null>;
 }) {
+  const [filling, setFilling] = useState(false);
   const ref = useRef<HTMLVideoElement>(null);
   const edit = Boolean(onCommit) && clip.index !== undefined;
   const [f, setF] = useState({
@@ -4593,10 +4656,30 @@ function ClipZoom({
                 {t}
               </button>
             ))}
+            {onFill ? (
+              <button
+                type="button"
+                disabled={filling}
+                onClick={() => {
+                  setFilling(true);
+                  void onFill()
+                    .then((fit) => {
+                      if (!fit) return;
+                      const next = { z: fit.zoom, x: fit.panX, y: fit.panY };
+                      cur.current = next;
+                      setF(next);
+                    })
+                    .finally(() => setFilling(false));
+                }}
+                className="rounded-full bg-accent px-3 py-1 font-semibold text-white disabled:opacity-50"
+              >
+                {filling ? "찾는 중…" : "↕ 꽉 채우기"}
+              </button>
+            ) : null}
             <span className="w-full text-center text-xs text-white/70">
               {f.z > 1.001
                 ? "화면을 끌거나 화살표로 보이는 곳을 옮겨요."
-                : "+ 로 키우면 위치를 옮길 수 있어요."}
+                : "↕ 꽉 채우기나 + 로 키우면 위치를 옮길 수 있어요."}
             </span>
           </div>
         ) : null}
