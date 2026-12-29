@@ -3912,7 +3912,7 @@ function StyleStepShop({
   return (
     <div className="space-y-4">
       {/* 메이 12/28 「설정 저장을 제일 위로」 */}
-      <ShopLookSaveCard project={project} />
+      <ShopLookSaveCard project={project} editor={editor} />
       <SubtitleStyleCard
         project={project}
         editor={editor}
