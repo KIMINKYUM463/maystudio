@@ -94,7 +94,7 @@ const TravelShortBody: React.FC<VideoProps> = (props) => {
   return (
     <AbsoluteFill style={{ backgroundColor: "#000" }}>
       {/* 4K overlay: Vmake 로 키운 4K 화면을 밑에 깔고(소리 없음) 그 위에 자막·글자만 그린다 */}
-      {layer === "overlay" && props.bgVideoSrc ? <Video src={props.bgVideoSrc} muted style={{ position: "absolute", width: "100%", height: "100%", objectFit: "cover" }} /> : null}
+      {layer === "overlay" && props.bgVideoSrc ? <Video src={props.bgVideoSrc} muted objectFit="cover" style={{ position: "absolute", width: "100%", height: "100%" }} /> : null}
       {theme.transition === "cut" ? (
         <Series>
           {scenes.map((scene, i) => (

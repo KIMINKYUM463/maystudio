@@ -154,12 +154,14 @@ const Shot: React.FC<MediaProps & { shot: VideoShot }> = ({ shot, ...media }) =>
       trimBefore={Math.round(lead * fps)}
       playbackRate={rate}
       muted
+      // @remotion/media 의 <Video>는 style 의 objectFit 을 무시하고 기본 contain 으로 그린다 → 3:4 영상이 위아래 검은 띠로 나왔다
+      // (메이 12/30 「앞에 두 개가 화면에 꽉 차지 않음」, 양 파우치 7·9번 컷). 꽉 채우기는 objectFit prop 으로 넘긴다.
+      objectFit="cover"
       style={{
         position: "absolute",
         inset: 0,
         width: "100%",
         height: "100%",
-        objectFit: "cover",
         filter: lite || shot.rate ? undefined : GRADE.clip,
         transform: shotTransform(shot),
       }}
