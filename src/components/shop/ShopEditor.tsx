@@ -3993,6 +3993,15 @@ function EditStepShop({ project, editor, settings, setShop }: ShopStepProps) {
               </select>
             </Field>
             {shop.textMode === "vmake" && shop.confirmed ? (
+              <div className="relative">
+                {eraseLeft.length && !vmakeReady(settings) ? (
+                  // 버튼이 꺼진 이유를 버튼 위 말풍선으로 (메이 12/31 수강생 「진행되는 건지 모르겠어요」)
+                  <div className="absolute bottom-full left-1/2 z-10 mb-2 w-max max-w-[260px] -translate-x-1/2 rounded-lg bg-accent px-3 py-2 text-xs font-medium leading-snug text-white shadow-lg">
+                    설정에 Vmake 키(Key와 Secret 두 개)를 넣으셔야 버튼이
+                    켜져요.
+                    <span className="absolute left-1/2 top-full -translate-x-1/2 border-x-[6px] border-t-[6px] border-x-transparent border-t-accent" />
+                  </div>
+                ) : null}
               <Button
                 loading={busy === "erase"}
                 disabled={
@@ -4006,6 +4015,7 @@ function EditStepShop({ project, editor, settings, setShop }: ShopStepProps) {
                     ? "다 지웠어요"
                     : "지울 글자 없음"}
               </Button>
+              </div>
             ) : null}
             <Button
               variant={shop.confirmed ? "secondary" : "primary"}
