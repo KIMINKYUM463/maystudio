@@ -3,8 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { cx } from "@/components/ui";
 import { chunksWithSplits, splitsOf, timeChunks } from "@/lib/script/subtitles";
-import { BOLD_SUBTITLES } from "@/remotion/SceneView";
-import { MAY_SUBTITLE } from "@/remotion/theme";
+import { subtitleMaxChars } from "@/remotion/SceneView";
 import { FPS, transitionFramesFor, videoDurationInFrames, type VideoProps } from "@/lib/video/props";
 
 const BASE_PX_PER_SEC = 64;
@@ -97,7 +96,7 @@ export function Timeline({
 }) {
   const [zoom, setZoom] = useState(1);
   const [picked, setPicked] = useState<{ sceneId: string; index: number } | null>(null);
-  const maxChars = props.style.subtitleStyle === "bold" ? BOLD_SUBTITLES.maxChars : props.style.subtitleStyle === "may" ? MAY_SUBTITLE.maxChars : undefined;
+  const maxChars = subtitleMaxChars(props.style.subtitleStyle);
   const pxPerFrame = (BASE_PX_PER_SEC * zoom) / FPS;
   const peaks = usePeaks(props.scenes.flatMap((sc) => (sc.audioSrc ? [sc.audioSrc] : [])));
   const total = videoDurationInFrames(props);

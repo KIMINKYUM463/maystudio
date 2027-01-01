@@ -18,6 +18,8 @@ export const FONT_CHOICES = [
   { id: "paperlogy", family: "Paperlogy7Bold", file: "fonts/paperlogy-7bold.ttf", label: "페이퍼로지", mood: "깔끔하고 단단한" },
   // 메이 12/15 「굵은 한 방 폰트를 메이 썸네일에도」: 굵은 한 방(FONT.display)과 같은 글꼴, 이미 기본으로 불러 둔다.
   { id: "blackhan", family: "BlackHanSans", file: "fonts/BlackHanSans-Regular.ttf", label: "검은고딕", mood: "굵은 한 방 글씨" },
+  // 메이 1/1 「나눔스퀘어라운드 ExtraBold 자막스타일에 추가」 (OFL)
+  { id: "nanumround", family: "NanumSquareRoundEB", file: "fonts/nanum-square-round-extrabold.ttf", label: "나눔스퀘어라운드", mood: "둥글고 깔끔한" },
   // Already loaded as the app's variable sans; drawn at weight 600 (SemiBold).
   { id: "pretendard", family: "Pretendard", file: "fonts/PretendardVariable.woff2", label: "프리텐다드", mood: "또렷한 기본 고딕" },
 ] as const;

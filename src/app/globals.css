@@ -58,6 +58,12 @@
 }
 
 @font-face {
+  font-family: NanumSquareRoundEB;
+  src: url("/fonts/nanum-square-round-extrabold.ttf") format("truetype");
+  font-display: swap;
+}
+
+@font-face {
   font-family: NanumMyeongjo;
   src: url("/fonts/NanumMyeongjo-ExtraBold.ttf") format("truetype");
   font-weight: 800;

@@ -8,7 +8,7 @@ import type { VideoProduct, VideoScene } from "../lib/video/props";
 import { useLayer } from "./layer";
 import { Caption, Pill, PriceBadge, SAFE_BOTTOM, SAFE_TOP, SceneMedia, Subtitles, useEntrance } from "./components";
 import { singleWeight, weightFile } from "./font-choices";
-import { FONT, MAY_SUBTITLE, maySubtitleFont, type Theme } from "./theme";
+import { FONT, MAY_SUBTITLE, maySubtitleFont, ROUND_SUBTITLE, roundSubtitleFont, type Theme } from "./theme";
 
 type SceneProps = {
   scene: VideoScene;
@@ -197,11 +197,19 @@ const CtaScene: React.FC<SceneProps> = ({ scene, style, theme }) => {
 // 메이 12/28 「테두리 자막도 기본 위치를 메이 스타일과 같게」: 0.5 → 메이 스타일 위치
 export const BOLD_SUBTITLES = { font: FONT.display, size: 90, centerY: MAY_SUBTITLE.centerY, stroke: 14, maxChars: 8 };
 
+/** 한 줄 최대 글자 수 (자막 모양마다) — 영상·타임라인이 같이 쓴다 */
+export function subtitleMaxChars(subtitleStyle: Style["subtitleStyle"]): number | undefined {
+  if (subtitleStyle === "bold") return BOLD_SUBTITLES.maxChars;
+  if (subtitleStyle === "may") return MAY_SUBTITLE.maxChars;
+  if (subtitleStyle === "round") return ROUND_SUBTITLE.maxChars;
+  return undefined;
+}
+
 const SubtitleScene: React.FC<SceneProps> = ({ scene, theme, style }) => {
   const k = style.subtitleScale ?? 1; // 메이 12/15 자막 크기 바
   const bold = style.subtitleStyle === "bold";
   const may = style.subtitleStyle === "may";
-  const maxChars = bold ? BOLD_SUBTITLES.maxChars : may ? MAY_SUBTITLE.maxChars : undefined;
+  const maxChars = subtitleMaxChars(style.subtitleStyle);
   const { fps } = useVideoConfig();
   const chunks = useMemo(
     () =>
@@ -227,6 +235,20 @@ const SubtitleScene: React.FC<SceneProps> = ({ scene, theme, style }) => {
         centerY={style.subtitleY ?? MAY_SUBTITLE.centerY}
         stroke={Math.round(MAY_SUBTITLE.stroke * k)}
         may={{ weight: font.weight, letterSpacing: font.letterSpacing ?? MAY_SUBTITLE.letterSpacing, shadow: MAY_SUBTITLE.shadow, strokeColor: MAY_SUBTITLE.strokeColor }}
+        adjust={style.subtitleAdjust}
+      />
+    );
+  }
+  if (style.subtitleStyle === "round") {
+    return (
+      <Subtitles
+        chunks={chunks}
+        font={weighted?.family ?? roundSubtitleFont(style)}
+        weight={weightNum}
+        size={Math.round(ROUND_SUBTITLE.size * k)}
+        centerY={style.subtitleY ?? ROUND_SUBTITLE.centerY}
+        stroke={ROUND_SUBTITLE.stroke * k}
+        may={{ weight: style.font === "pretendard" ? 800 : 400, letterSpacing: ROUND_SUBTITLE.letterSpacing, shadow: ROUND_SUBTITLE.shadow, strokeColor: ROUND_SUBTITLE.strokeColor }}
         adjust={style.subtitleAdjust}
       />
     );
@@ -268,9 +290,7 @@ export const SceneView: React.FC<SceneProps> = (props) => {
   const layer = useLayer();
   const cutFrames = useMemo(() => {
     if (!theme.subtitles || scene.shots.length < 2 || !scene.narration) return undefined;
-    const may = style.subtitleStyle === "may";
-    const bold = style.subtitleStyle === "bold";
-    const maxChars = bold ? BOLD_SUBTITLES.maxChars : may ? MAY_SUBTITLE.maxChars : undefined;
+    const maxChars = subtitleMaxChars(style.subtitleStyle);
     const chunks = timeChunks(scene.narration, scene.durationInFrames, maxChars, scene.wordStarts, videoFps, scene.subtitleSplits);
     // 쇼핑숏폼: 컷마다 시작 자막 줄이 정해져 있다.
     if (scene.cutChunks && scene.cutChunks.length === scene.shots.length) {
