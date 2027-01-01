@@ -131,16 +131,6 @@ export const MAY_SUBTITLE = {
   maxChars: 9,
 };
 
-/**
- * 얇은 테두리 (메이 1/1): 나눔스퀘어라운드 ExtraBold 64px 흰 글씨, 바깥 검은 테두리 3px(85%), 그림자 없음, 화면 한가운데 한 줄.
- * 테두리는 글자 선 가운데에 그려져 안쪽 절반이 가려지므로 6 = 바깥 3px.
- */
-export const ROUND_SUBTITLE = { size: 64, centerY: 0.5, letterSpacing: 0, stroke: 6, strokeColor: "rgba(0,0,0,0.85)", shadow: "none", maxChars: 14 };
-
-export function roundSubtitleFont(style: Pick<Style, "font">): string {
-  return fontFamilyFor(style.font === "auto" ? "nanumround" : style.font) ?? "NanumSquareRoundEB";
-}
-
 export function maySubtitleFont(style: Pick<Style, "font">): { family: string; size: number; weight: number; letterSpacing?: number } {
   // 강원모두체 is already wide: 메이 12/10 「메이 스타일일 때 자간을 줄여줘」 (8 → 1).
   if (style.font === "gangwon") return { family: fontFamilyFor("gangwon") ?? "GangwonModuBold", size: 96, weight: 700, letterSpacing: 1 };
@@ -161,7 +151,6 @@ export function fontChoicesFor(style: Pick<Style, "font" | "subtitleStyle" | "co
     style.font,
     style.subtitleAdjust?.weight != null ? `${style.font}@${style.subtitleAdjust.weight}` : "",
     style.subtitleStyle === "may" && style.font === "auto" ? "konkon" : "",
-    style.subtitleStyle === "round" && style.font === "auto" ? "nanumround" : "",
     style.coverTemplate === "may" ? style.coverFont : "",
     style.coverTemplate === "bold" && style.coverBoldFont ? style.coverBoldFont : "",
   ].filter(Boolean);
@@ -173,6 +162,5 @@ export function defaultSubtitleY(style: Style): number {
   if (!subs) return style.captionPosition === "top" ? 0.25 : style.captionPosition === "bottom" ? 0.75 : 0.5;
   if (style.subtitleStyle === "may") return MAY_SUBTITLE.centerY;
   if (style.subtitleStyle === "bold") return MAY_SUBTITLE.centerY; // 메이 12/28 테두리 자막도 메이 스타일 위치
-  if (style.subtitleStyle === "round") return ROUND_SUBTITLE.centerY;
   return subs.centerY;
 }

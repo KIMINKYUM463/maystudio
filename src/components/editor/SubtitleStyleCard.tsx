@@ -9,7 +9,7 @@ import { TextAdjustControls } from "./TextAdjustControls";
 import { WatermarkControls } from "./WatermarkControls";
 import type { StepProps } from "./useProjectEditor";
 
-const SUBTITLE_STYLE_NAMES: Record<Style["subtitleStyle"], string> = { serif: "명조 말자막", bold: "테두리 강조", may: "메이 스타일", round: "얇은 테두리" };
+const SUBTITLE_STYLE_NAMES: Record<Style["subtitleStyle"], string> = { serif: "명조 말자막", bold: "테두리 강조", may: "메이 스타일" };
 
 /** 자막 고르기 — 메이스튜디오 「스타일」 단계처럼 컷을 다 짠 뒤에 고른다(메이 12/27 「메이스튜디오처럼 뒤에서 고르게」). 오른쪽 미리보기에 바로 보인다. */
 /**

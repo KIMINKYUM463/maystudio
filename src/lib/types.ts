@@ -67,7 +67,7 @@ export type Season = (typeof SEASONS)[number];
  * Spoken-subtitle looks: "serif" = serif spoken subtitles, "bold" = bold centred subtitles,
  * "may" = 메이 강사님 스타일 (KonKon 96px at y 561, thick black outline, faint [광고]).
  */
-export const SUBTITLE_STYLES = ["may", "serif", "bold", "round"] as const; // 메이 스타일 맨 앞 (메이 12/28)
+export const SUBTITLE_STYLES = ["may", "serif", "bold"] as const; // 메이 스타일 맨 앞 (메이 12/28)
 /** Fonts the 메이 cover can use (ids of FONT_CHOICES). */
 // 메이 12/28 「글자체는 캐러셀처럼 리스트에서」: 썸네일도 자막과 같은 글꼴 목록 전부
 export const COVER_FONTS = FONT_CHOICE_IDS;
