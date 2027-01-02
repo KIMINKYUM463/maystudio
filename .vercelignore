@@ -1,0 +1,27 @@
+# 웹사이트판(Vercel)에 올리지 않을 것: 데이터·키·빌드 결과·강사용 파일
+/data/
+/data-dev/
+.env*
+!.env.example
+/dist/
+/.next/
+/.next-web/
+/node_modules/
+/student/
+/extensions/
+/docs/
+/tests/
+/scratchpad/
+*.log
+HANDOVER.md
+PROJECT_STATUS.md
+TODO.md
+DEVELOPMENT_HISTORY.md
+USER_REQUIREMENTS.md
+CLAUDE.md
+AGENTS.md
+supabase/.temp/
+/.bench/
+/.claude/
+*.bat
+tsconfig.tsbuildinfo

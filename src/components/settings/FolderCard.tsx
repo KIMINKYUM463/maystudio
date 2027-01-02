@@ -43,7 +43,10 @@ export function FolderCard() {
           <span className="text-xs text-muted">이 기기에서는 폴더를 고를 수 없어요 (휴대폰 등)</span>
         )}
       </div>
-      {error ? <p className="mt-2 text-xs font-semibold text-danger">{error}</p> : null}
+      <p className="mt-2 text-xs text-muted">
+        바탕화면·문서가 OneDrive와 연결돼 있으면 삭제 경고가 뜰 수 있어요 — 다운로드 폴더 안 메이스튜디오 폴더를 추천해요.
+      </p>
+            {error ? <p className="mt-2 text-xs font-semibold text-danger">{error}</p> : null}
     </Card>
   );
 }

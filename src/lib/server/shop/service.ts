@@ -623,6 +623,7 @@ const cgExcluded = (excluded?: string) => Boolean(excluded && /CG|그래픽|스�
  * 장면마다 가운데 사진 한 장씩을 제미나이에게 보여 주고, 실제로 찍은 장면이 아닌 것은 빼 둔다. 영상마다 한 번만(약 1~3원).
  */
 async function markCgScenes(projectId: string, settings: Settings): Promise<void> {
+  if (!FFMPEG) return; // 웹사이트판: 컴퓨터 프로그램(ffmpeg)이 없어 이 점검은 건너뛴다
   const project = await getProject(projectId);
   const todo = shopOf(project).sources.filter((s) => s.picked && s.file && s.status === "split" && (s.cgCheck ?? 0) < CG_CHECK_VERSION && s.scenes.length);
   if (!todo.length) return;
@@ -697,6 +698,7 @@ JSON 하나만, 장면 번호(숫자)만: { "cg": [2, 5] }`,
  */
 const FLICKER_LIMIT = 2.5; // 프레임 밝기의 「이웃 평균과 차이」 중앙값 — 깜박이는 영상 ~8, 보통 영상 <1
 async function fixFlicker(projectId: string): Promise<void> {
+  if (!FFMPEG) return; // 웹사이트판: 컴퓨터 프로그램(ffmpeg)이 없어 이 점검은 건너뛴다
   const project = await getProject(projectId);
   const todo = shopOf(project).sources.filter((s) => s.picked && s.file && s.status === "split" && !s.flickerChecked);
   if (!todo.length) return;

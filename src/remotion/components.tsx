@@ -1,5 +1,6 @@
 import React from "react";
-import { AbsoluteFill, Freeze, Img, interpolate, OffthreadVideo, Sequence, spring, useCurrentFrame, useVideoConfig } from "remotion";
+import { Video } from "@remotion/media";
+import { AbsoluteFill, Freeze, Img, interpolate, Sequence, spring, useCurrentFrame, useRemotionEnvironment, useVideoConfig } from "remotion";
 import type { TimedChunk } from "../lib/script/subtitles";
 import type { CameraMove, Style, TextAdjust } from "../lib/types";
 import type { VideoProduct, VideoShot } from "../lib/video/props";
@@ -98,13 +99,20 @@ type MediaProps = { camera: CameraMove; intensity: number; accent: string; durat
 export const CLIP_LEAD_TRIM_SEC = 0.5;
 export const SEEDANCE_LEAD_TRIM_SEC = 0.2;
 
+/**
+ * Preview player: mount the next cut ~1s early so its clip/photo is loaded before it shows (else it stalls at every cut).
+ * Rendering waits for each frame anyway, and premounting there only doubles the decoding work.
+ */
+export function usePremountFrames(): number {
+  return useRemotionEnvironment().isPlayer ? 30 : 0;
+}
+
 /** Clips we make are 4s unless the file says otherwise; never play faster than this (메이 12/10: 최대 2배속). */
 const DEFAULT_CLIP_SEC = 4;
 const MAX_CLIP_SPEED = 2;
 // 메이 12/16 「쓰는 구간이 대본 길이보다 짧으면 속도를 늦춰서 빈 칸이 없게」: 컷 길이에 맞춰 느리게 튼다(예전 1배 아래로는
 // 안 늦추고 마지막 화면에서 멈췄다). 0.3배보다 더 늦춰야 할 만큼 짧으면 그때만 마지막 화면에서 멈춘다.
 const MIN_CLIP_SPEED = 0.3;
-export const PREMOUNT_FRAMES = 30;
 
 const Shot: React.FC<MediaProps & { shot: VideoShot }> = ({ shot, ...media }) => {
   const { fps } = useVideoConfig();
@@ -141,17 +149,19 @@ const Shot: React.FC<MediaProps & { shot: VideoShot }> = ({ shot, ...media }) =>
   // 1프레임 모자란 건 반올림 차이라 멈춤을 넣지 않는다(넣으면 미리보기가 깜박인다)
   const hold = playFrames < media.durationInFrames - 1;
   const video = (
-    <OffthreadVideo
+    <Video
       src={shot.videoSrc ?? ""}
       trimBefore={Math.round(lead * fps)}
       playbackRate={rate}
       muted
+      // @remotion/media 의 <Video>는 style 의 objectFit 을 무시하고 기본 contain 으로 그린다 → 3:4 영상이 위아래 검은 띠로 나왔다
+      // (메이 12/30 「앞에 두 개가 화면에 꽉 차지 않음」, 양 파우치 7·9번 컷). 꽉 채우기는 objectFit prop 으로 넘긴다.
+      objectFit="cover"
       style={{
         position: "absolute",
         inset: 0,
         width: "100%",
         height: "100%",
-        objectFit: "cover",
         filter: lite || shot.rate ? undefined : GRADE.clip,
         transform: shotTransform(shot),
       }}
@@ -215,6 +225,7 @@ export function shotTransform(shot: { flip?: boolean; frame?: { zoom: number; x:
  * picture changes together with the subtitle (메이 12/10 「자막이랑 영상이랑 바뀌는 컷 전환이 안 맞는」); otherwise even split.
  */
 export const SceneMedia: React.FC<MediaProps & { shots: VideoShot[]; cutFrames?: number[] }> = ({ shots, camera, durationInFrames, cutFrames, ...rest }) => {
+  const premountFor = usePremountFrames();
   if (shots.length === 0) return <CameraImage src={null} camera={camera} durationInFrames={durationInFrames} {...rest} />;
   const per = Math.max(1, Math.floor(durationInFrames / shots.length));
   const starts = cutFrames && cutFrames.length === shots.length ? cutFrames : shots.map((_, i) => i * per);
@@ -227,7 +238,7 @@ export const SceneMedia: React.FC<MediaProps & { shots: VideoShot[]; cutFrames?:
         return (
           // 메이 12/17 「영상이 뚝뚝 끊겨」: 컷이 바뀔 때마다 다음 클립을 그제야 불러와 미리보기가 잠깐 멈췄다 → 1초 먼저 불러 둔다
           // 쇼핑숏폼: 앞 컷을 3프레임 더 남겨 둔다(밑에 깔림) — 다음 영상이 늦게 떠도 빈 화면 대신 앞 컷이 보이게 (메이 12/28 깜박임)
-          <Sequence key={i} from={from} durationInFrames={length + (shot.rate && i < shots.length - 1 ? 3 : 0)} premountFor={PREMOUNT_FRAMES}>
+          <Sequence key={i} from={from} durationInFrames={length + (shot.rate && i < shots.length - 1 ? 3 : 0)} premountFor={premountFor}>
             <Shot
               shot={shot}
               camera={i === 0 ? camera : CUT_CAMERAS[(start + i) % CUT_CAMERAS.length]}

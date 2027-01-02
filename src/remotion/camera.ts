@@ -1,4 +1,3 @@
-import { Easing, interpolate } from "remotion";
 import type { CameraMove } from "../lib/types";
 
 export type CameraTransform = { scale: number; x: number; y: number };
@@ -8,11 +7,9 @@ export type CameraTransform = { scale: number; x: number; y: number };
  * percentages of the frame. Base scale stays > 1 so pans never reveal edges.
  */
 export function cameraTransform(move: CameraMove, progress: number, intensity: number): CameraTransform {
-  const t = interpolate(progress, [0, 1], [0, 1], {
-    easing: Easing.bezier(0.33, 0, 0.2, 1),
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
+  // Even speed from the first frame to the last: any ease (in or out) makes the motion stall next to a cut,
+  // which reads as a stutter at every scene change.
+  const t = Math.min(1, Math.max(0, progress));
   const base = 1 + intensity;
   const travel = intensity * 40;
   switch (move) {

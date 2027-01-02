@@ -115,6 +115,8 @@ function shopStepDone(
   }
 }
 
+/** 웹사이트판: 컴퓨터 프로그램(ffmpeg)이 필요한 Vmake 글자 지우기·4K 는 아직 컴퓨터판만 */
+
 const LABELS: Record<ShopStep, string> = {
   find: "아이템 찾기",
   ref: "레퍼 분석",
@@ -3991,6 +3993,27 @@ function EditStepShop({ project, editor, settings, setShop }: ShopStepProps) {
               </select>
             </Field>
             {shop.textMode === "vmake" && shop.confirmed ? (
+              <div>
+                {eraseLeft.length && !vmakeReady(settings) ? (
+                  // 버튼이 꺼진 이유를 버튼 위 말풍선으로 (메이 12/31 수강생 「진행되는 건지 모르겠어요」)
+                  <div
+                    className="relative mb-3 rounded-lg bg-accent px-3 py-2 text-xs font-medium leading-snug text-white shadow-lg"
+                    style={{ width: "max-content", maxWidth: 280 }}
+                  >
+                    설정에 Vmake 키(Key와 Secret 두 개)를 넣으셔야 버튼이
+                    켜져요.
+                    <span
+                      className="absolute bg-accent"
+                      style={{
+                        top: "100%",
+                        left: 24,
+                        width: 10,
+                        height: 10,
+                        transform: "translateY(-5px) rotate(45deg)",
+                      }}
+                    />
+                  </div>
+                ) : null}
               <Button
                 loading={busy === "erase"}
                 disabled={
@@ -4004,6 +4027,7 @@ function EditStepShop({ project, editor, settings, setShop }: ShopStepProps) {
                     ? "다 지웠어요"
                     : "지울 글자 없음"}
               </Button>
+              </div>
             ) : null}
             <Button
               variant={shop.confirmed ? "secondary" : "primary"}

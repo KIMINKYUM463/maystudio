@@ -3,7 +3,10 @@ import localFont from "next/font/local";
 import { AppHeader } from "@/components/AppHeader";
 import { SettingsDialog } from "@/components/settings/SettingsDialog";
 import { Toaster } from "@/components/toast";
+import { WebBackend } from "@/web/WebBackend";
 import "./globals.css";
+
+const WEB = process.env.NEXT_PUBLIC_MAYSTUDIO_WEB === "1";
 
 const pretendard = localFont({
   src: "../../public/fonts/PretendardVariable.woff2",
@@ -22,7 +25,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="ko" className={`${pretendard.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col">
         <AppHeader />
-        <main className="flex-1">{children}</main>
+        <main className="flex-1">{WEB ? <WebBackend>{children}</WebBackend> : children}</main>
         <SettingsDialog />
         <Toaster />
       </body>

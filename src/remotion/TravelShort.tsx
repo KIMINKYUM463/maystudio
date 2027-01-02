@@ -25,7 +25,7 @@ import { CoverLogo,
   Logo,
   Overlay,
   Pill,
-  PREMOUNT_FRAMES,
+  usePremountFrames,
   PriceBadge,
   SAFE_TOP,
 } from "./components";
@@ -77,6 +77,7 @@ export const TravelShort: React.FC<VideoProps> = (props) => (
 const TravelShortBody: React.FC<VideoProps> = (props) => {
   const { scenes, style, product, bgmSrc, logoSrc } = props;
   const fontsReady = useFonts(props.style);
+  const premountFor = usePremountFrames();
   const theme = themeFor(style);
   if (!fontsReady) return <Blank />;
   const views = scenes.map((scene) => (
@@ -93,14 +94,14 @@ const TravelShortBody: React.FC<VideoProps> = (props) => {
   return (
     <AbsoluteFill style={{ backgroundColor: "#000" }}>
       {/* 4K overlay: Vmake 로 키운 4K 화면을 밑에 깔고(소리 없음) 그 위에 자막·글자만 그린다 */}
-      {layer === "overlay" && props.bgVideoSrc ? <Video src={props.bgVideoSrc} muted style={{ position: "absolute", width: "100%", height: "100%", objectFit: "cover" }} /> : null}
+      {layer === "overlay" && props.bgVideoSrc ? <Video src={props.bgVideoSrc} muted objectFit="cover" style={{ position: "absolute", width: "100%", height: "100%" }} /> : null}
       {theme.transition === "cut" ? (
         <Series>
           {scenes.map((scene, i) => (
             <Series.Sequence
               key={scene.id}
               durationInFrames={scene.durationInFrames}
-              premountFor={PREMOUNT_FRAMES}
+              premountFor={premountFor}
             >
               {views[i]}
             </Series.Sequence>
@@ -118,7 +119,7 @@ const TravelShortBody: React.FC<VideoProps> = (props) => {
               ) : null}
               <TransitionSeries.Sequence
                 durationInFrames={scene.durationInFrames}
-                premountFor={PREMOUNT_FRAMES}
+                premountFor={premountFor}
               >
                 {views[i]}
               </TransitionSeries.Sequence>
