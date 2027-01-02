@@ -20,6 +20,8 @@ export const FONT_CHOICES = [
   { id: "blackhan", family: "BlackHanSans", file: "fonts/BlackHanSans-Regular.ttf", label: "검은고딕", mood: "굵은 한 방 글씨" },
   // 메이 1/1 「나눔스퀘어라운드 ExtraBold 자막스타일에 추가」 (OFL)
   { id: "nanumround", family: "NanumSquareRoundEB", file: "fonts/nanum-square-round-extrabold.ttf", label: "나눔스퀘어라운드", mood: "둥글고 깔끔한" },
+  // 메이 1/2 「아네모네 글자체」: Cafe24 Ohsquare, Copyright (c) 2020 Cafe24, SIL Open Font License 1.1 (글꼴 파일 안에 적힌 조건)
+  { id: "anemone", family: "Cafe24Ohsquare", file: "fonts/cafe24-ohsquare.woff", label: "카페24 아네모네", mood: "도톰하고 각진" },
   // Already loaded as the app's variable sans; drawn at weight 600 (SemiBold).
   { id: "pretendard", family: "Pretendard", file: "fonts/PretendardVariable.woff2", label: "프리텐다드", mood: "또렷한 기본 고딕" },
 ] as const;

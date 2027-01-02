@@ -64,6 +64,12 @@
 }
 
 @font-face {
+  font-family: Cafe24Ohsquare;
+  src: url("/fonts/cafe24-ohsquare.woff") format("woff");
+  font-display: swap;
+}
+
+@font-face {
   font-family: NanumMyeongjo;
   src: url("/fonts/NanumMyeongjo-ExtraBold.ttf") format("truetype");
   font-weight: 800;
